@@ -39,7 +39,7 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def build_authentication_url() -> str:
+def build_authentication_url(state: str) -> str:
     query = urlencode(
         {
             "appkey": settings.govbr_appkey,
@@ -47,6 +47,7 @@ def build_authentication_url() -> str:
             "username": settings.govbr_username,
             "iwa": "false",
             "submitUsername": "true",
+            "state": state,
         }
     )
     return f"{settings.govbr_authentication_url}?{query}"

@@ -46,7 +46,7 @@ def govbr_start(response: Response, next_path: str = Query(default="/dashboard",
                         httponly=True, secure=settings.session_cookie_secure, samesite="lax")
     state = random_urlsafe()
     response.set_cookie("thor_auth_state", state, max_age=600, httponly=True, secure=settings.session_cookie_secure, samesite="lax")
-    return AuthStartOut(authorization_url=build_authentication_url())
+    return AuthStartOut(authorization_url=build_authentication_url(state))
 
 
 @router.get("/govbr/callback")

@@ -61,12 +61,19 @@ def test_start_https_retorno_pkce_cookies_e_segredo(configured):
     client = TestClient(create_app(), base_url="https://localhost:8443")
     response = client.get("/api/v1/auth/govbr/start", params={"next": "/consulta/registro-teste"})
     assert response.status_code == 200
-    assert response.json()["authorization_url"] == (
-        "https://hml-prodesp.id.cyberark.cloud/run"
-        "?appkey=65d8b079-bb7a-4158-b1e2-75731bc5f44d"
-        "&customerId=abc4967&username=user%40idpsp&iwa=false&submitUsername=true"
-    )
+    authorization_url = urlsplit(response.json()["authorization_url"])
+    query = parse_qs(authorization_url.query)
+    assert f"{authorization_url.scheme}://{authorization_url.netloc}{authorization_url.path}" == (
+        "https://hml-prodesp.id.cyberark.cloud/run")
     assert client.cookies["thor_auth_state"]
+    assert query == {
+        "appkey": ["65d8b079-bb7a-4158-b1e2-75731bc5f44d"],
+        "customerId": ["abc4967"],
+        "username": ["user@idpsp"],
+        "iwa": ["false"],
+        "submitUsername": ["true"],
+        "state": [client.cookies["thor_auth_state"]],
+    }
     cookie = SimpleCookie()
     cookie.load("thor_auth_return_to=" + client.cookies["thor_auth_return_to"])
     assert cookie["thor_auth_return_to"].value == "/consulta/registro-teste"
