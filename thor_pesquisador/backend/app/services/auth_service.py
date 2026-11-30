@@ -39,17 +39,19 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def build_authentication_url() -> str:
-    query = urlencode(
-        {
-            "appkey": settings.govbr_appkey,
-            "customerId": settings.govbr_customer_id,
-            "username": settings.govbr_username,
-            "iwa": "false",
-            "submitUsername": "true",
-        }
-    )
-    return f"{settings.govbr_authentication_url}?{query}"
+def build_authentication_url(state: str, verifier: str, nonce: str | None = None) -> str:
+    params = {
+        "response_type": "code",
+        "client_id": settings.govbr_client_id,
+        "redirect_uri": settings.govbr_redirect_uri,
+        "scope": "openid email profile",
+        "state": state,
+        "code_challenge": code_challenge(verifier),
+        "code_challenge_method": "S256",
+    }
+    if nonce:
+        params["nonce"] = nonce
+    return f"{settings.govbr_authorize_url}?{urlencode(params)}"
 
 
 def random_urlsafe(size: int = 32) -> str:
@@ -61,11 +63,13 @@ def code_challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
 
 
-async def exchange_code_for_claims(code: str, code_verifier: str) -> dict:
+async def exchange_code_for_claims(
+    code: str, code_verifier: str, expected_nonce: str | None = None
+) -> dict:
     if not code:
         raise HTTPException(400, "Codigo de autenticacao gov.br ausente.")
     try:
-        return await _exchange_code_for_claims(code, code_verifier)
+        return await _exchange_code_for_claims(code, code_verifier, expected_nonce)
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code in {400, 401, 403}:
             raise HTTPException(401, "Autenticacao gov.br recusada. Reinicie o login ou confira a credencial cadastrada.") from None
@@ -74,7 +78,9 @@ async def exchange_code_for_claims(code: str, code_verifier: str) -> dict:
         raise HTTPException(502, "Nao foi possivel validar a resposta do gov.br. Tente novamente.") from None
 
 
-async def _exchange_code_for_claims(code: str, code_verifier: str) -> dict:
+async def _exchange_code_for_claims(
+    code: str, code_verifier: str, expected_nonce: str | None
+) -> dict:
     async with httpx.AsyncClient(timeout=15) as client:
         token_response = await client.post(
             settings.govbr_token_url,
@@ -84,6 +90,7 @@ async def _exchange_code_for_claims(code: str, code_verifier: str) -> dict:
                 "redirect_uri": settings.govbr_redirect_uri,
                 "client_id": settings.govbr_client_id,
                 "client_secret": settings.govbr_client_secret.get_secret_value(),
+                "code_verifier": code_verifier,
             },
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
@@ -97,7 +104,7 @@ async def _exchange_code_for_claims(code: str, code_verifier: str) -> dict:
                 raise HTTPException(status_code=400, detail="gov.br nao retornou token.")
             jwks_response = await client.get(settings.govbr_jwks_url)
             jwks_response.raise_for_status()
-            claims = validate_jwt(id_token, jwks_response.json())
+            claims = validate_jwt(id_token, jwks_response.json(), expected_nonce)
         else:
             if not access_token:
                 raise HTTPException(status_code=400, detail="CyberArk nao retornou token de acesso.")
@@ -113,7 +120,7 @@ async def _exchange_code_for_claims(code: str, code_verifier: str) -> dict:
         return claims
 
 
-def validate_jwt(token: str, jwks: dict) -> dict:
+def validate_jwt(token: str, jwks: dict, expected_nonce: str | None = None) -> dict:
     try:
         if not isinstance(token, str) or not isinstance(jwks, dict) or not isinstance(jwks.get("keys"), list):
             raise JWTError("Resposta invalida.")
@@ -130,6 +137,11 @@ def validate_jwt(token: str, jwks: dict) -> dict:
             options={"verify_at_hash": False, "require_exp": True, "require_aud": True,
                      "require_sub": True, "require_iss": True},
         )
+        if expected_nonce is not None and (
+            not isinstance(claims.get("nonce"), str)
+            or not hmac.compare_digest(claims["nonce"], expected_nonce)
+        ):
+            raise JWTError("Nonce invalido.")
         provider = urlsplit(settings.govbr_authorize_url)
         if not isinstance(claims["iss"], str) or claims["iss"].rstrip("/") != f"{provider.scheme}://{provider.netloc}":
             raise JWTError("Emissor invalido.")

@@ -23,11 +23,6 @@ class Settings(BaseSettings):
     govbr_token_url: str = "https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml"
     govbr_jwks_url: str = ""
     govbr_userinfo_url: str = "https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml"
-    govbr_authentication_url: str = "https://hml-prodesp.id.cyberark.cloud/run"
-    govbr_appkey: str = "65d8b079-bb7a-4158-b1e2-75731bc5f44d"
-    govbr_suffix_urls: str = "apesp_hml"
-    govbr_customer_id: str = "abc4967"
-    govbr_username: str = "user@idpsp"
     govbr_client_id: str = "65d8b079-bb7a-4158-b1e2-75731bc5f44d"
     govbr_client_secret: SecretStr = SecretStr("change-me")
     govbr_client_secret_file: str | None = None

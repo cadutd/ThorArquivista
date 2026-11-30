@@ -32,6 +32,13 @@ def test_token_assinado_do_provedor(signed):
     assert validate_jwt(token(),jwks)["sub"] == "52998224725"
 
 
+def test_token_assinado_exige_nonce_correspondente(signed):
+    token, jwks = signed
+    assert validate_jwt(token(), jwks, "test-nonce")["sub"] == "52998224725"
+    with pytest.raises(HTTPException):
+        validate_jwt(token(), jwks, "nonce-incorreto")
+
+
 @pytest.mark.parametrize("missing",["sub","exp","aud","iss"])
 def test_rejeita_claim_obrigatoria_ausente(signed,missing):
     token, jwks = signed

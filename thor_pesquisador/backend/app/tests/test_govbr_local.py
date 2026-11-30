@@ -61,18 +61,55 @@ def test_start_https_retorno_pkce_cookies_e_segredo(configured):
     client = TestClient(create_app(), base_url="https://localhost:8443")
     response = client.get("/api/v1/auth/govbr/start", params={"next": "/consulta/registro-teste"})
     assert response.status_code == 200
-    assert response.json()["authorization_url"] == (
-        "https://hml-prodesp.id.cyberark.cloud/run"
-        "?appkey=65d8b079-bb7a-4158-b1e2-75731bc5f44d"
-        "&customerId=abc4967&username=user%40idpsp&iwa=false&submitUsername=true"
-    )
+    authorization_url = urlsplit(response.json()["authorization_url"])
+    query = parse_qs(authorization_url.query)
+    assert f"{authorization_url.scheme}://{authorization_url.netloc}{authorization_url.path}" == settings.govbr_authorize_url
     assert client.cookies["thor_auth_state"]
+    assert client.cookies["thor_auth_verifier"]
+    assert query == {
+        "response_type": ["code"],
+        "client_id": [settings.govbr_client_id],
+        "redirect_uri": [CALLBACK],
+        "scope": ["openid email profile"],
+        "state": [client.cookies["thor_auth_state"]],
+        "code_challenge": [auth_service.code_challenge(client.cookies["thor_auth_verifier"])],
+        "code_challenge_method": ["S256"],
+    }
     cookie = SimpleCookie()
     cookie.load("thor_auth_return_to=" + client.cookies["thor_auth_return_to"])
     assert cookie["thor_auth_return_to"].value == "/consulta/registro-teste"
     assert "segredo-sintetico" not in response.text
     for value in response.headers.get_list("set-cookie"):
         assert "HttpOnly" in value and "Secure" in value and "SameSite=lax" in value
+
+
+def test_start_oidc_envia_nonce_com_jwks_configurado(monkeypatch):
+    monkeypatch.setattr(settings, "govbr_jwks_url", "https://cyberark.example/jwk")
+    client = TestClient(create_app(), base_url="https://localhost:8443")
+    response = client.get("/api/v1/auth/govbr/start")
+
+    query = parse_qs(urlsplit(response.json()["authorization_url"]).query)
+    assert response.status_code == 200
+    assert query["nonce"] == [client.cookies["thor_auth_nonce"]]
+
+
+def test_preflight_govbr_permite_origem_publica_configurada(monkeypatch):
+    origin = "http://10.6.40.57:3000"
+    monkeypatch.setattr(settings, "cors_origins", ["http://localhost:3000"])
+    monkeypatch.setattr(settings, "public_app_url", origin)
+    client = TestClient(create_app())
+
+    response = client.options(
+        "/api/v1/auth/govbr/start",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
 
 
 def test_troca_codigo_basic_pkce_callback_e_assinatura(configured, signed, monkeypatch):
@@ -84,7 +121,8 @@ def test_troca_codigo_basic_pkce_callback_e_assinatura(configured, signed, monke
             assert parse_qs(request.content.decode()) == {
                 "grant_type": ["authorization_code"], "code": ["codigo-sintetico"],
                 "redirect_uri": [CALLBACK], "client_id": ["cliente-teste"],
-                "client_secret": ["segredo-sintetico"]}
+                "client_secret": ["segredo-sintetico"],
+                "code_verifier": ["verificador-sintetico"]}
             return httpx.Response(200, json={"access_token": "token-sintetico"})
         assert str(request.url) == settings.govbr_userinfo_url
         assert request.headers["authorization"] == "Bearer token-sintetico"

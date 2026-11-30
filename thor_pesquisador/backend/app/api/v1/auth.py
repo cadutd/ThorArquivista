@@ -45,8 +45,16 @@ def govbr_start(response: Response, next_path: str = Query(default="/dashboard",
     response.set_cookie("thor_auth_return_to", safe_return_path(next_path), max_age=600,
                         httponly=True, secure=settings.session_cookie_secure, samesite="lax")
     state = random_urlsafe()
-    response.set_cookie("thor_auth_state", state, max_age=600, httponly=True, secure=settings.session_cookie_secure, samesite="lax")
-    return AuthStartOut(authorization_url=build_authentication_url())
+    verifier = random_urlsafe()
+    nonce = random_urlsafe() if settings.govbr_jwks_url else None
+    response.set_cookie("thor_auth_state", state, max_age=600, httponly=True,
+                        secure=settings.session_cookie_secure, samesite="lax")
+    response.set_cookie("thor_auth_verifier", verifier, max_age=600, httponly=True,
+                        secure=settings.session_cookie_secure, samesite="lax")
+    if nonce:
+        response.set_cookie("thor_auth_nonce", nonce, max_age=600, httponly=True,
+                            secure=settings.session_cookie_secure, samesite="lax")
+    return AuthStartOut(authorization_url=build_authentication_url(state, verifier, nonce))
 
 
 @router.get("/govbr/callback")
@@ -60,9 +68,18 @@ async def govbr_callback(
     expected_state = request.cookies.get("thor_auth_state")
     if not expected_state or not secrets.compare_digest(expected_state, state):
         raise HTTPException(status_code=400, detail="Estado de autenticacao invalido.")
+    verifier = request.cookies.get("thor_auth_verifier")
+    expected_nonce = request.cookies.get("thor_auth_nonce")
+    if not verifier or (settings.govbr_jwks_url and not expected_nonce):
+        raise HTTPException(status_code=400, detail="Sessao de autenticacao expirada. Reinicie o login.")
     if error:
         raise HTTPException(400, "Autenticacao gov.br cancelada ou nao autorizada. Reinicie o login.")
-    claims = await exchange_code_for_claims(code, "")
+    claims = await exchange_code_for_claims(code, verifier, expected_nonce)
+    if expected_nonce and (
+        not isinstance(claims.get("nonce"), str)
+        or not secrets.compare_digest(claims["nonce"], expected_nonce)
+    ):
+        raise HTTPException(status_code=401, detail="Token gov.br invalido.")
     usuario = usuario_from_claims(db, claims)
     raw_session = create_session(db, usuario)
     destination = safe_return_path(request.cookies.get("thor_auth_return_to", "/dashboard"))
@@ -77,6 +94,8 @@ async def govbr_callback(
     _set_session_cookie(response, raw_session)
     response.delete_cookie("thor_auth_return_to")
     response.delete_cookie("thor_auth_state")
+    response.delete_cookie("thor_auth_verifier")
+    response.delete_cookie("thor_auth_nonce")
     return response
 
 
