@@ -75,6 +75,25 @@ def test_start_https_retorno_pkce_cookies_e_segredo(configured):
         assert "HttpOnly" in value and "Secure" in value and "SameSite=lax" in value
 
 
+def test_preflight_govbr_permite_origem_publica_configurada(monkeypatch):
+    origin = "http://10.6.40.57:3000"
+    monkeypatch.setattr(settings, "cors_origins", ["http://localhost:3000"])
+    monkeypatch.setattr(settings, "public_app_url", origin)
+    client = TestClient(create_app())
+
+    response = client.options(
+        "/api/v1/auth/govbr/start",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
+
+
 def test_troca_codigo_basic_pkce_callback_e_assinatura(configured, signed, monkeypatch):
     token, jwks = signed
     requests = []
