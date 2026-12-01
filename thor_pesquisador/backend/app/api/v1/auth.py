@@ -42,19 +42,29 @@ def safe_return_path(value):
 
 @router.get("/govbr/start", response_model=AuthStartOut)
 def govbr_start(response: Response, next_path: str = Query(default="/dashboard", alias="next")) -> AuthStartOut:
+    provider_values = (
+        settings.govbr_authentication_url,
+        settings.govbr_appkey,
+        settings.govbr_customer_id,
+        settings.govbr_username,
+        settings.govbr_client_id,
+        settings.govbr_client_secret.get_secret_value(),
+    )
+    if not all(value.strip() for value in provider_values) or any(
+        value.strip().lower() in {"change-me", "substituir"} for value in provider_values
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="Configuracao do provedor CyberArk incompleta. Verifique as variaveis de autenticacao.",
+        )
     response.set_cookie("thor_auth_return_to", safe_return_path(next_path), max_age=600,
                         httponly=True, secure=settings.session_cookie_secure, samesite="lax")
     state = random_urlsafe()
-    verifier = random_urlsafe()
-    nonce = random_urlsafe() if settings.govbr_jwks_url else None
     response.set_cookie("thor_auth_state", state, max_age=600, httponly=True,
                         secure=settings.session_cookie_secure, samesite="lax")
-    response.set_cookie("thor_auth_verifier", verifier, max_age=600, httponly=True,
-                        secure=settings.session_cookie_secure, samesite="lax")
-    if nonce:
-        response.set_cookie("thor_auth_nonce", nonce, max_age=600, httponly=True,
-                            secure=settings.session_cookie_secure, samesite="lax")
-    return AuthStartOut(authorization_url=build_authentication_url(state, verifier, nonce))
+    response.delete_cookie("thor_auth_verifier")
+    response.delete_cookie("thor_auth_nonce")
+    return AuthStartOut(authorization_url=build_authentication_url(state))
 
 
 @router.get("/govbr/callback")
@@ -68,18 +78,9 @@ async def govbr_callback(
     expected_state = request.cookies.get("thor_auth_state")
     if not expected_state or not secrets.compare_digest(expected_state, state):
         raise HTTPException(status_code=400, detail="Estado de autenticacao invalido.")
-    verifier = request.cookies.get("thor_auth_verifier")
-    expected_nonce = request.cookies.get("thor_auth_nonce")
-    if not verifier or (settings.govbr_jwks_url and not expected_nonce):
-        raise HTTPException(status_code=400, detail="Sessao de autenticacao expirada. Reinicie o login.")
     if error:
-        raise HTTPException(400, "Autenticacao gov.br cancelada ou nao autorizada. Reinicie o login.")
-    claims = await exchange_code_for_claims(code, verifier, expected_nonce)
-    if expected_nonce and (
-        not isinstance(claims.get("nonce"), str)
-        or not secrets.compare_digest(claims["nonce"], expected_nonce)
-    ):
-        raise HTTPException(status_code=401, detail="Token gov.br invalido.")
+        raise HTTPException(400, "Autenticacao CyberArk cancelada ou nao autorizada. Reinicie o login.")
+    claims = await exchange_code_for_claims(code)
     usuario = usuario_from_claims(db, claims)
     raw_session = create_session(db, usuario)
     destination = safe_return_path(request.cookies.get("thor_auth_return_to", "/dashboard"))

@@ -15,7 +15,11 @@ def test_producao_recusa_configuracoes_inseguras(key,value):
     data=dict(app_env="prod",govbr_dev_login=False,dev_admin_enabled=False,auth_disabled_for_tests=False,
               session_cookie_secure=True,app_session_secret="x"*32,govbr_client_id="configured-id",
               govbr_client_secret="configured-secret",public_app_url="https://portal.example",
-              govbr_redirect_uri="https://api.example/callback")
+              govbr_redirect_uri="https://api.example/callback",
+              govbr_authentication_url="https://cyberark.example/run",
+              govbr_token_url="https://cyberark.example/token",
+              govbr_userinfo_url="https://cyberark.example/userinfo",
+              govbr_appkey="appkey",govbr_customer_id="customer",govbr_username="user")
     Settings(_env_file=None,**data)
     with pytest.raises(ValidationError):
         Settings(_env_file=None,**{**data,key:value})
@@ -25,6 +29,10 @@ def test_homolog_aceita_http_com_cookie_nao_secure():
     Settings(_env_file=None, app_env="homolog", govbr_dev_login=False, dev_admin_enabled=False,
              auth_disabled_for_tests=False, session_cookie_secure=False, app_session_secret="x"*32,
              govbr_client_id="configured-id", govbr_client_secret="configured-secret",
+             govbr_authentication_url="https://cyberark.example/run",
+             govbr_token_url="https://cyberark.example/token",
+             govbr_userinfo_url="https://cyberark.example/userinfo",
+             govbr_appkey="appkey",govbr_customer_id="customer",govbr_username="user",
              public_app_url="http://10.6.40.57:3000",
              govbr_redirect_uri="http://10.6.40.57:8000/api/v1/auth/govbr/callback")
 

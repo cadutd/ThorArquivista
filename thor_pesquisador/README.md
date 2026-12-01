@@ -38,8 +38,22 @@ O perfil HTTPS local ja existente deve continuar com seus dois arquivos Compose;
 nao substituir seu `.env` por este inicio rapido. Homolog/prod usam CPF real,
 login gov.br e o Job manual `deploy/jobs/bootstrap-admin.yaml`, sem flags dev.
 
-O Compose le configuracoes por `--env-file`. Para acessar de outra maquina ou
-em homologacao, defina nesse arquivo as URLs publicas (`PUBLIC_APP_URL`,
+O Compose le configuracoes por `--env-file`; ele **nao** carrega automaticamente
+arquivos dentro de `.local/`. Passe o arquivo correto em todo comando Compose
+(incluindo `config`, `up`, `exec` e `logs`). Por exemplo, para a configuracao
+local gerada:
+
+```bash
+docker compose --env-file .local/dev-inicial/.env config --quiet
+docker compose --env-file .local/dev-inicial/.env up -d --build --force-recreate backend
+```
+
+Sem esse argumento, o Compose usa apenas o ambiente do processo/`.env` da raiz
+e pode substituir credenciais por valores-padrao como `change-me`. Para verificar
+configuracao resolvida, nao publique a saida de `docker compose config`: ela pode
+conter segredos.
+
+Para acessar de outra maquina ou em homologacao, defina nesse arquivo as URLs publicas (`PUBLIC_APP_URL`,
 `NEXT_PUBLIC_API_BASE_URL` (ou `API_BASE_URL`), `CORS_ORIGINS` e
 `GOVBR_REDIRECT_URI`) para os hosts daquele ambiente. A URL da API e incorporada
 ao frontend no build, portanto reconstrua o frontend depois de altera-la. A
@@ -197,7 +211,7 @@ Detalhes em [Instrumentos e portal](docs/instrumentos_portal.md).
 
 - Backend FastAPI com SQLAlchemy, Alembic, PostgreSQL e MongoDB.
 - Frontend Next.js, React e TypeScript.
-- Login gov.br via OIDC/OAuth2 com fluxo de desenvolvimento local.
+- Login institucional iniciado no CyberArk `/run`, com fluxo de desenvolvimento local.
 - Dashboard inicial em `/dashboard`.
 - CRUD de instrumentos alinhado ao padrao Thor CRUD Base, com listagem paginada, busca, detalhes, criacao, edicao e exclusao com confirmacao.
 - Configuracao de campos dinamicos por instrumento.
@@ -277,8 +291,12 @@ Em desenvolvimento, a tela de login oferece `Entrar em desenvolvimento`. Em homo
 - `SESSION_COOKIE_DOMAIN`
 - `SESSION_COOKIE_SECURE`
 - `APP_SESSION_SECRET`
-- `GOVBR_AUTHORIZE_URL`
+- `GOVBR_AUTHENTICATION_URL` (endpoint CyberArk `/run`)
+- `GOVBR_APPKEY`
+- `GOVBR_CUSTOMER_ID`
+- `GOVBR_USERNAME`
 - `GOVBR_TOKEN_URL`
+- `GOVBR_USERINFO_URL`
 - `GOVBR_JWKS_URL`
 - `GOVBR_CLIENT_ID`
 - `GOVBR_CLIENT_SECRET`
@@ -291,7 +309,7 @@ Em desenvolvimento, a tela de login oferece `Entrar em desenvolvimento`. Em homo
 
 ## Kubernetes/OKD
 
-### Deploy em homologacao e configuracao do gov.br
+### Deploy em homologacao e configuracao do CyberArk
 
 Procedimento revisado em 2026-11-05. Execute os comandos a partir de
 `thor_pesquisador`, em Bash no host/runner de deploy, com Docker, Git e `oc`
@@ -307,7 +325,7 @@ Defina dois hosts HTTPS do mesmo dominio institucional, por exemplo:
 | --- | --- |
 | Portal e login | `https://pesquisador-hml.instituicao.gov.br` |
 | API | `https://pesquisador-api-hml.instituicao.gov.br/api/v1` |
-| Callback gov.br | `https://pesquisador-api-hml.instituicao.gov.br/api/v1/auth/govbr/callback` |
+| Callback CyberArk | `https://pesquisador-api-hml.instituicao.gov.br/api/v1/auth/govbr/callback` |
 
 Configure DNS, Routes e certificados com cadeia confiavel nos navegadores.
 Nao reutilize a CA local, `localhost:8443`, o Caddy de desenvolvimento nem
@@ -319,7 +337,7 @@ O cookie pode permanecer restrito ao host da API: nao e necessario definir
 Providencie PostgreSQL, MongoDB autenticado, Redis, Meilisearch e bucket S3
 privado, separados do desenvolvimento, com credenciais e backups proprios.
 Libere do backend/workers somente a conectividade necessaria: DNS, dependencias
-e HTTPS de saida para os endpoints gov.br. Sincronize o relogio dos nos.
+e HTTPS de saida para os endpoints CyberArk. Sincronize o relogio dos nos.
 Revise StorageClass, quotas, recursos, NetworkPolicy, SCC e acesso ao registry.
 As imagens rodam sem root/UID fixo obrigatorio; nao conceda SCC privilegiada.
 
@@ -329,36 +347,33 @@ Gere backup consistente de PostgreSQL, MongoDB e objetos S3, registre o head
 Alembic e valide restauracao. Nao use `down -v`, apague PVCs ou rode seeds de
 teste. Detalhes em [continuidade e operacao](docs/fase_06_operacao.md).
 
-#### 2. Obter a credencial e cadastrar o retorno no gov.br
+#### 2. Obter a credencial CyberArk e cadastrar o retorno
 
-Solicite ou ajuste a integracao pelo canal institucional indicado em
-[Solicitar credencial do Login Unico](https://acesso.gov.br/roteiro-tecnico/solicitacaocredencialprocesso.html).
-Confirme explicitamente que o `client_id` e o `client_secret` foram emitidos
-pelo Login Unico para **homologacao/teste**; um identificador isolado nao
-comprova o provedor ou o ambiente. Rotacione o segredo compartilhado em conversa.
+Solicite a integracao e os dados de ambiente ao administrador institucional do
+provedor Asper/CyberArk. Confirme que appkey, customer ID, username, client ID
+e client secret pertencem a homologacao. Rotacione qualquer segredo que tenha
+sido compartilhado em conversa.
 
 Cadastre exatamente o callback HTTPS da tabela, incluindo host e caminho,
-sem barra final adicional. A URL precisa coincidir no cadastro e em
-`GOVBR_REDIRECT_URI`; criar a rota no Thor nao altera o cadastro no gov.br.
-Nao reutilize a URL externa inicialmente informada sem confirmacao do provedor.
-Confirme a habilitacao dos escopos `openid email profile`, solicitados hoje
-pelo Thor, e de contas autorizadas a testar no ambiente de homologacao.
-Outros escopos do roteiro dependem de autorizacao e de evolucao do codigo;
-nao ha variavel de configuracao para troca de escopos nesta versao.
+sem barra final adicional. A URL precisa coincidir com o callback cadastrado
+para a aplicacao CyberArk em `GOVBR_REDIRECT_URI`; criar a rota no Thor nao
+altera esse cadastro.
 
-Endpoints usados nesta homologacao:
+Endpoints CyberArk usados nesta homologacao:
 
 | Variavel | Valor |
 | --- | --- |
-| `GOVBR_AUTHORIZE_URL` | `https://sso.staging.acesso.gov.br/authorize` |
-| `GOVBR_TOKEN_URL` | `https://sso.staging.acesso.gov.br/token` |
-| `GOVBR_JWKS_URL` | `https://sso.staging.acesso.gov.br/jwk` |
+| `GOVBR_AUTHENTICATION_URL` | `https://hml-prodesp.id.cyberark.cloud/run` |
+| `GOVBR_TOKEN_URL` | `https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml` |
+| `GOVBR_USERINFO_URL` | `https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml` |
+| `GOVBR_JWKS_URL` | Opcional; obter o endpoint aprovado junto ao administrador CyberArk |
 
-O fluxo e Authorization Code com PKCE/S256, state, nonce e validacao de token
-no backend. As exigencias de HTTPS, retorno cadastrado e parametros estao no
-[roteiro oficial de integracao](https://acesso.gov.br/roteiro-tecnico/iniciarintegracao.html).
-Credenciais de producao exigem cadastro e endpoints correspondentes; nao
-misture segredos de producao com os endpoints de staging.
+O botao inicia a autenticacao pelo `/run`, usando `appkey`, `customerId`,
+`username`, `iwa=false` e `submitUsername=true`. O backend acrescenta `state`
+para protecao contra CSRF e exige `code` e o mesmo `state` no callback, antes
+de trocar o codigo nos endpoints CyberArk. Mantenha `GOVBR_APPKEY`,
+`GOVBR_CUSTOMER_ID`, `GOVBR_USERNAME`, `GOVBR_CLIENT_ID` e
+`GOVBR_CLIENT_SECRET` em Secrets; nunca os publique em manifests expandidos.
 
 #### 3. Construir e publicar as imagens da mesma versao
 
@@ -438,9 +453,10 @@ SESSION_COOKIE_SECURE=true
 PUBLIC_APP_URL=https://pesquisador-hml.instituicao.gov.br
 CORS_ORIGINS=["https://pesquisador-hml.instituicao.gov.br"]
 GOVBR_REDIRECT_URI=https://pesquisador-api-hml.instituicao.gov.br/api/v1/auth/govbr/callback
-GOVBR_AUTHORIZE_URL=https://sso.staging.acesso.gov.br/authorize
-GOVBR_TOKEN_URL=https://sso.staging.acesso.gov.br/token
-GOVBR_JWKS_URL=https://sso.staging.acesso.gov.br/jwk
+GOVBR_AUTHENTICATION_URL=https://hml-prodesp.id.cyberark.cloud/run
+GOVBR_TOKEN_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml
+GOVBR_USERINFO_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml
+GOVBR_JWKS_URL=
 MONGODB_DATABASE=thor_pesquisador_homolog
 REDIS_URL=redis://redis-hml.instituicao:6379/0
 MEILISEARCH_URL=https://busca-hml.instituicao
@@ -460,6 +476,9 @@ MONGODB_URL=mongodb://USUARIO:SENHA@HOST:27017/thor_pesquisador_homolog?authSour
 MEILISEARCH_API_KEY=SUBSTITUIR_POR_CHAVE_DO_SERVICO
 GOVBR_CLIENT_ID=SUBSTITUIR_POR_CLIENT_ID_DE_HOMOLOGACAO
 GOVBR_CLIENT_SECRET=SUBSTITUIR_POR_SEGREDO_DE_HOMOLOGACAO
+GOVBR_APPKEY=SUBSTITUIR_POR_APPKEY_CYBERARK
+GOVBR_CUSTOMER_ID=SUBSTITUIR_POR_CUSTOMER_ID_CYBERARK
+GOVBR_USERNAME=SUBSTITUIR_POR_USERNAME_CYBERARK
 APP_SESSION_SECRET=SUBSTITUIR_POR_VALOR_ALEATORIO_COM_PELO_MENOS_32_CARACTERES
 S3_ACCESS_KEY_ID=SUBSTITUIR_POR_CHAVE_S3
 S3_SECRET_ACCESS_KEY=SUBSTITUIR_POR_SEGREDO_S3
@@ -563,13 +582,13 @@ Em janela anonima, abra o portal e confirme a seguinte sequencia:
    permissoes/concessoes. Visitante sem cadastro acessa somente a consulta
    publicada, sem criar Usuario ou receber ADMIN automaticamente.
 5. Usuario inativo/excluido nao entra; usuario sem permissao nao acessa CRUDs.
-   O logout invalida a sessao do Thor; nao encerra a sessao global gov.br.
+   O logout invalida a sessao do Thor; nao encerra a sessao global CyberArk.
 6. Teste consulta, publicacao, imagem privada, indexacao, importacao/exportacao
    e suas autorizacoes. Nao use somente uma conta ADMIN para validar restricoes.
 
 Registre versao, head, data, resultados e aprovacao sem tokens, segredo, CPF
 ou codigos OAuth. Os testes locais anteriores com provedor simulado nao
-substituem esse aceite: login gov.br real e rollout OKD ainda nao foram
+substituem esse aceite: login CyberArk real e rollout OKD ainda nao foram
 validados nesta entrega.
 
 #### 8. Diagnosticar problemas e preparar reversao
@@ -577,9 +596,9 @@ validados nesta entrega.
 | Sintoma | Conferir |
 | --- | --- |
 | Retorno/redirect recusado | Callback exato cadastrado, host HTTPS e ambiente da credencial. |
-| Autenticacao recusada/401 | Credencial e secret vigentes; emissor/audiencia/nonce e relogio; reiniciar login, sem reutilizar codigo. |
+| Autenticacao recusada/401 | Credencial e secret CyberArk vigentes; emissor/audiencia e relogio; reiniciar login, sem reutilizar codigo. |
 | Erro 502 no callback | DNS/egress HTTPS, endpoints token/JWK e disponibilidade do provedor. |
-| Estado/nonce invalido | Login iniciado no mesmo navegador/site, cookies permitidos e fluxo nao expirado; iniciar novamente. |
+| Estado invalido | Login iniciado no mesmo navegador/site, cookies permitidos e fluxo nao expirado; iniciar novamente. |
 | Callback conclui, mas sessao nao persiste | Cookie no host da API, HTTPS, hosts same-site, CORS exato e URL de API compilada. |
 | Aplicacao nao inicia | Flags dev desligadas, segredo de sessao >=32 caracteres, Secret correto e readiness/head. |
 | Publicacao/importe nao aparece | Workers, jobs e projecoes de busca; nao publicar ou conceder acesso automaticamente. |
@@ -977,10 +996,10 @@ O portal usa /auth/estado para consultar sessao opcional sem redirecionamento.
 Respostas 403 indicam falta de permissao e nao encerram uma sessao valida.
 
 O parametro next preserva caminho, filtros e fragmento da pagina solicitada.
-O login de desenvolvimento e o callback gov.br so aceitam destinos internos;
-enderecos externos e retornos para login sao recusados. No gov.br, o destino
-fica em cookie HttpOnly temporario e e revalidado no callback, mantendo state,
-nonce e demais verificacoes existentes. Desde a fase 6, as APIs de registros
+O login de desenvolvimento e o callback CyberArk so aceitam destinos internos;
+enderecos externos e retornos para login sao recusados. No callback, o destino
+fica em cookie HttpOnly temporario e e revalidado, mantendo state e as
+verificacoes do token. Desde a fase 6, as APIs de registros
 publicados tambem exigem sessao; somente a descoberta de instrumentos e anonima.
 
 Validacao: 230 testes backend e 41 contratos frontend no Docker isolado.

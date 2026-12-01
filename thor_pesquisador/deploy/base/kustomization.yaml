@@ -18,7 +18,7 @@ configMapGenerator:
     literals:
       - APP_ENV=dev
       - PUBLIC_APP_URL=https://thor-pesquisador.apps.example.local
-      - GOVBR_AUTHORIZE_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/Authorize/apesp_hml
+      - GOVBR_AUTHENTICATION_URL=https://hml-prodesp.id.cyberark.cloud/run
       - GOVBR_TOKEN_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml
       - GOVBR_USERINFO_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml
       - GOVBR_JWKS_URL=
@@ -58,6 +58,9 @@ secretGenerator:
       - MEILISEARCH_API_KEY=change-me-dev-master-key
       - GOVBR_CLIENT_ID=change-me
       - GOVBR_CLIENT_SECRET=change-me
+      - GOVBR_APPKEY=change-me
+      - GOVBR_CUSTOMER_ID=change-me
+      - GOVBR_USERNAME=change-me
       - APP_SESSION_SECRET=change-me
       - S3_ACCESS_KEY_ID=change-me
       - S3_SECRET_ACCESS_KEY=change-me

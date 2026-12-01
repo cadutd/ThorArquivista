@@ -15,7 +15,7 @@ def signed():
     private = key.private_bytes(Encoding.PEM,PrivateFormat.PKCS8,NoEncryption())
     public = key.public_key().public_bytes(Encoding.PEM,PublicFormat.SubjectPublicKeyInfo)
     jwks = {"keys":[{**jwk.construct(public,algorithm="RS256").to_dict(),"kid":"test-key"}]}
-    origin = urlsplit(settings.govbr_authorize_url)
+    origin = urlsplit(settings.govbr_authentication_url)
     claims = {"sub":"52998224725","aud":settings.govbr_client_id,
               "iss":f"{origin.scheme}://{origin.netloc}/",
               "exp":datetime.now(UTC) + timedelta(minutes=5),"nonce":"test-nonce"}

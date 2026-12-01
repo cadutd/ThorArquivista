@@ -159,22 +159,18 @@ def test_govbr_rejeita_identidade_invalida(claims):
         assert denied.value.status_code == 401
 
 
-def test_callback_valida_nonce_e_cadastro(ctx,monkeypatch):
+def test_callback_valida_state_e_cadastro(ctx,monkeypatch):
     admin, _, _ = ctx
     data = payload()
     user = criar(admin,data)
     from app.api.v1 import auth
-    claims = {"sub":data["cpf"],"nonce":"nonce-correto"}
+    claims = {"sub":data["cpf"]}
     async def exchange(*args):
         return claims
     monkeypatch.setattr(auth,"exchange_code_for_claims",exchange)
     client = TestClient(create_app())
     client.cookies.set("thor_auth_state","state-correto")
-    client.cookies.set("thor_auth_verifier","verifier")
-    client.cookies.set("thor_auth_nonce","nonce-errado")
     path = "/api/v1/auth/govbr/callback?state=state-correto&code=code"
-    assert client.get(path,follow_redirects=False).status_code == 401
-    client.cookies.set("thor_auth_nonce","nonce-correto")
     response = client.get(path,follow_redirects=False)
     assert response.status_code == 307
     assert client.get("/api/v1/auth/me").json()["id"] == user["id"]

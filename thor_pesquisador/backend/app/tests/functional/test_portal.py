@@ -206,8 +206,8 @@ def test_configuracao_validacao_escopo_concorrencia_e_auditoria(ctx):
         assert admin.put(path, json={**original, "versao": latest["versao"]}).status_code == 200
 
 
-@pytest.mark.parametrize("failure", [None, "nonce", "issuer", "signature", "expired", "audience"])
-def test_callback_oidc_real_sem_usuario(monkeypatch, failure):
+@pytest.mark.parametrize("failure", [None, "issuer", "signature", "expired", "audience"])
+def test_callback_cyberark_real_sem_usuario(monkeypatch, failure):
     from app.api.v1 import auth
     from urllib.parse import urlsplit
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -217,8 +217,8 @@ def test_callback_oidc_real_sem_usuario(monkeypatch, failure):
     jwks = {"keys": [{"kid": "test-key", "kty": "RSA", "alg": "RS256", "use": "sig", "n": encode(numbers.n), "e": encode(numbers.e)}]}
     cpf = cpf_teste()
     now = int(time.time())
-    provider = urlsplit(settings.govbr_authorize_url)
-    claims = {"sub": cpf, "nonce": "wrong" if failure=="nonce" else "test-nonce",
+    provider = urlsplit(settings.govbr_authentication_url)
+    claims = {"sub": cpf,
               "iss": "https://wrong.example" if failure=="issuer" else provider.scheme+"://"+provider.netloc,
               "aud": "wrong" if failure=="audience" else settings.govbr_client_id,
               "iat": now, "exp": now-10 if failure=="expired" else now+300}
@@ -227,7 +227,6 @@ def test_callback_oidc_real_sem_usuario(monkeypatch, failure):
         segments = token.split("."); segments[2] = ("a" if segments[2][0] != "a" else "b") + segments[2][1:]; token = ".".join(segments)
     def provider_response(request):
         if request.url == settings.govbr_token_url:
-            assert b"code_verifier=test-verifier" in request.content
             return httpx.Response(200, json={"id_token":token})
         assert request.url == settings.govbr_jwks_url
         return httpx.Response(200, json=jwks)
@@ -235,8 +234,7 @@ def test_callback_oidc_real_sem_usuario(monkeypatch, failure):
     monkeypatch.setattr(auth, "exchange_code_for_claims", auth.exchange_code_for_claims)
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original_client(transport=httpx.MockTransport(provider_response), **kwargs))
     client = TestClient(create_app())
-    for name, value in {"thor_auth_state":"test-state", "thor_auth_nonce":"test-nonce",
-                        "thor_auth_verifier":"test-verifier", "thor_auth_return_to":"/consulta"}.items():
+    for name, value in {"thor_auth_state":"test-state", "thor_auth_return_to":"/consulta"}.items():
         client.cookies.set(name, value)
     result = client.get("/api/v1/auth/govbr/callback?code=controlled-code&state=test-state", follow_redirects=False)
     if failure:

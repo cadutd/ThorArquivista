@@ -5,8 +5,8 @@
 No perfil docker-compose.govbr-local.yml, frontend e API usam a mesma origem
 https://localhost:8443. Rebuild necessario para incorporar a URL da API.
 O botao existente Entrar com GOV.BR e a identidade visual foram preservados.
-govbr-local.smoke.cjs verifica TLS com a CA local, cookies e PKCE, interceptando
-o provedor para nao usar credenciais reais. Nao e homologacao gov.br.
+govbr-local.smoke.cjs verifica TLS com a CA local, cookies e a URL CyberArk
+`/run`, interceptando o provedor para nao usar credenciais reais.
 [Instrucoes e callback para cadastro](../docs/govbr_local.md).
 
 ## Identidade CRUD
@@ -500,10 +500,10 @@ O portal usa /auth/estado para consultar sessao opcional sem redirecionamento.
 Respostas 403 indicam falta de permissao e nao encerram uma sessao valida.
 
 O parametro next preserva caminho, filtros e fragmento da pagina solicitada.
-O login de desenvolvimento e o callback gov.br so aceitam destinos internos;
-enderecos externos e retornos para login sao recusados. No gov.br, o destino
-fica em cookie HttpOnly temporario e e revalidado no callback, mantendo state,
-nonce e demais verificacoes existentes. Desde a fase 6, as APIs de registros
+O login de desenvolvimento e o callback CyberArk so aceitam destinos internos;
+enderecos externos e retornos para login sao recusados. No callback, o destino
+fica em cookie HttpOnly temporario e e revalidado, mantendo state e as
+verificacoes do token. Desde a fase 6, as APIs de registros
 publicados tambem exigem sessao; somente a descoberta de instrumentos e anonima.
 
 Validacao: 230 testes backend e 41 contratos frontend no Docker isolado.

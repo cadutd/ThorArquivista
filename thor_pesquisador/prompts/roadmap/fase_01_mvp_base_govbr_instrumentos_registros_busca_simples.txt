@@ -40,14 +40,17 @@ Decisao arquitetural obrigatoria:
 - Cada documento de registro no MongoDB deve conter os campos necessarios para particionamento logico, filtros basicos e paginacao eficiente.
 
 Requisitos de autenticacao:
-- Implementar fluxo gov.br com Authorization Code + PKCE.
-- Usar `state`, `nonce`, `code_challenge` e `code_verifier`.
-- Validar tokens usando JWK/JWKS do gov.br.
-- Criar sessao propria da aplicacao apos validar o retorno do gov.br.
-- Nao usar token gov.br como sessao permanente de negocio.
-- Persistir usuario local associado ao identificador gov.br, especialmente CPF/sub.
+- Iniciar a autenticacao pelo endpoint CyberArk `/run`, com `appkey`, `customerId` e `username`.
+- Validar `state` no callback e trocar o codigo recebido nos endpoints OAuth2 CyberArk.
+- Validar tokens usando JWK/JWKS ou UserInfo do CyberArk, conforme a configuracao do provedor.
+- Criar sessao propria da aplicacao apos validar o retorno CyberArk.
+- Nao usar token CyberArk como sessao permanente de negocio.
+- Persistir usuario local associado ao identificador recebido, especialmente CPF/sub.
 - Configurar por variaveis de ambiente:
-  - GOVBR_AUTHORIZE_URL
+  - GOVBR_AUTHENTICATION_URL
+  - GOVBR_APPKEY
+  - GOVBR_CUSTOMER_ID
+  - GOVBR_USERNAME
   - GOVBR_TOKEN_URL
   - GOVBR_JWKS_URL
   - GOVBR_CLIENT_ID

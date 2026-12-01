@@ -14,7 +14,8 @@ from urllib.parse import urlsplit
 
 AMBIENTES = ("dev", "homolog", "prod")
 SECRETS = {"DATABASE_URL", "MONGODB_URL", "REDIS_URL", "MEILISEARCH_API_KEY",
-           "GOVBR_CLIENT_ID", "GOVBR_CLIENT_SECRET", "APP_SESSION_SECRET",
+           "GOVBR_CLIENT_ID", "GOVBR_CLIENT_SECRET", "GOVBR_APPKEY",
+           "GOVBR_CUSTOMER_ID", "GOVBR_USERNAME", "APP_SESSION_SECRET",
            "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"}
 
 
@@ -23,6 +24,7 @@ def modelo(ambiente):
         raise ValueError("Ambiente invalido.")
     local = ambiente == "dev"
     scheme = "http" if ambiente in {"dev", "homolog"} else "https"
+    provider = "https://prodesp.cyberark.cloud" if ambiente == "prod" else "https://hml-prodesp.id.cyberark.cloud"
     return {
         "PUBLIC_APP_URL": "http://localhost:3000" if local else f"{scheme}://SUBSTITUIR-PORTAL",
         "API_BASE_URL": "http://localhost:8000/api/v1" if local else f"{scheme}://SUBSTITUIR-API/api/v1",
@@ -39,6 +41,17 @@ def modelo(ambiente):
         "S3_SECRET_ACCESS_KEY": "thor-minio-dev-only" if local else "SUBSTITUIR",
         "GOVBR_CLIENT_ID": "change-me" if local else "SUBSTITUIR",
         "GOVBR_CLIENT_SECRET": "change-me" if local else "SUBSTITUIR",
+        "GOVBR_AUTHENTICATION_URL": provider + "/run",
+        "GOVBR_TOKEN_URL": (
+            provider + "/OAuth2/Token/apesp_hml" if ambiente != "prod" else "SUBSTITUIR"
+        ),
+        "GOVBR_USERINFO_URL": (
+            provider + "/OAuth2/UserInfo/apesp_hml" if ambiente != "prod" else "SUBSTITUIR"
+        ),
+        "GOVBR_JWKS_URL": "",
+        "GOVBR_APPKEY": "" if local else "SUBSTITUIR",
+        "GOVBR_CUSTOMER_ID": "" if local else "SUBSTITUIR",
+        "GOVBR_USERNAME": "" if local else "SUBSTITUIR",
     }
 
 
@@ -70,8 +83,24 @@ def preparar_config(ambiente, entrada):
     if any(not isinstance(v, str) or any(c in v for c in "\r\n\0") for v in data.values()):
         raise ValueError("Valores devem ser textos de uma unica linha.")
     local = ambiente == "dev"
-    if not local and not all(_preenchido(v) for v in data.values()):
+    optional_values = {"GOVBR_JWKS_URL"}
+    if not local and not all(_preenchido(v) for k, v in data.items() if k not in optional_values):
         raise ValueError("Substitua todos os exemplos por valores reais do ambiente.")
+    run_values = ("GOVBR_APPKEY", "GOVBR_CUSTOMER_ID", "GOVBR_USERNAME")
+    auth_endpoint = _url(data["GOVBR_AUTHENTICATION_URL"], {"https"})
+    if auth_endpoint.path.rstrip("/") != "/run":
+        raise ValueError("GOVBR_AUTHENTICATION_URL deve apontar para o endpoint CyberArk /run.")
+    endpoints = [data["GOVBR_TOKEN_URL"], data["GOVBR_USERINFO_URL"]]
+    if data["GOVBR_JWKS_URL"]:
+        endpoints.append(data["GOVBR_JWKS_URL"])
+    for endpoint in endpoints:
+        parsed = _url(endpoint, {"https"})
+        if parsed.netloc != auth_endpoint.netloc:
+            raise ValueError("Endpoints de autenticacao devem pertencer ao mesmo provedor CyberArk.")
+    if not local and not all(_preenchido(data[key]) for key in run_values):
+        raise ValueError("Configure appkey, customerId e username para o CyberArk /run.")
+    if local and any(data[key] for key in run_values) and not all(_preenchido(data[key]) for key in run_values):
+        raise ValueError("Configure appkey, customerId e username juntos para o CyberArk /run.")
     schemes = {"http", "https"} if ambiente != "prod" else {"https"}
     portal = _url(data["PUBLIC_APP_URL"], schemes, publica=not local)
     api = _url(data["API_BASE_URL"], schemes, publica=not local)
@@ -97,12 +126,10 @@ def preparar_config(ambiente, entrada):
     if len(session_secret) < 32 or not _preenchido(session_secret):
         raise ValueError("Segredo de sessao deve ser aleatorio e ter pelo menos 32 caracteres.")
     api_base = data.pop("API_BASE_URL").rstrip("/")
-    authority = "https://sso.acesso.gov.br" if ambiente == "prod" else "https://sso.staging.acesso.gov.br"
     data.update(APP_ENV=ambiente, PUBLIC_APP_URL=data["PUBLIC_APP_URL"].rstrip("/"),
                 CORS_ORIGINS=json.dumps([data["PUBLIC_APP_URL"].rstrip("/")]),
                 GOVBR_REDIRECT_URI=api_base + "/auth/govbr/callback",
-                GOVBR_AUTHORIZE_URL=authority + "/authorize", GOVBR_TOKEN_URL=authority + "/token",
-                GOVBR_JWKS_URL=authority + "/jwk", GOVBR_DEV_LOGIN=str(local).lower(),
+                GOVBR_DEV_LOGIN=str(local).lower(),
                 DEV_ADMIN_ENABLED=str(local).lower(), AUTH_DISABLED_FOR_TESTS="false",
                 SESSION_COOKIE_SECURE=str(api.scheme == "https").lower(),
                 APP_SESSION_SECRET=session_secret)
@@ -135,10 +162,13 @@ def validar_ambiente(config, ambiente, local=False):
     # Revalidate even when a caller supplies a previously constructed Settings object.
     type(config).model_validate(config.model_dump())
     if ambiente != "dev":
-        authority = "https://sso.acesso.gov.br" if ambiente == "prod" else "https://sso.staging.acesso.gov.br"
-        if any(getattr(config, key) != authority + suffix for key, suffix in (
-                ("govbr_authorize_url", "/authorize"), ("govbr_token_url", "/token"), ("govbr_jwks_url", "/jwk"))):
-            raise ValueError("Endpoints gov.br nao correspondem ao ambiente solicitado.")
+        provider = urlsplit(config.govbr_authentication_url)
+        expected_host = "hml-prodesp.id.cyberark.cloud" if ambiente == "homolog" else provider.hostname
+        if (provider.scheme != "https" or provider.path.rstrip("/") != "/run"
+                or provider.hostname != expected_host
+                or any(urlsplit(getattr(config, key)).netloc != provider.netloc for key in (
+                    "govbr_token_url", "govbr_userinfo_url"))):
+            raise ValueError("Endpoints CyberArk nao correspondem ao ambiente solicitado.")
     if local and (ambiente != "dev" or not config.govbr_dev_login or not config.dev_admin_enabled):
         raise ValueError("Administrador local exige dev e os dois atalhos locais habilitados.")
 

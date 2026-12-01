@@ -40,13 +40,17 @@ def executar(ctx, **kw):
 @pytest.mark.parametrize("environment", ["dev", "homolog", "prod"])
 def test_primeiro_admin_transacional_auditado_sem_vinculo_ou_sessao(bootstrap, environment):
     db, config, data = bootstrap
-    authority = "https://sso.acesso.gov.br" if environment == "prod" else "https://sso.staging.acesso.gov.br"
+    authority = "https://prodesp.cyberark.cloud" if environment == "prod" else "https://hml-prodesp.id.cyberark.cloud"
     config = Settings(_env_file=None, **{**config.model_dump(), "app_env": environment,
         "govbr_dev_login": environment == "dev", "dev_admin_enabled": environment == "dev",
         "session_cookie_secure": True, "app_session_secret": "s" * 48,
         "govbr_client_id": "client-sintetico", "govbr_client_secret": "secret-sintetico",
         "public_app_url": "https://portal.instituicao.gov.br", "govbr_redirect_uri": "https://api.instituicao.gov.br/api/v1/auth/govbr/callback",
-        "govbr_authorize_url": authority + "/authorize", "govbr_token_url": authority + "/token", "govbr_jwks_url": authority + "/jwk"})
+        "govbr_authentication_url": authority + "/run",
+        "govbr_token_url": authority + "/OAuth2/Token/apesp_hml",
+        "govbr_userinfo_url": authority + "/OAuth2/UserInfo/apesp_hml",
+        "govbr_appkey": "appkey-sintetica", "govbr_customer_id": "customer-sintetico",
+        "govbr_username": "user-sintetico", "govbr_jwks_url": ""})
     ctx = db, config, data
     first = executar(ctx)
     row = db.get(Usuario, uuid.UUID(first["usuario_id"]))

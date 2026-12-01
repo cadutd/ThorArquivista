@@ -39,59 +39,53 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def build_authentication_url(state: str, verifier: str, nonce: str | None = None) -> str:
+def build_authentication_url(state: str) -> str:
     params = {
-        "response_type": "code",
-        "client_id": settings.govbr_client_id,
-        "redirect_uri": settings.govbr_redirect_uri,
-        "scope": "openid email profile",
+        "appkey": settings.govbr_appkey,
+        "customerId": settings.govbr_customer_id,
+        "username": settings.govbr_username,
+        "iwa": "false",
+        "submitUsername": "true",
         "state": state,
-        "code_challenge": code_challenge(verifier),
-        "code_challenge_method": "S256",
     }
-    if nonce:
-        params["nonce"] = nonce
-    return f"{settings.govbr_authorize_url}?{urlencode(params)}"
+    parts = urlsplit(settings.govbr_authentication_url)
+    if parts.scheme != "https" or not parts.netloc or parts.path.rstrip("/") != "/run":
+        raise HTTPException(status_code=503, detail="Configuracao do endpoint CyberArk /run invalida.")
+    query = urlencode(params)
+    if parts.query:
+        query = parts.query + "&" + query
+    return f"{parts.scheme}://{parts.netloc}{parts.path}?{query}"
 
 
 def random_urlsafe(size: int = 32) -> str:
     return base64.urlsafe_b64encode(secrets.token_bytes(size)).decode("ascii").rstrip("=")
 
 
-def code_challenge(verifier: str) -> str:
-    digest = hashlib.sha256(verifier.encode("ascii")).digest()
-    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
-
-
-async def exchange_code_for_claims(
-    code: str, code_verifier: str, expected_nonce: str | None = None
-) -> dict:
+async def exchange_code_for_claims(code: str) -> dict:
     if not code:
-        raise HTTPException(400, "Codigo de autenticacao gov.br ausente.")
+        raise HTTPException(400, "Codigo de autenticacao CyberArk ausente.")
     try:
-        return await _exchange_code_for_claims(code, code_verifier, expected_nonce)
+        return await _exchange_code_for_claims(code)
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code in {400, 401, 403}:
-            raise HTTPException(401, "Autenticacao gov.br recusada. Reinicie o login ou confira a credencial cadastrada.") from None
-        raise HTTPException(502, "Servico gov.br indisponivel. Tente novamente.") from None
+            raise HTTPException(401, "Autenticacao CyberArk recusada. Reinicie o login ou confira a credencial cadastrada.") from None
+        raise HTTPException(502, "Servico CyberArk indisponivel. Tente novamente.") from None
     except (httpx.RequestError, ValueError, TypeError, KeyError):
-        raise HTTPException(502, "Nao foi possivel validar a resposta do gov.br. Tente novamente.") from None
+        raise HTTPException(502, "Nao foi possivel validar a resposta do CyberArk. Tente novamente.") from None
 
 
-async def _exchange_code_for_claims(
-    code: str, code_verifier: str, expected_nonce: str | None
-) -> dict:
+async def _exchange_code_for_claims(code: str) -> dict:
     async with httpx.AsyncClient(timeout=15) as client:
+        token_data = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": settings.govbr_redirect_uri,
+            "client_id": settings.govbr_client_id,
+            "client_secret": settings.govbr_client_secret.get_secret_value(),
+        }
         token_response = await client.post(
             settings.govbr_token_url,
-            data={
-                "grant_type": "authorization_code",
-                "code": code,
-                "redirect_uri": settings.govbr_redirect_uri,
-                "client_id": settings.govbr_client_id,
-                "client_secret": settings.govbr_client_secret.get_secret_value(),
-                "code_verifier": code_verifier,
-            },
+            data=token_data,
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
         token_response.raise_for_status()
@@ -101,10 +95,10 @@ async def _exchange_code_for_claims(
 
         if settings.govbr_jwks_url:
             if not id_token:
-                raise HTTPException(status_code=400, detail="gov.br nao retornou token.")
+                raise HTTPException(status_code=400, detail="CyberArk nao retornou token.")
             jwks_response = await client.get(settings.govbr_jwks_url)
             jwks_response.raise_for_status()
-            claims = validate_jwt(id_token, jwks_response.json(), expected_nonce)
+            claims = validate_jwt(id_token, jwks_response.json())
         else:
             if not access_token:
                 raise HTTPException(status_code=400, detail="CyberArk nao retornou token de acesso.")
@@ -142,12 +136,12 @@ def validate_jwt(token: str, jwks: dict, expected_nonce: str | None = None) -> d
             or not hmac.compare_digest(claims["nonce"], expected_nonce)
         ):
             raise JWTError("Nonce invalido.")
-        provider = urlsplit(settings.govbr_authorize_url)
+        provider = urlsplit(settings.govbr_authentication_url)
         if not isinstance(claims["iss"], str) or claims["iss"].rstrip("/") != f"{provider.scheme}://{provider.netloc}":
             raise JWTError("Emissor invalido.")
         return claims
     except JWTError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token gov.br invalido.") from exc
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token CyberArk invalido.") from exc
 
 
 def usuario_from_claims(db: Session, claims: dict) -> Usuario | Visitante:
@@ -156,7 +150,7 @@ def usuario_from_claims(db: Session, claims: dict) -> Usuario | Visitante:
         cpf = normalizar_cpf(str(cpf_raw or claims.get("sub") or ""))
         sub = str(claims.get("sub") or cpf)
     except ValueError as exc:
-        raise HTTPException(401, "Identidade gov.br invalida.") from exc
+        raise HTTPException(401, "Identidade CyberArk invalida.") from exc
     usuario = db.scalar(select(Usuario).where(Usuario.cpf == cpf).with_for_update())
     if not usuario:
         return Visitante(cpf, "Visitante " + identidade_chave(cpf)[:12])

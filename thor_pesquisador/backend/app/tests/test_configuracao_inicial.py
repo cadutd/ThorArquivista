@@ -13,12 +13,18 @@ def entrada(ambiente="homolog"):
     for key in data:
         if "SUBSTITUIR" in data[key]:
             data[key] = "credencial-sintetica-para-testes"
+    provider = "https://prodesp.cyberark.cloud" if ambiente == "prod" else "https://hml-prodesp.id.cyberark.cloud"
     data.update(PUBLIC_APP_URL="https://portal.instituicao.gov.br",
                 API_BASE_URL="https://api.instituicao.gov.br/api/v1",
                 DATABASE_URL="postgresql+psycopg://test:password@postgres:5432/homolog",
                 MONGODB_URL="mongodb://test:password@mongo:27017/homolog",
                 REDIS_URL="redis://redis:6379/0", MEILISEARCH_URL="http://meili:7700",
-                S3_ENDPOINT_URL="https://storage.instituicao.gov.br")
+                S3_ENDPOINT_URL="https://storage.instituicao.gov.br",
+                GOVBR_AUTHENTICATION_URL=provider + "/run",
+                GOVBR_TOKEN_URL=provider + "/OAuth2/Token/test",
+                GOVBR_USERINFO_URL=provider + "/OAuth2/UserInfo/test",
+                GOVBR_APPKEY="appkey-sintetica", GOVBR_CUSTOMER_ID="customer-sintetico",
+                GOVBR_USERNAME="user-sintetico")
     return data
 
 
@@ -35,8 +41,13 @@ def test_config_por_ambiente_sem_segredos_em_configmap(tmp_path, environment):
     assert f"GOVBR_DEV_LOGIN={str(environment == 'dev').lower()}\n" in config
     assert f"DEV_ADMIN_ENABLED={str(environment == 'dev').lower()}\n" in config
     assert "AUTH_DISABLED_FOR_TESTS=false\n" in config
-    provider = "sso.acesso.gov.br" if environment == "prod" else "sso.staging.acesso.gov.br"
+    provider = "prodesp.cyberark.cloud" if environment == "prod" else "hml-prodesp.id.cyberark.cloud"
     assert provider in config
+    private_text = (target / "secrets.env").read_text()
+    assert "GOVBR_APPKEY=" in private_text
+    assert "GOVBR_CUSTOMER_ID=" in private_text
+    assert "GOVBR_USERNAME=" in private_text
+    assert "GOVBR_AUTHENTICATION_URL=" in config
     assert (target / ".env").exists() == (environment == "dev")
     assert private["APP_SESSION_SECRET"] not in json.dumps(result)
     if os.name != "nt":

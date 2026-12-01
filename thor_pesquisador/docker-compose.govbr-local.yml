@@ -5,6 +5,7 @@ services:
       public_app_url: https://localhost:8443
       cors_origins: '["https://localhost:8443"]'
       govbr_redirect_uri: https://localhost:8443/api/v1/auth/govbr/callback
+      govbr_client_secret: ""
       govbr_client_secret_file: /run/secrets/govbr_client_secret
       session_cookie_secure: "true"
     secrets:

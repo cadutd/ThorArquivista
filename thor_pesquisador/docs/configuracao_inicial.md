@@ -82,7 +82,7 @@ institucional existente (>=32 caracteres), evitando rotacao nao planejada.
 | Login/admin local | habilitados | desabilitados | desabilitados |
 | AUTH_DISABLED_FOR_TESTS | false | false | false |
 | Cookie Secure | conforme HTTPS da API | conforme HTTPS da API | true |
-| Gov.br | staging | staging | producao |
+| Provedor CyberArk | homologacao | homologacao | producao |
 | Portal/API | HTTP local permitido | HTTP ou HTTPS | HTTPS obrigatorio |
 
 Em homologacao, HTTP e aceito para o portal e a API. Quando a API usar HTTP,
@@ -90,15 +90,17 @@ Em homologacao, HTTP e aceito para o portal e a API. Quando a API usar HTTP,
 de sessao; use HTTPS sempre que disponivel. Producao exige HTTPS no portal e
 callback e cookie Secure.
 
-Confirme as credenciais do ambiente antes de usar. Endpoints oficiais:
-[discovery homologacao](https://sso.staging.acesso.gov.br/.well-known/openid-configuration)
-e [discovery producao](https://sso.acesso.gov.br/.well-known/openid-configuration).
-O script nao envia credenciais nem autentica contra o gov.br ao gerar arquivos.
+Confirme junto ao administrador Asper/CyberArk os endpoints autorizados,
+credenciais, callback registrado e identificadores por ambiente. O script nao
+envia credenciais nem autentica contra o provedor ao gerar arquivos. Em
+homologacao, o modelo usa o endpoint CyberArk `/run` e endpoints OAuth2
+especificos de homologacao; em producao, substitua os placeholders pelos
+enderecos e credenciais fornecidos para esse ambiente.
 
 Associe `config.env` e `secrets.env` ao overlay privado do ambiente, como
 documentado no README. O REDIS_URL fica no Secret mesmo quando nao tem senha;
 nao o duplique no ConfigMap personalizado. Use o valor de `frontend.env` no
-build. Configure DNS/Routes/TLS e registre o callback gerado no gov.br.
+build. Configure DNS/Routes/TLS e registre o callback gerado no CyberArk.
 Provisione dependencias e bucket privado pela infraestrutura institucional;
 o script exige URLs PostgreSQL/Mongo autenticadas, mas nao testa sua conexao,
 certificados, permissao de bucket ou validade das credenciais.

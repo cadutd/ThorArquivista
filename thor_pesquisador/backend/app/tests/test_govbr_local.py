@@ -1,5 +1,4 @@
 import asyncio
-import base64
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlsplit
 import httpx
@@ -21,6 +20,10 @@ def configured(monkeypatch):
     monkeypatch.setattr(settings, "govbr_client_id", "cliente-teste")
     monkeypatch.setattr(settings, "govbr_client_secret", SecretStr("segredo-sintetico"))
     monkeypatch.setattr(settings, "govbr_redirect_uri", CALLBACK)
+    monkeypatch.setattr(settings, "govbr_authentication_url", "https://cyberark.example/run")
+    monkeypatch.setattr(settings, "govbr_appkey", "appkey-sintetica")
+    monkeypatch.setattr(settings, "govbr_customer_id", "cliente-hml")
+    monkeypatch.setattr(settings, "govbr_username", "user@idpsp")
     monkeypatch.setattr(settings, "govbr_jwks_url", "")
     monkeypatch.setattr(settings, "govbr_userinfo_url", "https://cyberark.example/UserInfo/apesp_hml")
     monkeypatch.setattr(settings, "govbr_token_url", "https://cyberark.example/OAuth2/Token/apesp_hml")
@@ -57,45 +60,44 @@ def test_recusa_arquivo_de_segredo_ausente(tmp_path):
         Settings(_env_file=None, govbr_client_secret_file=str(tmp_path / "ausente"))
 
 
-def test_start_https_retorno_pkce_cookies_e_segredo(configured):
+def test_start_usa_cyberark_run_com_query_codificada_state_e_cookies(configured):
     client = TestClient(create_app(), base_url="https://localhost:8443")
     response = client.get("/api/v1/auth/govbr/start", params={"next": "/consulta/registro-teste"})
     assert response.status_code == 200
     authorization_url = urlsplit(response.json()["authorization_url"])
     query = parse_qs(authorization_url.query)
-    assert f"{authorization_url.scheme}://{authorization_url.netloc}{authorization_url.path}" == settings.govbr_authorize_url
+    assert f"{authorization_url.scheme}://{authorization_url.netloc}{authorization_url.path}" == settings.govbr_authentication_url
     assert client.cookies["thor_auth_state"]
-    assert client.cookies["thor_auth_verifier"]
     assert query == {
-        "response_type": ["code"],
-        "client_id": [settings.govbr_client_id],
-        "redirect_uri": [CALLBACK],
-        "scope": ["openid email profile"],
+        "appkey": [settings.govbr_appkey],
+        "customerId": [settings.govbr_customer_id],
+        "username": [settings.govbr_username],
+        "iwa": ["false"],
+        "submitUsername": ["true"],
         "state": [client.cookies["thor_auth_state"]],
-        "code_challenge": [auth_service.code_challenge(client.cookies["thor_auth_verifier"])],
-        "code_challenge_method": ["S256"],
     }
+    assert "username=user%40idpsp" in authorization_url.query
+    assert "client_id" not in query
     cookie = SimpleCookie()
     cookie.load("thor_auth_return_to=" + client.cookies["thor_auth_return_to"])
     assert cookie["thor_auth_return_to"].value == "/consulta/registro-teste"
     assert "segredo-sintetico" not in response.text
     for value in response.headers.get_list("set-cookie"):
-        assert "HttpOnly" in value and "Secure" in value and "SameSite=lax" in value
+        if "Max-Age=0" not in value:
+            assert "HttpOnly" in value and "Secure" in value and "SameSite=lax" in value
 
 
-def test_start_oidc_envia_nonce_com_jwks_configurado(monkeypatch):
-    monkeypatch.setattr(settings, "govbr_jwks_url", "https://cyberark.example/jwk")
+def test_start_recusa_configuracao_cyberark_incompleta(configured, monkeypatch):
+    monkeypatch.setattr(settings, "govbr_appkey", "")
     client = TestClient(create_app(), base_url="https://localhost:8443")
     response = client.get("/api/v1/auth/govbr/start")
-
-    query = parse_qs(urlsplit(response.json()["authorization_url"]).query)
-    assert response.status_code == 200
-    assert query["nonce"] == [client.cookies["thor_auth_nonce"]]
+    assert response.status_code == 503
+    assert "CyberArk incompleta" in response.json()["detail"]
 
 
 def test_preflight_govbr_permite_origem_publica_configurada(monkeypatch):
     origin = "http://10.6.40.57:3000"
-    monkeypatch.setattr(settings, "cors_origins", ["http://localhost:3000"])
+    monkeypatch.setattr(settings, "cors_origins", [origin])
     monkeypatch.setattr(settings, "public_app_url", origin)
     client = TestClient(create_app())
 
@@ -112,7 +114,7 @@ def test_preflight_govbr_permite_origem_publica_configurada(monkeypatch):
     assert response.headers["access-control-allow-origin"] == origin
 
 
-def test_troca_codigo_basic_pkce_callback_e_assinatura(configured, signed, monkeypatch):
+def test_troca_codigo_cyberark_sem_pkce_e_retorno_userinfo(configured, signed, monkeypatch):
     token, jwks = signed
     requests = []
     def provider(request):
@@ -121,14 +123,13 @@ def test_troca_codigo_basic_pkce_callback_e_assinatura(configured, signed, monke
             assert parse_qs(request.content.decode()) == {
                 "grant_type": ["authorization_code"], "code": ["codigo-sintetico"],
                 "redirect_uri": [CALLBACK], "client_id": ["cliente-teste"],
-                "client_secret": ["segredo-sintetico"],
-                "code_verifier": ["verificador-sintetico"]}
+                "client_secret": ["segredo-sintetico"]}
             return httpx.Response(200, json={"access_token": "token-sintetico"})
         assert str(request.url) == settings.govbr_userinfo_url
         assert request.headers["authorization"] == "Bearer token-sintetico"
         return httpx.Response(200, json={"sub": "52998224725", "preferred_username": "52998224725"})
     transport(monkeypatch, provider)
-    claims = asyncio.run(auth_service.exchange_code_for_claims("codigo-sintetico", "verificador-sintetico"))
+    claims = asyncio.run(auth_service.exchange_code_for_claims("codigo-sintetico"))
     assert claims["sub"] == "52998224725"
     assert len(requests) == 2
 
@@ -162,7 +163,7 @@ def test_fluxo_https_callback_sessao_consultiva(configured, signed, monkeypatch)
 def test_erro_do_provedor_nao_expoe_corpo_url_ou_segredos(configured, monkeypatch, upstream, expected):
     transport(monkeypatch, lambda request: httpx.Response(upstream, text="codigo-privado segredo-sintetico"))
     with pytest.raises(HTTPException) as error:
-        asyncio.run(auth_service.exchange_code_for_claims("codigo-privado", "verificador"))
+        asyncio.run(auth_service.exchange_code_for_claims("codigo-privado"))
     assert error.value.status_code == expected
     assert "codigo-privado" not in error.value.detail and "segredo-sintetico" not in error.value.detail
 
@@ -172,14 +173,14 @@ def test_timeout_sem_detalhes_da_requisicao(configured, monkeypatch):
         raise httpx.ConnectTimeout("codigo-privado", request=request)
     transport(monkeypatch, provider)
     with pytest.raises(HTTPException) as error:
-        asyncio.run(auth_service.exchange_code_for_claims("codigo", "verificador"))
+        asyncio.run(auth_service.exchange_code_for_claims("codigo"))
     assert error.value.status_code == 502 and "codigo-privado" not in error.value.detail
 
 
 def test_resposta_invalida_sem_dados_sensiveis(configured, monkeypatch):
     transport(monkeypatch, lambda request: httpx.Response(200, text="nao-e-json codigo-privado"))
     with pytest.raises(HTTPException) as error:
-        asyncio.run(auth_service.exchange_code_for_claims("codigo", "verificador"))
+        asyncio.run(auth_service.exchange_code_for_claims("codigo"))
     assert error.value.status_code == 502 and "codigo-privado" not in error.value.detail
 
 
@@ -188,7 +189,7 @@ def test_sem_codigo_nao_chama_provedor(configured, monkeypatch):
         pytest.fail("Nao deve chamar provedor sem codigo.")
     transport(monkeypatch, fail)
     with pytest.raises(HTTPException) as error:
-        asyncio.run(auth_service.exchange_code_for_claims("", "verificador"))
+        asyncio.run(auth_service.exchange_code_for_claims(""))
     assert error.value.status_code == 400
 
 

@@ -12,24 +12,22 @@ tambem ficam restritas ao loopback; este ambiente nao e para acesso pela rede.
 
 Esta URL deve ser cadastrada **exatamente** na credencial do provedor antes
 de tentar login real. Ela substitui a URL externa anteriormente informada;
-criar um endpoint no Docker nao altera o cadastro mantido pelo gov.br.
+criar um endpoint no Docker nao altera o cadastro mantido no CyberArk.
 Se o cadastro institucional nao aceitar localhost, sera necessario um dominio
 de desenvolvimento autorizado e adaptar proxy, callback e origem.
 
-O roteiro oficial exige HTTPS e redirect_uri cadastrada:
-[integracao gov.br](https://acesso.gov.br/roteiro-tecnico/iniciarintegracao.html).
-O padrao deste perfil usa os endpoints de **homologacao** em
-sso.staging.acesso.gov.br. As credenciais precisam pertencer a esse ambiente.
-Nao foi possivel confirmar o ambiente de emissao apenas pelo identificador
-informado. Para producao, usar os endpoints e a credencial de producao
-autorizados pela instituicao; nao usar este perfil local.
+Este perfil inicia a autenticacao pelo endpoint CyberArk `/run` de
+**homologacao**. Use somente credenciais Asper/CyberArk autorizadas para esse
+ambiente. Para producao, use endpoints e credenciais fornecidos pela instituicao;
+nao use este perfil local.
 
 ## Configuracao
 
 .env.example documenta os nomes das variaveis sem credenciais reais.
 No computador de desenvolvimento:
 
-- .env: client_id, endpoints, origem/callback e segredo aleatorio de sessao.
+- .env: appkey/customer ID/username, client ID, endpoints, origem/callback e
+  segredo aleatorio de sessao.
 - .secrets/govbr_client_secret.txt: segredo do cliente, montado somente no
   backend em /run/secrets/govbr_client_secret como Docker secret.
 - .local/govbr-root.crt: certificado publico da CA de desenvolvimento.
@@ -39,6 +37,9 @@ issues, commits, capturas ou logs. No Windows, os arquivos locais de
 credenciais devem ser acessiveis apenas ao usuario e ao SYSTEM.
 O backend aceita GOVBR_CLIENT_SECRET_FILE ou GOVBR_CLIENT_SECRET; o arquivo
 tem prioridade e valores secretos sao mascarados na representacao de Settings.
+O overlay HTTPS limpa GOVBR_CLIENT_SECRET do ambiente do container e usa o
+Docker secret. Se as variaveis estiverem em `.local/dev-inicial/.env`, passe
+esse arquivo explicitamente com `--env-file`; o Compose nao o carrega sozinho.
 Rotacionar no provedor qualquer segredo compartilhado em conversa.
 
 ## Inicializacao
@@ -46,8 +47,8 @@ Rotacionar no provedor qualquer segredo compartilhado em conversa.
 Executar a partir de thor_pesquisador, com Docker Desktop iniciado:
 
 ```powershell
-docker compose -f docker-compose.yml -f docker-compose.govbr-local.yml build backend frontend
-docker compose -f docker-compose.yml -f docker-compose.govbr-local.yml --profile storage up -d minio backend frontend govbr_https
+docker compose --env-file .local\dev-inicial\.env -f docker-compose.yml -f docker-compose.govbr-local.yml build backend frontend
+docker compose --env-file .local\dev-inicial\.env -f docker-compose.yml -f docker-compose.govbr-local.yml --profile storage up -d minio backend frontend govbr_https
 ```
 
 Usar sempre os dois arquivos para operar esse perfil. O build e necessario
@@ -88,18 +89,20 @@ Referencia: [HTTPS local do Caddy](https://caddyserver.com/docs/automatic-https#
 
 ## Comportamento
 
-O botao Entrar com GOV.BR usa Authorization Code, PKCE/S256, state e nonce.
-Somente o backend troca o codigo pelo token via Basic e valida assinatura
-RS256/JWKS, emissor, audiencia e expiracao. O segredo e o ID token nao sao
-enviados ao frontend. Cookies de autenticacao/sessao usam Secure, HttpOnly
-e SameSite=Lax. Credenciais nao concedem perfis ou permissoes automaticamente.
+O botao Entrar com GOV.BR inicia no CyberArk `/run` com os parametros de
+aplicacao e `state`. O callback precisa receber `code` e `state`; somente o
+backend troca o codigo pelo token e obtem a identidade pelo JWKS ou UserInfo
+configurado. Quando usa ID token assinado, valida assinatura RS256, emissor,
+audiencia e expiracao. Segredos e tokens nao sao enviados ao frontend. Cookies
+de autenticacao/sessao usam Secure, HttpOnly e SameSite=Lax. Credenciais nao
+concedem perfis ou permissoes automaticamente.
 O vinculo continua pelo CPF; usuarios sem cadastro recebem somente a sessao
 consultiva conforme a politica existente.
 
 O login de desenvolvimento foi mantido para recuperacao local enquanto o
 callback estiver pendente de cadastro. Ele nao pode ser habilitado em
 homologacao/producao. As validacoes de seguranca desses ambientes permanecem.
-Logout encerra a sessao local do Thor, nao a sessao global do gov.br.
+Logout encerra a sessao local do Thor, nao a sessao global do provedor.
 Erros de transporte/provedor sao genericos e nao retornam tokens ou respostas
 brutas. Logs de acesso/erro do proxy local sao descartados para nao registrar
 codigos de autorizacao em query strings; a API mantem telemetria sanitizada.
@@ -107,8 +110,8 @@ codigos de autorizacao em query strings; a API mantem telemetria sanitizada.
 ## Verificacao
 
 Os testes de backend usam tokens assinados e respostas controladas, nunca
-enviam credenciais reais. A suite cobre Basic, PKCE, callback HTTPS, cookies,
-nonce, emissor, assinatura, audiencia, expiracao, indisponibilidade e erros.
+enviam credenciais reais. A suite cobre a query `/run`, callback HTTPS, cookies,
+state, emissor, assinatura, audiencia, expiracao, indisponibilidade e erros.
 
 ```powershell
 docker compose -f docker-compose.test.yml up -d backend minio storage_init

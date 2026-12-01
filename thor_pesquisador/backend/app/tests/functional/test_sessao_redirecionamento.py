@@ -23,7 +23,7 @@ def test_callback_retorna_destino_validado_e_limpa_cookie(ctx,monkeypatch):
     user = criar(admin,payload())
     from app.api.v1 import auth
     async def exchange(*args):
-        return {"sub":user["cpf"],"nonce":client.cookies["thor_auth_nonce"]}
+        return {"sub":user["cpf"]}
     monkeypatch.setattr(auth,"exchange_code_for_claims",exchange)
     client = TestClient(create_app())
     start = client.get("/api/v1/auth/govbr/start",params={"next":"/acessos/novo?usuario=" + user["id"]})
