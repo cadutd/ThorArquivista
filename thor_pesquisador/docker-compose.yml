@@ -76,7 +76,7 @@ services:
       database_url: ${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-thor}:${POSTGRES_PASSWORD:-thor}@postgres:5432/${POSTGRES_DB:-thor_pesquisador}}
       mongodb_url: ${MONGODB_URL:-mongodb://mongo:27017/thor_pesquisador}
       mongodb_database: ${MONGODB_DATABASE:-thor_pesquisador}
-      cors_origins: ${CORS_ORIGINS:-["http://localhost:3000"]}
+      cors_origins: '${CORS_ORIGINS:-["http://localhost:3000"]}'
       public_app_url: ${PUBLIC_APP_URL:-http://localhost:3000}
       govbr_redirect_uri: ${GOVBR_REDIRECT_URI:-http://10.6.40.57:8000/api/v1/auth/govbr/callback}
       govbr_authentication_url: ${GOVBR_AUTHENTICATION_URL:-https://hml-prodesp.id.cyberark.cloud/run}
