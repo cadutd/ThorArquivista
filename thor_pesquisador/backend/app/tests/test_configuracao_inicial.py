@@ -21,6 +21,7 @@ def entrada(ambiente="homolog"):
                 REDIS_URL="redis://redis:6379/0", MEILISEARCH_URL="http://meili:7700",
                 S3_ENDPOINT_URL="https://storage.instituicao.gov.br",
                 GOVBR_AUTHENTICATION_URL=provider + "/run",
+                GOVBR_AUTHORIZE_URL=provider + "/OAuth2/Authorize/test",
                 GOVBR_TOKEN_URL=provider + "/OAuth2/Token/test",
                 GOVBR_USERINFO_URL=provider + "/OAuth2/UserInfo/test",
                 GOVBR_APPKEY="appkey-sintetica", GOVBR_CUSTOMER_ID="customer-sintetico",
@@ -48,6 +49,7 @@ def test_config_por_ambiente_sem_segredos_em_configmap(tmp_path, environment):
     assert "GOVBR_CUSTOMER_ID=" in private_text
     assert "GOVBR_USERNAME=" in private_text
     assert "GOVBR_AUTHENTICATION_URL=" in config
+    assert "GOVBR_AUTHORIZE_URL=" in config
     assert (target / ".env").exists() == (environment == "dev")
     assert private["APP_SESSION_SECRET"] not in json.dumps(result)
     if os.name != "nt":
@@ -102,6 +104,7 @@ def test_geracao_nao_sobrescreve_e_nao_rotaciona_segredo(tmp_path):
     ("REDIS_URL", "http://redis"), ("GOVBR_CLIENT_SECRET", "change-me"),
     ("APP_SESSION_SECRET", "short"), ("S3_FORCE_PATH_STYLE", "yes"),
     ("GOVBR_CLIENT_SECRET", "privado\nAPP_ENV=dev"),
+    ("GOVBR_AUTHORIZE_URL", "https://hml-prodesp.id.cyberark.cloud/authorize"),
     ("APP_ENV", "dev"), ("GOVBR_DEV_LOGIN", "true"), ("PUBLIC_APP_URL", None),
 ])
 def test_config_invalida_nao_cria_arquivos(tmp_path, key, value):

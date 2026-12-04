@@ -11,6 +11,7 @@ x-backend: &backend
     cors_origins: '["http://localhost:3001"]'
     public_app_url: http://localhost:3001
     govbr_authentication_url: https://cyberark.example/run
+    govbr_authorize_url: https://cyberark.example/OAuth2/Authorize/test
     govbr_token_url: https://cyberark.example/OAuth2/Token/test
     govbr_userinfo_url: https://cyberark.example/OAuth2/UserInfo/test
     govbr_jwks_url: https://cyberark.example/jwk

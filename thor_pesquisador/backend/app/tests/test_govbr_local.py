@@ -21,6 +21,7 @@ def configured(monkeypatch):
     monkeypatch.setattr(settings, "govbr_client_secret", SecretStr("segredo-sintetico"))
     monkeypatch.setattr(settings, "govbr_redirect_uri", CALLBACK)
     monkeypatch.setattr(settings, "govbr_authentication_url", "https://cyberark.example/run")
+    monkeypatch.setattr(settings, "govbr_authorize_url", "https://cyberark.example/OAuth2/Authorize/apesp_hml")
     monkeypatch.setattr(settings, "govbr_appkey", "appkey-sintetica")
     monkeypatch.setattr(settings, "govbr_customer_id", "cliente-hml")
     monkeypatch.setattr(settings, "govbr_username", "user@idpsp")
@@ -95,6 +96,52 @@ def test_start_recusa_configuracao_cyberark_incompleta(configured, monkeypatch):
     assert "CyberArk incompleta" in response.json()["detail"]
 
 
+def test_callback_inicial_encaminha_para_authorize_com_state_e_redirect_uri(configured):
+    client = TestClient(create_app(), base_url="https://localhost:8443")
+    client.get("/api/v1/auth/govbr/start")
+    state = client.cookies["thor_auth_state"]
+
+    response = client.get("/api/v1/auth/govbr/callback", follow_redirects=False)
+
+    assert response.status_code == 307
+    authorization_url = urlsplit(response.headers["location"])
+    assert f"{authorization_url.scheme}://{authorization_url.netloc}{authorization_url.path}" == settings.govbr_authorize_url
+    assert parse_qs(authorization_url.query) == {
+        "response_type": ["code"],
+        "client_id": [settings.govbr_client_id],
+        "redirect_uri": [CALLBACK],
+        "scope": ["openid"],
+        "state": [state],
+    }
+    assert client.cookies["thor_auth_oauth_started"] == "1"
+
+
+def test_callback_sem_code_nao_reinicia_authorize_em_loop(configured):
+    client = TestClient(create_app(), base_url="https://localhost:8443")
+    client.get("/api/v1/auth/govbr/start")
+    client.get("/api/v1/auth/govbr/callback", follow_redirects=False)
+
+    response = client.get("/api/v1/auth/govbr/callback", follow_redirects=False)
+
+    assert response.status_code == 400
+    assert "nao retornou o codigo" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("code", ["", "codigo-sintetico"])
+def test_callback_rejeita_state_divergente(configured, code):
+    client = TestClient(create_app(), base_url="https://localhost:8443")
+    client.get("/api/v1/auth/govbr/start")
+
+    response = client.get(
+        "/api/v1/auth/govbr/callback",
+        params={"state": "state-divergente", "code": code},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 400
+    assert "state" in response.json()["detail"]
+
+
 def test_preflight_govbr_permite_origem_publica_configurada(monkeypatch):
     origin = "http://10.6.40.57:3000"
     monkeypatch.setattr(settings, "cors_origins", [origin])
@@ -141,6 +188,8 @@ def test_fluxo_https_callback_sessao_consultiva(configured, signed, monkeypatch)
     token, jwks = signed
     client = TestClient(create_app(), base_url="https://localhost:8443")
     response = client.get("/api/v1/auth/govbr/start", params={"next": "/consulta/registro-teste"})
+    authorize_response = client.get("/api/v1/auth/govbr/callback", follow_redirects=False)
+    assert authorize_response.status_code == 307
     cpf = cpf_teste()
     def provider(request):
         if str(request.url) == settings.govbr_token_url:

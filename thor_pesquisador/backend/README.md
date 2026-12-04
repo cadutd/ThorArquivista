@@ -263,6 +263,7 @@ testes, nunca na stack que contem cadastros a preservar.
 - `SESSION_COOKIE_DOMAIN`
 - `SESSION_COOKIE_SECURE`
 - `GOVBR_AUTHENTICATION_URL`
+- `GOVBR_AUTHORIZE_URL`
 - `GOVBR_APPKEY`
 - `GOVBR_CUSTOMER_ID`
 - `GOVBR_USERNAME`
@@ -278,9 +279,12 @@ testes, nunca na stack que contem cadastros a preservar.
 - `MEILISEARCH_API_KEY`
 - `INDEXACAO_BATCH_SIZE`
 
-O inicio de login usa exclusivamente o endpoint CyberArk `/run`; se os campos
-obrigatorios estiverem ausentes, a rota retorna erro de configuracao em vez de
-gerar uma URL OAuth incorreta.
+O inicio de login usa o endpoint CyberArk `/run`; no retorno inicial, a
+callback encaminha para `GOVBR_AUTHORIZE_URL` para obter `code` usando
+`response_type=code`, `client_id`, `redirect_uri`, `scope=openid` e `state`.
+Somente a callback final, com `code` e `state` validado, troca o codigo pelos
+tokens/claims. Se os campos obrigatorios estiverem ausentes, a rota retorna
+erro de configuracao.
 
 ## Kubernetes/OKD
 

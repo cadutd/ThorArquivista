@@ -57,6 +57,24 @@ def build_authentication_url(state: str) -> str:
     return f"{parts.scheme}://{parts.netloc}{parts.path}?{query}"
 
 
+def build_authorization_url(state: str) -> str:
+    parts = urlsplit(settings.govbr_authorize_url)
+    if (parts.scheme != "https" or not parts.netloc
+            or not parts.path.rstrip("/").startswith("/OAuth2/Authorize/")):
+        raise HTTPException(status_code=503, detail="Configuracao do endpoint CyberArk /OAuth2/Authorize invalida.")
+    params = {
+        "response_type": "code",
+        "client_id": settings.govbr_client_id,
+        "redirect_uri": settings.govbr_redirect_uri,
+        "scope": "openid",
+        "state": state,
+    }
+    query = urlencode(params)
+    if parts.query:
+        query = parts.query + "&" + query
+    return f"{parts.scheme}://{parts.netloc}{parts.path}?{query}"
+
+
 def random_urlsafe(size: int = 32) -> str:
     return base64.urlsafe_b64encode(secrets.token_bytes(size)).decode("ascii").rstrip("=")
 

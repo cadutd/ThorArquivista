@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = False
     app_session_secret: str = "dev-change-me"
     govbr_authentication_url: str = "https://hml-prodesp.id.cyberark.cloud/run"
+    govbr_authorize_url: str = "https://hml-prodesp.id.cyberark.cloud/OAuth2/Authorize/apesp_hml"
     govbr_token_url: str = "https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml"
     govbr_jwks_url: str = ""
     govbr_userinfo_url: str = "https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml"
@@ -85,11 +86,21 @@ class Settings(BaseSettings):
                 raise ValueError("Cookie seguro e obrigatorio em producao.")
             if not self.govbr_client_id.strip() or self.govbr_client_id == "change-me" or self.govbr_client_secret.get_secret_value() in {"", "change-me"}:
                 raise ValueError("Configure as credenciais CyberArk antes do rollout.")
-            endpoints = (self.govbr_authentication_url, self.govbr_token_url, self.govbr_userinfo_url)
+            endpoints = (
+                self.govbr_authentication_url,
+                self.govbr_authorize_url,
+                self.govbr_token_url,
+                self.govbr_userinfo_url,
+            )
             if any(urlsplit(url).scheme != "https" or not urlsplit(url).hostname for url in endpoints):
                 raise ValueError("Configure endpoints HTTPS validos do CyberArk.")
             if urlsplit(self.govbr_authentication_url).path.rstrip("/") != "/run":
                 raise ValueError("O endpoint de inicio CyberArk deve terminar em /run.")
+            if not urlsplit(self.govbr_authorize_url).path.rstrip("/").startswith("/OAuth2/Authorize/"):
+                raise ValueError("O endpoint de autorizacao CyberArk deve usar /OAuth2/Authorize/.")
+            provider_host = urlsplit(self.govbr_authentication_url).netloc
+            if any(urlsplit(endpoint).netloc != provider_host for endpoint in endpoints[1:]):
+                raise ValueError("Os endpoints CyberArk devem pertencer ao mesmo provedor.")
             if not all(value.strip() for value in (
                 self.govbr_appkey, self.govbr_customer_id, self.govbr_username
             )):

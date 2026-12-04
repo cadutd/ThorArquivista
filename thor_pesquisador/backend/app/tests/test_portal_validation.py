@@ -17,6 +17,7 @@ def test_producao_recusa_configuracoes_inseguras(key,value):
               govbr_client_secret="configured-secret",public_app_url="https://portal.example",
               govbr_redirect_uri="https://api.example/callback",
               govbr_authentication_url="https://cyberark.example/run",
+              govbr_authorize_url="https://cyberark.example/OAuth2/Authorize/test",
               govbr_token_url="https://cyberark.example/token",
               govbr_userinfo_url="https://cyberark.example/userinfo",
               govbr_appkey="appkey",govbr_customer_id="customer",govbr_username="user")
@@ -30,6 +31,7 @@ def test_homolog_aceita_http_com_cookie_nao_secure():
              auth_disabled_for_tests=False, session_cookie_secure=False, app_session_secret="x"*32,
              govbr_client_id="configured-id", govbr_client_secret="configured-secret",
              govbr_authentication_url="https://cyberark.example/run",
+             govbr_authorize_url="https://cyberark.example/OAuth2/Authorize/test",
              govbr_token_url="https://cyberark.example/token",
              govbr_userinfo_url="https://cyberark.example/userinfo",
              govbr_appkey="appkey",govbr_customer_id="customer",govbr_username="user",

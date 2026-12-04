@@ -94,8 +94,12 @@ Confirme junto ao administrador Asper/CyberArk os endpoints autorizados,
 credenciais, callback registrado e identificadores por ambiente. O script nao
 envia credenciais nem autentica contra o provedor ao gerar arquivos. Em
 homologacao, o modelo usa o endpoint CyberArk `/run` e endpoints OAuth2
-especificos de homologacao; em producao, substitua os placeholders pelos
-enderecos e credenciais fornecidos para esse ambiente.
+especificos de homologacao, incluindo `/OAuth2/Authorize/apesp_hml`; em
+producao, substitua os placeholders pelos enderecos e credenciais fornecidos
+para esse ambiente. O fluxo retorna primeiro do `/run` para a callback, que
+inicia `/OAuth2/Authorize/` com `response_type=code`, `client_id`,
+`redirect_uri`, `scope=openid` e `state`; a callback recebe entao `code` e
+`state` para a troca segura do codigo.
 
 Associe `config.env` e `secrets.env` ao overlay privado do ambiente, como
 documentado no README. O REDIS_URL fica no Secret mesmo quando nao tem senha;

@@ -292,6 +292,7 @@ Em desenvolvimento, a tela de login oferece `Entrar em desenvolvimento`. Em homo
 - `SESSION_COOKIE_SECURE`
 - `APP_SESSION_SECRET`
 - `GOVBR_AUTHENTICATION_URL` (endpoint CyberArk `/run`)
+- `GOVBR_AUTHORIZE_URL` (endpoint CyberArk `/OAuth2/Authorize/...`)
 - `GOVBR_APPKEY`
 - `GOVBR_CUSTOMER_ID`
 - `GOVBR_USERNAME`
@@ -364,14 +365,17 @@ Endpoints CyberArk usados nesta homologacao:
 | Variavel | Valor |
 | --- | --- |
 | `GOVBR_AUTHENTICATION_URL` | `https://hml-prodesp.id.cyberark.cloud/run` |
+| `GOVBR_AUTHORIZE_URL` | `https://hml-prodesp.id.cyberark.cloud/OAuth2/Authorize/apesp_hml` |
 | `GOVBR_TOKEN_URL` | `https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml` |
 | `GOVBR_USERINFO_URL` | `https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml` |
 | `GOVBR_JWKS_URL` | Opcional; obter o endpoint aprovado junto ao administrador CyberArk |
 
 O botao inicia a autenticacao pelo `/run`, usando `appkey`, `customerId`,
-`username`, `iwa=false` e `submitUsername=true`. O backend acrescenta `state`
-para protecao contra CSRF e exige `code` e o mesmo `state` no callback, antes
-de trocar o codigo nos endpoints CyberArk. Mantenha `GOVBR_APPKEY`,
+`username`, `iwa=false` e `submitUsername=true`. No retorno inicial do `/run`,
+o backend encaminha o navegador para `GOVBR_AUTHORIZE_URL` com
+`response_type=code`, `client_id`, `redirect_uri`, `scope=openid` e o mesmo
+`state`. A callback final exige `code` e `state` correspondente antes de
+trocar o codigo nos endpoints CyberArk. Mantenha `GOVBR_APPKEY`,
 `GOVBR_CUSTOMER_ID`, `GOVBR_USERNAME`, `GOVBR_CLIENT_ID` e
 `GOVBR_CLIENT_SECRET` em Secrets; nunca os publique em manifests expandidos.
 
@@ -454,6 +458,7 @@ PUBLIC_APP_URL=https://pesquisador-hml.instituicao.gov.br
 CORS_ORIGINS=["https://pesquisador-hml.instituicao.gov.br"]
 GOVBR_REDIRECT_URI=https://pesquisador-api-hml.instituicao.gov.br/api/v1/auth/govbr/callback
 GOVBR_AUTHENTICATION_URL=https://hml-prodesp.id.cyberark.cloud/run
+GOVBR_AUTHORIZE_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/Authorize/apesp_hml
 GOVBR_TOKEN_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml
 GOVBR_USERINFO_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml
 GOVBR_JWKS_URL=

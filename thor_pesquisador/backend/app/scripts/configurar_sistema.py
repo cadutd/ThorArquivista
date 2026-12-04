@@ -42,6 +42,9 @@ def modelo(ambiente):
         "GOVBR_CLIENT_ID": "change-me" if local else "SUBSTITUIR",
         "GOVBR_CLIENT_SECRET": "change-me" if local else "SUBSTITUIR",
         "GOVBR_AUTHENTICATION_URL": provider + "/run",
+        "GOVBR_AUTHORIZE_URL": (
+            provider + "/OAuth2/Authorize/apesp_hml" if ambiente != "prod" else "SUBSTITUIR"
+        ),
         "GOVBR_TOKEN_URL": (
             provider + "/OAuth2/Token/apesp_hml" if ambiente != "prod" else "SUBSTITUIR"
         ),
@@ -90,7 +93,14 @@ def preparar_config(ambiente, entrada):
     auth_endpoint = _url(data["GOVBR_AUTHENTICATION_URL"], {"https"})
     if auth_endpoint.path.rstrip("/") != "/run":
         raise ValueError("GOVBR_AUTHENTICATION_URL deve apontar para o endpoint CyberArk /run.")
-    endpoints = [data["GOVBR_TOKEN_URL"], data["GOVBR_USERINFO_URL"]]
+    authorize_endpoint = _url(data["GOVBR_AUTHORIZE_URL"], {"https"})
+    if not authorize_endpoint.path.rstrip("/").startswith("/OAuth2/Authorize/"):
+        raise ValueError("GOVBR_AUTHORIZE_URL deve apontar para /OAuth2/Authorize/.")
+    endpoints = [
+        data["GOVBR_AUTHORIZE_URL"],
+        data["GOVBR_TOKEN_URL"],
+        data["GOVBR_USERINFO_URL"],
+    ]
     if data["GOVBR_JWKS_URL"]:
         endpoints.append(data["GOVBR_JWKS_URL"])
     for endpoint in endpoints:
@@ -167,7 +177,7 @@ def validar_ambiente(config, ambiente, local=False):
         if (provider.scheme != "https" or provider.path.rstrip("/") != "/run"
                 or provider.hostname != expected_host
                 or any(urlsplit(getattr(config, key)).netloc != provider.netloc for key in (
-                    "govbr_token_url", "govbr_userinfo_url"))):
+                    "govbr_authorize_url", "govbr_token_url", "govbr_userinfo_url"))):
             raise ValueError("Endpoints CyberArk nao correspondem ao ambiente solicitado.")
     if local and (ambiente != "dev" or not config.govbr_dev_login or not config.dev_admin_enabled):
         raise ValueError("Administrador local exige dev e os dois atalhos locais habilitados.")
