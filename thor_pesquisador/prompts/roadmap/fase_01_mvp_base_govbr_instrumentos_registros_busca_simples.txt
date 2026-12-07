@@ -42,7 +42,7 @@ Decisao arquitetural obrigatoria:
 Requisitos de autenticacao:
 - Iniciar a autenticacao pelo endpoint CyberArk `/run`, com `appkey`, `customerId` e `username`.
 - Validar `state` no callback e trocar o codigo recebido nos endpoints OAuth2 CyberArk.
-- Validar tokens usando JWK/JWKS ou UserInfo do CyberArk, conforme a configuracao do provedor.
+- Consultar a identidade pelo endpoint UserInfo do CyberArk usando o access token.
 - Criar sessao propria da aplicacao apos validar o retorno CyberArk.
 - Nao usar token CyberArk como sessao permanente de negocio.
 - Persistir usuario local associado ao identificador recebido, especialmente CPF/sub.
@@ -52,7 +52,6 @@ Requisitos de autenticacao:
   - GOVBR_CUSTOMER_ID
   - GOVBR_USERNAME
   - GOVBR_TOKEN_URL
-  - GOVBR_JWKS_URL
   - GOVBR_CLIENT_ID
   - GOVBR_CLIENT_SECRET
   - GOVBR_REDIRECT_URI

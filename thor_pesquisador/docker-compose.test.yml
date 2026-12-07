@@ -14,7 +14,6 @@ x-backend: &backend
     govbr_authorize_url: https://cyberark.example/OAuth2/Authorize/test
     govbr_token_url: https://cyberark.example/OAuth2/Token/test
     govbr_userinfo_url: https://cyberark.example/OAuth2/UserInfo/test
-    govbr_jwks_url: https://cyberark.example/jwk
     govbr_appkey: synthetic-appkey
     govbr_customer_id: synthetic-customer
     govbr_username: synthetic-user

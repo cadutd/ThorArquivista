@@ -23,7 +23,6 @@ class Settings(BaseSettings):
     govbr_authentication_url: str = "https://hml-prodesp.id.cyberark.cloud/run"
     govbr_authorize_url: str = "https://hml-prodesp.id.cyberark.cloud/OAuth2/Authorize/apesp_hml"
     govbr_token_url: str = "https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml"
-    govbr_jwks_url: str = ""
     govbr_userinfo_url: str = "https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml"
     govbr_appkey: str = ""
     govbr_customer_id: str = ""

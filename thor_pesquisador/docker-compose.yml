@@ -85,7 +85,6 @@ services:
       govbr_customer_id: ${GOVBR_CUSTOMER_ID:-}
       govbr_username: ${GOVBR_USERNAME:-}
       govbr_token_url: ${GOVBR_TOKEN_URL:-https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml}
-      govbr_jwks_url: ${GOVBR_JWKS_URL:-}
       govbr_userinfo_url: ${GOVBR_USERINFO_URL:-https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml}
       govbr_client_id: ${GOVBR_CLIENT_ID:-}
       govbr_client_secret: ${GOVBR_CLIENT_SECRET:-}

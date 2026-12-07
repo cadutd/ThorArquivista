@@ -51,7 +51,6 @@ def modelo(ambiente):
         "GOVBR_USERINFO_URL": (
             provider + "/OAuth2/UserInfo/apesp_hml" if ambiente != "prod" else "SUBSTITUIR"
         ),
-        "GOVBR_JWKS_URL": "",
         "GOVBR_APPKEY": "" if local else "SUBSTITUIR",
         "GOVBR_CUSTOMER_ID": "" if local else "SUBSTITUIR",
         "GOVBR_USERNAME": "" if local else "SUBSTITUIR",
@@ -86,8 +85,7 @@ def preparar_config(ambiente, entrada):
     if any(not isinstance(v, str) or any(c in v for c in "\r\n\0") for v in data.values()):
         raise ValueError("Valores devem ser textos de uma unica linha.")
     local = ambiente == "dev"
-    optional_values = {"GOVBR_JWKS_URL"}
-    if not local and not all(_preenchido(v) for k, v in data.items() if k not in optional_values):
+    if not local and not all(_preenchido(v) for v in data.values()):
         raise ValueError("Substitua todos os exemplos por valores reais do ambiente.")
     run_values = ("GOVBR_APPKEY", "GOVBR_CUSTOMER_ID", "GOVBR_USERNAME")
     auth_endpoint = _url(data["GOVBR_AUTHENTICATION_URL"], {"https"})
@@ -101,8 +99,6 @@ def preparar_config(ambiente, entrada):
         data["GOVBR_TOKEN_URL"],
         data["GOVBR_USERINFO_URL"],
     ]
-    if data["GOVBR_JWKS_URL"]:
-        endpoints.append(data["GOVBR_JWKS_URL"])
     for endpoint in endpoints:
         parsed = _url(endpoint, {"https"})
         if parsed.netloc != auth_endpoint.netloc:

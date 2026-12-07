@@ -18,7 +18,7 @@ suficiente, sem instalar as dependencias backend. Tambem podem ser executados
 na imagem Python/backend com diretorio de saida montado. O comando administrador
 deve rodar na imagem backend da release, com ConfigMap/Secret ou env corretos.
 
-O gerador cria 32 variaveis em `config.env` (19), `secrets.env` (12) e
+O gerador cria 31 variaveis em `config.env` (18), `secrets.env` (12) e
 `frontend.env` (1). Em dev cria tambem `.env` no diretorio de destino,
 compativel com o Docker Compose local; o script nao grava no `.env` da raiz. O
 `.env` da raiz do repositorio nao e exclusivo de dev: o Compose o carrega
@@ -44,7 +44,7 @@ frontend:
 
 | Arquivo | Variaveis | Uso |
 | --- | --- | --- |
-| `config.env` | `APP_ENV`, `AUTH_DISABLED_FOR_TESTS`, `CORS_ORIGINS`, `DEV_ADMIN_ENABLED`, `GOVBR_AUTHENTICATION_URL`, `GOVBR_AUTHORIZE_URL`, `GOVBR_DEV_LOGIN`, `GOVBR_JWKS_URL`, `GOVBR_REDIRECT_URI`, `GOVBR_TOKEN_URL`, `GOVBR_USERINFO_URL`, `MEILISEARCH_URL`, `MONGODB_DATABASE`, `PUBLIC_APP_URL`, `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_FORCE_PATH_STYLE`, `S3_REGION`, `SESSION_COOKIE_SECURE` | Configuracao nao secreta do backend e URLs do CyberArk. |
+| `config.env` | `APP_ENV`, `AUTH_DISABLED_FOR_TESTS`, `CORS_ORIGINS`, `DEV_ADMIN_ENABLED`, `GOVBR_AUTHENTICATION_URL`, `GOVBR_AUTHORIZE_URL`, `GOVBR_DEV_LOGIN`, `GOVBR_REDIRECT_URI`, `GOVBR_TOKEN_URL`, `GOVBR_USERINFO_URL`, `MEILISEARCH_URL`, `MONGODB_DATABASE`, `PUBLIC_APP_URL`, `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_FORCE_PATH_STYLE`, `S3_REGION`, `SESSION_COOKIE_SECURE` | Configuracao nao secreta do backend e URLs do CyberArk. |
 | `secrets.env` | `APP_SESSION_SECRET`, `DATABASE_URL`, `GOVBR_APPKEY`, `GOVBR_CLIENT_ID`, `GOVBR_CLIENT_SECRET`, `GOVBR_CUSTOMER_ID`, `GOVBR_USERNAME`, `MEILISEARCH_API_KEY`, `MONGODB_URL`, `REDIS_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Credenciais, URLs com credenciais e chaves; proteger como Secret. |
 | `frontend.env` | `NEXT_PUBLIC_API_BASE_URL` | URL da API publica, passada ao build do frontend. |
 
@@ -58,14 +58,12 @@ nao precisam ser adicionados ao JSON de entrada. `APP_SESSION_SECRET` e
 opcional na entrada; se omitido, e gerado aleatoriamente e escrito somente
 em `secrets.env`.
 
-Para a homologacao CyberArk atual, `GOVBR_JWKS_URL` fica em `config.env`.
-Deixe-o vazio para validar a identidade pelo endpoint `GOVBR_USERINFO_URL`;
-preencha-o somente com o JWKS oficial confirmado pelo CyberArk. Nao use um
-caminho presumido como `/jwk`. No caso de homologacao atual, portanto, as duas
-linhas sao configuracoes do `config.env`:
+Na homologacao CyberArk, a identidade e obtida sempre pelo endpoint
+`GOVBR_USERINFO_URL`. As configuracoes de token e UserInfo ficam em
+`config.env`:
 
 ```dotenv
-GOVBR_JWKS_URL=
+GOVBR_TOKEN_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml
 GOVBR_USERINFO_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml
 ```
 

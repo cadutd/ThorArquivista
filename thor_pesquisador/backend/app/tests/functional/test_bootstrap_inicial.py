@@ -50,7 +50,7 @@ def test_primeiro_admin_transacional_auditado_sem_vinculo_ou_sessao(bootstrap, e
         "govbr_token_url": authority + "/OAuth2/Token/apesp_hml",
         "govbr_userinfo_url": authority + "/OAuth2/UserInfo/apesp_hml",
         "govbr_appkey": "appkey-sintetica", "govbr_customer_id": "customer-sintetico",
-        "govbr_username": "user-sintetico", "govbr_jwks_url": ""})
+        "govbr_username": "user-sintetico"})
     ctx = db, config, data
     first = executar(ctx)
     row = db.get(Usuario, uuid.UUID(first["usuario_id"]))

@@ -1,12 +1,7 @@
-import base64
-import time
 import uuid
 from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
-from jose import jwt
-from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.hazmat.primitives import serialization
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update, event
 from app.core.config import settings
@@ -206,45 +201,24 @@ def test_configuracao_validacao_escopo_concorrencia_e_auditoria(ctx):
         assert admin.put(path, json={**original, "versao": latest["versao"]}).status_code == 200
 
 
-@pytest.mark.parametrize("failure", [None, "issuer", "signature", "expired", "audience"])
-def test_callback_cyberark_real_sem_usuario(monkeypatch, failure):
-    from app.api.v1 import auth
-    from urllib.parse import urlsplit
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-    numbers = key.public_key().public_numbers()
-    encode = lambda n: base64.urlsafe_b64encode(n.to_bytes((n.bit_length()+7)//8, "big")).decode().rstrip("=")
-    jwks = {"keys": [{"kid": "test-key", "kty": "RSA", "alg": "RS256", "use": "sig", "n": encode(numbers.n), "e": encode(numbers.e)}]}
+def test_callback_cyberark_consultivo_sem_usuario_via_userinfo(monkeypatch):
     cpf = cpf_teste()
-    now = int(time.time())
-    provider = urlsplit(settings.govbr_authentication_url)
-    claims = {"sub": cpf,
-              "iss": "https://wrong.example" if failure=="issuer" else provider.scheme+"://"+provider.netloc,
-              "aud": "wrong" if failure=="audience" else settings.govbr_client_id,
-              "iat": now, "exp": now-10 if failure=="expired" else now+300}
-    token = jwt.encode(claims, pem, algorithm="RS256", headers={"kid":"test-key"})
-    if failure == "signature":
-        segments = token.split("."); segments[2] = ("a" if segments[2][0] != "a" else "b") + segments[2][1:]; token = ".".join(segments)
     def provider_response(request):
         if request.url == settings.govbr_token_url:
-            return httpx.Response(200, json={"id_token":token})
-        assert request.url == settings.govbr_jwks_url
-        return httpx.Response(200, json=jwks)
+            return httpx.Response(200, json={"access_token": "synthetic-access-token"})
+        assert request.url == settings.govbr_userinfo_url
+        assert request.headers["authorization"] == "Bearer synthetic-access-token"
+        return httpx.Response(200, json={"sub": cpf, "preferred_username": cpf})
     original_client = httpx.AsyncClient
-    monkeypatch.setattr(auth, "exchange_code_for_claims", auth.exchange_code_for_claims)
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original_client(transport=httpx.MockTransport(provider_response), **kwargs))
     client = TestClient(create_app())
     for name, value in {"thor_auth_state":"test-state", "thor_auth_return_to":"/consulta"}.items():
         client.cookies.set(name, value)
     result = client.get("/api/v1/auth/govbr/callback?code=controlled-code&state=test-state", follow_redirects=False)
-    if failure:
-        assert result.status_code == 401, result.text
-        assert client.get("/api/v1/auth/me").status_code == 401
-    else:
-        assert result.status_code == 307 and result.headers["location"].endswith("/consulta")
-        assert client.get("/api/v1/auth/me").json()["visitante"]
-        with SessionLocal() as db:
-            assert db.scalar(select(Usuario).where(Usuario.cpf == cpf)) is None
+    assert result.status_code == 307 and result.headers["location"].endswith("/consulta")
+    assert client.get("/api/v1/auth/me").json()["visitante"]
+    with SessionLocal() as db:
+        assert db.scalar(select(Usuario).where(Usuario.cpf == cpf)) is None
 
 
 def test_csrf_cache_rate_e_readiness(ctx, monkeypatch):

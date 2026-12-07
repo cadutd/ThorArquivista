@@ -78,7 +78,7 @@ contem credenciais e segredos; `frontend.env` contem somente
 `NEXT_PUBLIC_API_BASE_URL`, incorporada no build do frontend. A lista completa
 das variaveis de cada arquivo e a transformacao de `API_BASE_URL` estao em
 [configuracao inicial](docs/configuracao_inicial.md#onde-definir-cada-variavel-gerada).
-O gerador produz 32 variaveis: 19 em `config.env`, 12 em `secrets.env` e 1 em
+O gerador produz 31 variaveis: 18 em `config.env`, 12 em `secrets.env` e 1 em
 `frontend.env`; em dev, o `.env` adicional fica dentro do diretorio de destino,
 nao na raiz do repositorio.
 Para Kubernetes/OKD, associe `config.env` ao ConfigMap e `secrets.env` ao
@@ -326,7 +326,6 @@ Em desenvolvimento, a tela de login oferece `Entrar em desenvolvimento`. Em homo
 - `GOVBR_USERNAME`
 - `GOVBR_TOKEN_URL`
 - `GOVBR_USERINFO_URL`
-- `GOVBR_JWKS_URL`
 - `GOVBR_CLIENT_ID`
 - `GOVBR_CLIENT_SECRET`
 - `GOVBR_REDIRECT_URI`
@@ -396,7 +395,6 @@ Endpoints CyberArk usados nesta homologacao:
 | `GOVBR_AUTHORIZE_URL` | `https://hml-prodesp.id.cyberark.cloud/OAuth2/Authorize/apesp_hml` |
 | `GOVBR_TOKEN_URL` | `https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml` |
 | `GOVBR_USERINFO_URL` | `https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml` |
-| `GOVBR_JWKS_URL` | Opcional; obter o endpoint aprovado junto ao administrador CyberArk |
 
 O botao inicia a autenticacao pelo `/run`, usando `appkey`, `customerId`,
 `username`, `iwa=false` e `submitUsername=true`. No retorno inicial do `/run`,
@@ -489,7 +487,6 @@ GOVBR_AUTHENTICATION_URL=https://hml-prodesp.id.cyberark.cloud/run
 GOVBR_AUTHORIZE_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/Authorize/apesp_hml
 GOVBR_TOKEN_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml
 GOVBR_USERINFO_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml
-GOVBR_JWKS_URL=
 MONGODB_DATABASE=thor_pesquisador_homolog
 REDIS_URL=redis://redis-hml.instituicao:6379/0
 MEILISEARCH_URL=https://busca-hml.instituicao

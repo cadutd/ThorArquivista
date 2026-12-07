@@ -91,9 +91,8 @@ Referencia: [HTTPS local do Caddy](https://caddyserver.com/docs/automatic-https#
 
 O botao Entrar com GOV.BR inicia no CyberArk `/run` com os parametros de
 aplicacao e `state`. O callback precisa receber `code` e `state`; somente o
-backend troca o codigo pelo token e obtem a identidade pelo JWKS ou UserInfo
-configurado. Quando usa ID token assinado, valida assinatura RS256, emissor,
-audiencia e expiracao. Segredos e tokens nao sao enviados ao frontend. Cookies
+backend troca o codigo por um access token e obtem a identidade pelo endpoint
+UserInfo configurado. Segredos e tokens nao sao enviados ao frontend. Cookies
 de autenticacao/sessao usam Secure, HttpOnly e SameSite=Lax. Credenciais nao
 concedem perfis ou permissoes automaticamente.
 O vinculo continua pelo CPF; usuarios sem cadastro recebem somente a sessao

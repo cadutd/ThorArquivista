@@ -12,9 +12,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode, urlsplit
 
 import httpx
-from fastapi import HTTPException, status
-from jose import jwt
-from jose.exceptions import JWTError
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -116,26 +114,16 @@ async def _exchange_code_for_claims(code: str) -> dict:
         )
         payload = token_response.json()
         access_token = payload.get("access_token")
-        id_token = payload.get("id_token")
-
-        if settings.govbr_jwks_url:
-            if not id_token:
-                raise HTTPException(status_code=400, detail="CyberArk nao retornou token.")
-            jwks_response = await _cyberark_request(
-                client, "GET", settings.govbr_jwks_url, "jwks"
-            )
-            claims = validate_jwt(id_token, jwks_response.json())
-        else:
-            if not access_token:
-                raise HTTPException(status_code=400, detail="CyberArk nao retornou token de acesso.")
-            userinfo_response = await _cyberark_request(
-                client,
-                "POST",
-                settings.govbr_userinfo_url,
-                "userinfo",
-                headers={"Authorization": f"Bearer {access_token}"},
-            )
-            claims = userinfo_response.json()
+        if not access_token:
+            raise HTTPException(status_code=400, detail="CyberArk nao retornou token de acesso.")
+        userinfo_response = await _cyberark_request(
+            client,
+            "POST",
+            settings.govbr_userinfo_url,
+            "userinfo",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        claims = userinfo_response.json()
 
         if not isinstance(claims, dict):
             raise HTTPException(status_code=400, detail="CyberArk nao retornou dados de identidade.")
@@ -168,36 +156,6 @@ def _log_cyberark_request_failure(
     if error_type is not None:
         event["erro_tipo"] = error_type
     logger.warning(json.dumps(event, separators=(",", ":")))
-
-
-def validate_jwt(token: str, jwks: dict, expected_nonce: str | None = None) -> dict:
-    try:
-        if not isinstance(token, str) or not isinstance(jwks, dict) or not isinstance(jwks.get("keys"), list):
-            raise JWTError("Resposta invalida.")
-        header = jwt.get_unverified_header(token)
-        kid = header.get("kid")
-        key = next((item for item in jwks["keys"] if isinstance(item, dict) and item.get("kid") == kid), None)
-        if not key:
-            raise JWTError("kid nao encontrado no JWK.")
-        claims = jwt.decode(
-            token,
-            key,
-            algorithms=["RS256"],
-            audience=settings.govbr_client_id,
-            options={"verify_at_hash": False, "require_exp": True, "require_aud": True,
-                     "require_sub": True, "require_iss": True},
-        )
-        if expected_nonce is not None and (
-            not isinstance(claims.get("nonce"), str)
-            or not hmac.compare_digest(claims["nonce"], expected_nonce)
-        ):
-            raise JWTError("Nonce invalido.")
-        provider = urlsplit(settings.govbr_authentication_url)
-        if not isinstance(claims["iss"], str) or claims["iss"].rstrip("/") != f"{provider.scheme}://{provider.netloc}":
-            raise JWTError("Emissor invalido.")
-        return claims
-    except JWTError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token CyberArk invalido.") from exc
 
 
 def usuario_from_claims(db: Session, claims: dict) -> Usuario | Visitante:

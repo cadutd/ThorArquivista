@@ -269,7 +269,6 @@ testes, nunca na stack que contem cadastros a preservar.
 - `GOVBR_USERNAME`
 - `GOVBR_TOKEN_URL`
 - `GOVBR_USERINFO_URL`
-- `GOVBR_JWKS_URL`
 - `GOVBR_CLIENT_ID`
 - `GOVBR_CLIENT_SECRET`
 - `GOVBR_REDIRECT_URI`
@@ -282,9 +281,10 @@ testes, nunca na stack que contem cadastros a preservar.
 O inicio de login usa o endpoint CyberArk `/run`; no retorno inicial, a
 callback encaminha para `GOVBR_AUTHORIZE_URL` para obter `code` usando
 `response_type=code`, `client_id`, `redirect_uri`, `scope=openid` e `state`.
-Somente a callback final, com `code` e `state` validado, troca o codigo pelos
-tokens/claims. Se os campos obrigatorios estiverem ausentes, a rota retorna
-erro de configuracao.
+Somente a callback final, com `code` e `state` validado, troca o codigo por
+um access token e consulta a identidade pelo endpoint `GOVBR_USERINFO_URL`.
+Se os campos obrigatorios estiverem ausentes, a rota retorna erro de
+configuracao.
 
 ## Kubernetes/OKD
 

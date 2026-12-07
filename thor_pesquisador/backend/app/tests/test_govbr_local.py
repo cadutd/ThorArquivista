@@ -11,7 +11,6 @@ from pydantic import SecretStr, ValidationError
 from app.core.config import Settings, settings
 from app.main import create_app
 from app.services import auth_service
-from app.tests.test_govbr_token import signed
 
 
 CALLBACK = "https://localhost:8443/api/v1/auth/govbr/callback"
@@ -27,7 +26,6 @@ def configured(monkeypatch):
     monkeypatch.setattr(settings, "govbr_appkey", "appkey-sintetica")
     monkeypatch.setattr(settings, "govbr_customer_id", "cliente-hml")
     monkeypatch.setattr(settings, "govbr_username", "user@idpsp")
-    monkeypatch.setattr(settings, "govbr_jwks_url", "")
     monkeypatch.setattr(settings, "govbr_userinfo_url", "https://cyberark.example/UserInfo/apesp_hml")
     monkeypatch.setattr(settings, "govbr_token_url", "https://cyberark.example/OAuth2/Token/apesp_hml")
     monkeypatch.setattr(settings, "public_app_url", "https://localhost:8443")
@@ -163,8 +161,7 @@ def test_preflight_govbr_permite_origem_publica_configurada(monkeypatch):
     assert response.headers["access-control-allow-origin"] == origin
 
 
-def test_troca_codigo_cyberark_sem_pkce_e_retorno_userinfo(configured, signed, monkeypatch):
-    token, jwks = signed
+def test_troca_codigo_cyberark_sem_pkce_e_retorno_userinfo(configured, monkeypatch):
     requests = []
     def provider(request):
         requests.append(request)
@@ -183,11 +180,10 @@ def test_troca_codigo_cyberark_sem_pkce_e_retorno_userinfo(configured, signed, m
     assert len(requests) == 2
 
 
-def test_fluxo_https_callback_sessao_consultiva(configured, signed, monkeypatch):
+def test_fluxo_https_callback_sessao_consultiva(configured, monkeypatch):
     assert settings.database_url.rsplit("/", 1)[-1].endswith("_test")
     assert settings.mongodb_database.endswith("_test")
     from app.tests.functional.test_usuarios import cpf_teste
-    token, jwks = signed
     client = TestClient(create_app(), base_url="https://localhost:8443")
     response = client.get("/api/v1/auth/govbr/start", params={"next": "/consulta/registro-teste"})
     authorize_response = client.get("/api/v1/auth/govbr/callback", follow_redirects=False)
@@ -281,10 +277,3 @@ def test_cancelamento_no_callback_nao_chama_provedor(configured, monkeypatch):
     assert response.status_code == 400
     assert "texto-externo" not in response.text
     assert client.get("/api/v1/auth/me").status_code == 401
-
-
-@pytest.mark.parametrize("jwks", [None, [], {}, {"keys": None}, {"keys": "invalid"}])
-def test_jwks_invalido_nao_produz_erro_interno(jwks):
-    with pytest.raises(HTTPException) as error:
-        auth_service.validate_jwt("token-invalido", jwks)
-    assert error.value.status_code == 401
