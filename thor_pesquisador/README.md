@@ -38,10 +38,13 @@ O perfil HTTPS local ja existente deve continuar com seus dois arquivos Compose;
 nao substituir seu `.env` por este inicio rapido. Homolog/prod usam CPF real,
 login gov.br e o Job manual `deploy/jobs/bootstrap-admin.yaml`, sem flags dev.
 
-O Compose le configuracoes por `--env-file`; ele **nao** carrega automaticamente
-arquivos dentro de `.local/`. Passe o arquivo correto em todo comando Compose
-(incluindo `config`, `up`, `exec` e `logs`). Por exemplo, para a configuracao
-local gerada:
+O Compose **nao** carrega automaticamente arquivos dentro de `.local/`. Sem
+`--env-file`, ele carrega o `.env` da raiz (se existir); esse arquivo nao e
+tecnicamente limitado a dev, embora deva ser tratado como configuracao local
+de dev por convencao. Passe explicitamente os arquivos do ambiente em todo
+comando Compose (`config`, `up`, `exec`, `logs`).
+
+Para a configuracao de desenvolvimento gerada:
 
 ```bash
 docker compose --env-file .local/dev-inicial/.env config --quiet
@@ -53,14 +56,39 @@ e pode substituir credenciais por valores-padrao como `change-me`. Para verifica
 configuracao resolvida, nao publique a saida de `docker compose config`: ela pode
 conter segredos.
 
-Para acessar de outra maquina ou em homologacao, defina nesse arquivo as URLs publicas (`PUBLIC_APP_URL`,
-`NEXT_PUBLIC_API_BASE_URL` (ou `API_BASE_URL`), `CORS_ORIGINS` e
-`GOVBR_REDIRECT_URI`) para os hosts daquele ambiente. A URL da API e incorporada
-ao frontend no build, portanto reconstrua o frontend depois de altera-la. A
-configuracao gerada para homologacao separa `config.env`, `secrets.env` e
-`frontend.env`; o Docker Compose aceita os tres arquivos com `--env-file`,
-nessa ordem. Use arquivos distintos por ambiente; nao reutilize
-`.local/dev-inicial/.env` em homologacao.
+Para homologacao com Docker Compose, use os arquivos gerados para o ambiente,
+na ordem abaixo; `docker compose --help` deve listar `--env-file stringArray`:
+
+```powershell
+docker compose `
+  --env-file .local/config-homolog/config.env `
+  --env-file .local/config-homolog/secrets.env `
+  --env-file .local/config-homolog/frontend.env `
+  config --quiet
+
+docker compose `
+  --env-file .local/config-homolog/config.env `
+  --env-file .local/config-homolog/secrets.env `
+  --env-file .local/config-homolog/frontend.env `
+  up -d --build --force-recreate backend frontend
+```
+
+`config.env` contem as configuracoes nao secretas do backend; `secrets.env`
+contem credenciais e segredos; `frontend.env` contem somente
+`NEXT_PUBLIC_API_BASE_URL`, incorporada no build do frontend. A lista completa
+das variaveis de cada arquivo e a transformacao de `API_BASE_URL` estao em
+[configuracao inicial](docs/configuracao_inicial.md#onde-definir-cada-variavel-gerada).
+O gerador produz 32 variaveis: 19 em `config.env`, 12 em `secrets.env` e 1 em
+`frontend.env`; em dev, o `.env` adicional fica dentro do diretorio de destino,
+nao na raiz do repositorio.
+Para Kubernetes/OKD, associe `config.env` ao ConfigMap e `secrets.env` ao
+Secret conforme o overlay; use `frontend.env` no build do frontend.
+Use arquivos distintos por ambiente e nunca passe os arquivos dev para
+homologacao/producao. Nao publique a saida de `docker compose config` sem
+`--quiet`: ela pode revelar valores de `secrets.env`.
+Se um segredo contiver `$` literal, o Compose pode interpreta-lo como
+interpolacao; use uma copia Compose-only com o valor entre aspas simples e
+mantenha os arquivos originais sem aspas para Kustomize.
 
 Em homologacao, use `APP_ENV=homolog`, desative `GOVBR_DEV_LOGIN` e
 `DEV_ADMIN_ENABLED`, habilite `SESSION_COOKIE_SECURE` e configure segredos e

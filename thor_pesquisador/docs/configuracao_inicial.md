@@ -18,11 +18,64 @@ suficiente, sem instalar as dependencias backend. Tambem podem ser executados
 na imagem Python/backend com diretorio de saida montado. O comando administrador
 deve rodar na imagem backend da release, com ConfigMap/Secret ou env corretos.
 
-O gerador cria `config.env`, `secrets.env` e `frontend.env`. Em dev cria tambem
-`.env` compativel com o Docker Compose local. `frontend.env` informa a URL a
-passar como build arg `NEXT_PUBLIC_API_BASE_URL`; nao configura o build sozinho.
-`config.env`/`secrets.env` destinam-se aos generators Kustomize `envs`, nao sao
-scripts para `source`/`eval`. O segredo de sessao e aleatorio e nao e impresso.
+O gerador cria 32 variaveis em `config.env` (19), `secrets.env` (12) e
+`frontend.env` (1). Em dev cria tambem `.env` no diretorio de destino,
+compativel com o Docker Compose local; o script nao grava no `.env` da raiz. O
+`.env` da raiz do repositorio nao e exclusivo de dev: o Compose o carrega
+automaticamente quando nenhum `--env-file` e informado. Use-o apenas por
+convencao em dev e passe os arquivos do ambiente explicitamente nos comandos.
+
+Use `config.env` como ConfigMap e `secrets.env` como Secret nos generators
+Kustomize `envs`. Para Docker Compose, passe os tres arquivos gerados com
+`--env-file`, na ordem `config.env`, `secrets.env`, `frontend.env`; confirme
+que `docker compose --help` mostra `--env-file stringArray`. `frontend.env`
+fornece `NEXT_PUBLIC_API_BASE_URL` para o build do frontend. Nenhum desses
+arquivos e um script para `source`/`eval`.
+O Compose interpreta `$NOME` em valores nao protegidos de arquivos `--env-file`.
+Se algum segredo tiver `$` literal, use uma copia exclusiva para Compose e
+coloque esse valor entre aspas simples; mantenha os arquivos originais sem
+aspas para Kustomize.
+
+### Onde definir cada variavel gerada
+
+Os nomes abaixo sao exatamente as chaves dos arquivos de saida do gerador.
+As listas separam as configuracoes publicas, os segredos e a URL usada pelo
+frontend:
+
+| Arquivo | Variaveis | Uso |
+| --- | --- | --- |
+| `config.env` | `APP_ENV`, `AUTH_DISABLED_FOR_TESTS`, `CORS_ORIGINS`, `DEV_ADMIN_ENABLED`, `GOVBR_AUTHENTICATION_URL`, `GOVBR_AUTHORIZE_URL`, `GOVBR_DEV_LOGIN`, `GOVBR_JWKS_URL`, `GOVBR_REDIRECT_URI`, `GOVBR_TOKEN_URL`, `GOVBR_USERINFO_URL`, `MEILISEARCH_URL`, `MONGODB_DATABASE`, `PUBLIC_APP_URL`, `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_FORCE_PATH_STYLE`, `S3_REGION`, `SESSION_COOKIE_SECURE` | Configuracao nao secreta do backend e URLs do CyberArk. |
+| `secrets.env` | `APP_SESSION_SECRET`, `DATABASE_URL`, `GOVBR_APPKEY`, `GOVBR_CLIENT_ID`, `GOVBR_CLIENT_SECRET`, `GOVBR_CUSTOMER_ID`, `GOVBR_USERNAME`, `MEILISEARCH_API_KEY`, `MONGODB_URL`, `REDIS_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Credenciais, URLs com credenciais e chaves; proteger como Secret. |
+| `frontend.env` | `NEXT_PUBLIC_API_BASE_URL` | URL da API publica, passada ao build do frontend. |
+
+No JSON de entrada do `gerar-config`, informe `API_BASE_URL` (URL da API
+terminando em `/api/v1`): o gerador nao a grava diretamente; deriva dela
+`GOVBR_REDIRECT_URI` em `config.env` e `NEXT_PUBLIC_API_BASE_URL` em
+`frontend.env`. Tambem deriva `CORS_ORIGINS` de `PUBLIC_APP_URL` e
+`SESSION_COOKIE_SECURE` do protocolo da API. `APP_ENV`, `GOVBR_DEV_LOGIN`,
+`DEV_ADMIN_ENABLED` e `AUTH_DISABLED_FOR_TESTS` sao preenchidos pelo gerador,
+nao precisam ser adicionados ao JSON de entrada. `APP_SESSION_SECRET` e
+opcional na entrada; se omitido, e gerado aleatoriamente e escrito somente
+em `secrets.env`.
+
+Para a homologacao CyberArk atual, `GOVBR_JWKS_URL` fica em `config.env`.
+Deixe-o vazio para validar a identidade pelo endpoint `GOVBR_USERINFO_URL`;
+preencha-o somente com o JWKS oficial confirmado pelo CyberArk. Nao use um
+caminho presumido como `/jwk`. No caso de homologacao atual, portanto, as duas
+linhas sao configuracoes do `config.env`:
+
+```dotenv
+GOVBR_JWKS_URL=
+GOVBR_USERINFO_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml
+```
+
+O `GOVBR_CLIENT_ID`, `GOVBR_CLIENT_SECRET`, `GOVBR_APPKEY`,
+`GOVBR_CUSTOMER_ID` e `GOVBR_USERNAME` ficam em `secrets.env`.
+
+`config.env` e `secrets.env` sao arquivos gerados. Altere os valores no JSON
+privado de entrada e gere um novo diretorio de configuracao; nao reutilize nem
+sobrescreva arquivos ativos inadvertidamente. O segredo de sessao e aleatorio
+e nao e impresso.
 
 O destino precisa ser novo; o script nunca sobrescreve uma instalacao existente
 nem rotaciona segredos ao reexecutar. Se uma gravacao falhar, preserve/revise
