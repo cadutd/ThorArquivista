@@ -1,4 +1,6 @@
 import asyncio
+import json
+import logging
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlsplit
 import httpx
@@ -215,6 +217,31 @@ def test_erro_do_provedor_nao_expoe_corpo_url_ou_segredos(configured, monkeypatc
         asyncio.run(auth_service.exchange_code_for_claims("codigo-privado"))
     assert error.value.status_code == expected
     assert "codigo-privado" not in error.value.detail and "segredo-sintetico" not in error.value.detail
+
+
+def test_log_de_falha_cyberark_identifica_etapa_sem_dados_sensiveis(configured, monkeypatch, caplog):
+    transport(
+        monkeypatch,
+        lambda request: httpx.Response(503, text="resposta-privada codigo-privado"),
+    )
+    with caplog.at_level(logging.WARNING, logger=auth_service.__name__):
+        with pytest.raises(HTTPException) as error:
+            asyncio.run(auth_service.exchange_code_for_claims("codigo-privado"))
+
+    events = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.name == auth_service.__name__
+    ]
+    assert error.value.status_code == 502
+    assert events == [{
+        "evento": "cyberark_requisicao_falhou",
+        "request_id": None,
+        "etapa": "token",
+        "status_provedor": 503,
+    }]
+    assert "resposta-privada" not in caplog.text
+    assert "codigo-privado" not in caplog.text
 
 
 def test_timeout_sem_detalhes_da_requisicao(configured, monkeypatch):

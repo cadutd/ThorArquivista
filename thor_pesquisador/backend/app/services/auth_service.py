@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
+import logging
 import secrets
 import uuid
 import hmac
@@ -18,8 +20,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.observability import request_id_context
 from app.models.user import Sessao, Usuario
 from app.services.cpf import normalizar_cpf
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -101,12 +106,14 @@ async def _exchange_code_for_claims(code: str) -> dict:
             "client_id": settings.govbr_client_id,
             "client_secret": settings.govbr_client_secret.get_secret_value(),
         }
-        token_response = await client.post(
+        token_response = await _cyberark_request(
+            client,
+            "POST",
             settings.govbr_token_url,
+            "token",
             data=token_data,
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
-        token_response.raise_for_status()
         payload = token_response.json()
         access_token = payload.get("access_token")
         id_token = payload.get("id_token")
@@ -114,22 +121,53 @@ async def _exchange_code_for_claims(code: str) -> dict:
         if settings.govbr_jwks_url:
             if not id_token:
                 raise HTTPException(status_code=400, detail="CyberArk nao retornou token.")
-            jwks_response = await client.get(settings.govbr_jwks_url)
-            jwks_response.raise_for_status()
+            jwks_response = await _cyberark_request(
+                client, "GET", settings.govbr_jwks_url, "jwks"
+            )
             claims = validate_jwt(id_token, jwks_response.json())
         else:
             if not access_token:
                 raise HTTPException(status_code=400, detail="CyberArk nao retornou token de acesso.")
-            userinfo_response = await client.post(
+            userinfo_response = await _cyberark_request(
+                client,
+                "POST",
                 settings.govbr_userinfo_url,
+                "userinfo",
                 headers={"Authorization": f"Bearer {access_token}"},
             )
-            userinfo_response.raise_for_status()
             claims = userinfo_response.json()
 
         if not isinstance(claims, dict):
             raise HTTPException(status_code=400, detail="CyberArk nao retornou dados de identidade.")
         return claims
+
+
+async def _cyberark_request(client, method: str, url: str, stage: str, **kwargs) -> httpx.Response:
+    try:
+        response = await client.request(method, url, **kwargs)
+        response.raise_for_status()
+        return response
+    except httpx.HTTPStatusError as exc:
+        _log_cyberark_request_failure(stage, status=exc.response.status_code)
+        raise
+    except httpx.RequestError as exc:
+        _log_cyberark_request_failure(stage, error_type=type(exc).__name__)
+        raise
+
+
+def _log_cyberark_request_failure(
+    stage: str, status: int | None = None, error_type: str | None = None
+) -> None:
+    event = {
+        "evento": "cyberark_requisicao_falhou",
+        "request_id": request_id_context.get(),
+        "etapa": stage,
+    }
+    if status is not None:
+        event["status_provedor"] = status
+    if error_type is not None:
+        event["erro_tipo"] = error_type
+    logger.warning(json.dumps(event, separators=(",", ":")))
 
 
 def validate_jwt(token: str, jwks: dict, expected_nonce: str | None = None) -> dict:
