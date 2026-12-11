@@ -71,6 +71,10 @@ Para primeiro administrador, sem outro administrador ativo:
 docker compose exec -T backend python -m app.editorial_cli register-admin --nome "NOME COMPLETO" --username administrador --cpf CPF_VALIDO --email EMAIL_VALIDO
 ```
 
+Se o unico administrador ativo em HML for a conta reservada de desenvolvimento,
+nao habilite o login dev nem altere o banco manualmente. Siga o procedimento
+restrito de [recuperacao do administrador HML](configuracao_inicial.md#recuperar-hml-com-a-conta-reservada-de-desenvolvimento).
+
 O cadastro permanece sem govbr_sub ate o primeiro login. O atalho local de
 desenvolvimento e isolado desse fluxo: usa a conta reservada 00000000000,
 nao aceita esse CPF no login gov.br e existe somente com configuracao explicita

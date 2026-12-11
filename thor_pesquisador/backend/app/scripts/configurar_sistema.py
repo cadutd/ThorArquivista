@@ -255,6 +255,114 @@ def criar_administrador(db, config, ambiente, dados, operador, confirmar=False, 
         raise
 
 
+def recuperar_admin_hml(db, config, dados, operador, confirmar=False):
+    from sqlalchemy import delete, func, or_, select, text
+    from alembic.script import ScriptDirectory
+    from app.models import Usuario, AcessoInstrumento, Papel, Sessao
+    from app.schemas.usuario import UsuarioIn
+    from app.services.permissao_service import bloquear_administracao
+    from app.services.auditoria_service import registrar
+
+    validar_ambiente(config, "homolog")
+    if not confirmar or not isinstance(operador, str) or not 3 <= len(operador.strip()) <= 180 or any(
+            ord(c) < 32 or ord(c) == 127 for c in operador):
+        raise ValueError("Informe operador e --confirmar para autorizar a recuperacao.")
+
+    payload = UsuarioIn.model_validate(dados).model_dump()
+    if not payload["ativo"]:
+        raise ValueError("Administrador deve estar ativo.")
+    if payload["cpf"] == "00000000000" or payload["username"] == "desenvolvimento":
+        raise ValueError("Use a identidade real do administrador, nao a conta reservada de desenvolvimento.")
+
+    try:
+        expected = ScriptDirectory(str(Path(__file__).resolve().parents[2] / "alembic")).get_current_head()
+        if db.scalar(text("SELECT version_num FROM alembic_version")) != expected:
+            raise ValueError("Execute as migrations ate head antes da recuperacao.")
+
+        bloquear_administracao(db)
+        profile = db.get(Papel, "ADMIN")
+        if not profile or not profile.ativo or "*" not in profile.permissoes:
+            raise ValueError("Perfil ADMIN ausente, inativo ou alterado; revise as migrations e permissoes.")
+
+        active_admins = list(db.execute(
+            select(AcessoInstrumento, Usuario)
+            .join(Usuario, Usuario.id == AcessoInstrumento.usuario_id)
+            .join(Papel, Papel.nome == AcessoInstrumento.papel)
+            .where(
+                AcessoInstrumento.instrumento_id.is_(None),
+                Papel.ativo.is_(True),
+                Papel.permissoes.contains(["*"]),
+                Usuario.ativo.is_(True),
+                Usuario.excluido_em.is_(None),
+            )
+            .with_for_update()
+        ).all())
+        if len(active_admins) != 1:
+            raise ValueError("Recuperacao exige exatamente um unico administrador global ativo.")
+
+        old_grant, old_user = active_admins[0]
+        if (old_grant.papel != "ADMIN" or old_user.username != "desenvolvimento"
+                or old_user.cpf != "00000000000" or old_user.govbr_sub != "00000000000"):
+            raise ValueError("O administrador ativo nao e a conta reservada de desenvolvimento; nenhuma alteracao realizada.")
+
+        users = list(db.scalars(select(Usuario).where(or_(
+            Usuario.cpf == payload["cpf"],
+            func.lower(Usuario.username) == payload["username"],
+            Usuario.govbr_sub == payload["cpf"],
+        )).with_for_update()))
+        if len(users) > 1:
+            raise ValueError("CPF e username pertencem a contas diferentes; revise os cadastros.")
+        user = users[0] if users else None
+        if user:
+            if user.id == old_user.id or user.cpf != payload["cpf"] or user.username != payload["username"]:
+                raise ValueError("CPF ou username ja utilizado por outra identidade.")
+            if not user.ativo or user.excluido_em:
+                raise ValueError("Conta inativa ou excluida; a recuperacao nao reativa usuarios.")
+            if user.govbr_sub and user.govbr_sub != payload["cpf"]:
+                raise ValueError("Vinculo gov.br inconsistente; nenhuma alteracao realizada.")
+            if db.scalar(select(AcessoInstrumento.id).where(
+                    AcessoInstrumento.usuario_id == user.id,
+                    AcessoInstrumento.papel == "ADMIN").limit(1)):
+                raise ValueError("A conta de destino ja possui uma concessao ADMIN; revise o cadastro.")
+
+        if db.scalar(select(Usuario.id).where(
+                func.lower(Usuario.email) == payload["email"].lower(),
+                Usuario.id != user.id if user else True,
+        ).limit(1)):
+            raise ValueError("Email pertence a outra conta; revise a identidade antes da recuperacao.")
+
+        created = user is None
+        if not user:
+            user = Usuario(**payload)
+            db.add(user)
+            db.flush()
+
+        db.add(AcessoInstrumento(usuario_id=user.id, papel="ADMIN", instrumento_id=None, origem="MANUAL"))
+        old_user.ativo = False
+        db.execute(delete(Sessao).where(Sessao.usuario_id == old_user.id))
+        db.flush()
+
+        actor = SimpleNamespace(id=None, nome="Recuperacao HML: " + operador.strip())
+        registrar(db, "RECUPERACAO_ADMIN_HML", "usuario", user.id,
+                  detalhe={"papel": "ADMIN", "escopo": "GLOBAL", "resultado": "CONCEDIDO"},
+                  usuario=actor)
+        registrar(db, "RECUPERACAO_ADMIN_HML", "usuario", old_user.id,
+                  detalhe={"papel": "ADMIN", "escopo": "GLOBAL", "resultado": "CONTA_DEV_DESATIVADA"},
+                  usuario=actor)
+        result = {
+            "ambiente": "homolog",
+            "status": "recuperado",
+            "usuario_id": str(user.id),
+            "conta_desenvolvimento_desativada_id": str(old_user.id),
+            "usuario_criado": created,
+        }
+        db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        raise
+
+
 def _ler_json(arquivo):
     if arquivo == "-":
         raw = sys.stdin.read(65537)
@@ -281,6 +389,13 @@ def main(argv=None):
     admin.add_argument("--local", action="store_true", help="Conta reservada do login de desenvolvimento; apenas dev.")
     admin.add_argument("--operador", required=True, help="Identificacao do operador/ticket para auditoria.")
     admin.add_argument("--confirmar", action="store_true", required=True)
+    recovery = commands.add_parser(
+        "recuperar-admin-hml",
+        help="Substitui somente a conta ADMIN reservada de desenvolvimento em homologacao.",
+    )
+    recovery.add_argument("--arquivo", required=True, help="JSON privado com nome, username, cpf e email; - para stdin.")
+    recovery.add_argument("--operador", required=True, help="Identificacao do operador/ticket para auditoria.")
+    recovery.add_argument("--confirmar", action="store_true", required=True)
     args = parser.parse_args(argv)
     try:
         if args.comando == "modelo":
@@ -289,7 +404,7 @@ def main(argv=None):
             if not args.entrada and args.ambiente != "dev":
                 raise ValueError("Informe --entrada com a configuracao real do ambiente.")
             result = gerar_config(args.ambiente, _ler_json(args.entrada) if args.entrada else {}, args.destino)
-        else:
+        elif args.comando == "administrador":
             if args.local and args.arquivo:
                 raise ValueError("Nao combine --local e --arquivo.")
             if args.local:
@@ -305,6 +420,13 @@ def main(argv=None):
             from app.db.session import SessionLocal
             with SessionLocal() as db:
                 result = criar_administrador(db, settings, args.ambiente, data, args.operador, args.confirmar, args.local)
+        else:
+            from app.core.config import settings
+            from app.db.session import SessionLocal
+            with SessionLocal() as db:
+                result = recuperar_admin_hml(
+                    db, settings, _ler_json(args.arquivo), args.operador, args.confirmar,
+                )
     except (ValueError, OSError) as exc:
         # ValidationError and JSON parsing messages can contain personal data or secrets.
         message = str(exc) if type(exc) is ValueError else "Entrada/configuracao invalida ou arquivo indisponivel."

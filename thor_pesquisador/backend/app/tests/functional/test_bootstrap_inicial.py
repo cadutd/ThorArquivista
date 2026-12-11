@@ -1,13 +1,13 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import uuid
 
 import pytest
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.orm import Session
 from app.core.config import Settings, settings
 from app.db.session import engine
 from app.models import AcessoInstrumento, AuditoriaGeral, Papel, Sessao, Usuario
-from app.scripts.configurar_sistema import criar_administrador
+from app.scripts.configurar_sistema import criar_administrador, recuperar_admin_hml
 from app.tests.functional.test_usuarios import cpf_teste
 
 
@@ -35,6 +35,50 @@ def bootstrap():
 def executar(ctx, **kw):
     db, config, data = ctx
     return criar_administrador(db, config, config.app_env, data, "Operador de teste / CHG-123", confirmar=True, **kw)
+
+
+def preparar_recuperacao(ctx):
+    db, config, data = ctx
+    dev_candidates = list(db.scalars(select(Usuario).where(or_(
+        Usuario.cpf == "00000000000", Usuario.govbr_sub == "00000000000",
+    )).with_for_update()))
+    assert len(dev_candidates) <= 1
+    dev = dev_candidates[0] if dev_candidates else Usuario()
+    dev.nome = "Usuario Desenvolvimento"
+    dev.username = "desenvolvimento"
+    dev.cpf = "00000000000"
+    dev.govbr_sub = "00000000000"
+    dev.email = "dev@example.local"
+    dev.ativo = True
+    dev.excluido_em = None
+    db.add(dev)
+    db.flush()
+    db.add(AcessoInstrumento(usuario_id=dev.id, papel="ADMIN", origem="MANUAL"))
+    session = Sessao(usuario_id=dev.id, token_hash=uuid.uuid4().hex * 2,
+                     expira_em=datetime.now(UTC) + timedelta(hours=1))
+    db.add(session)
+    db.commit()
+
+    authority = "https://hml-prodesp.id.cyberark.cloud"
+    homolog = Settings(_env_file=None, **{
+        **config.model_dump(),
+        "app_env": "homolog",
+        "govbr_dev_login": False,
+        "dev_admin_enabled": False,
+        "auth_disabled_for_tests": False,
+        "session_cookie_secure": True,
+        "app_session_secret": "s" * 48,
+        "govbr_client_id": "client-sintetico",
+        "govbr_client_secret": "secret-sintetico",
+        "govbr_appkey": "appkey-sintetica",
+        "govbr_customer_id": "customer-sintetico",
+        "govbr_username": "user-sintetico",
+        "govbr_authentication_url": authority + "/run",
+        "govbr_authorize_url": authority + "/OAuth2/Authorize/apesp_hml",
+        "govbr_token_url": authority + "/OAuth2/Token/apesp_hml",
+        "govbr_userinfo_url": authority + "/OAuth2/UserInfo/apesp_hml",
+    })
+    return db, homolog, data, dev, session
 
 
 @pytest.mark.parametrize("environment", ["dev", "homolog", "prod"])
@@ -140,6 +184,83 @@ def test_local_prepara_mesma_conta_do_dev_login_sem_sessao(bootstrap):
     row = db.get(Usuario, uuid.UUID(result["usuario_id"]))
     assert row.govbr_sub == "00000000000" and row.username == "desenvolvimento"
     assert criar_administrador(db, config, "dev", None, "Operador local", confirmar=True, local=True)["status"] == "ja_configurado"
+
+
+def test_recuperacao_hml_substitui_conta_dev_em_transacao_auditada(bootstrap):
+    db, config, data, dev, session = preparar_recuperacao(bootstrap)
+
+    result = recuperar_admin_hml(db, config, data, "Operador HML / CHG-REC-1", confirmar=True)
+
+    user = db.get(Usuario, uuid.UUID(result["usuario_id"]))
+    db.refresh(dev)
+    assert result["status"] == "recuperado" and result["usuario_criado"] is True
+    assert user.cpf == data["cpf"] and user.govbr_sub is None and user.ativo
+    grant = db.scalar(select(AcessoInstrumento).where(
+        AcessoInstrumento.usuario_id == user.id,
+        AcessoInstrumento.papel == "ADMIN",
+        AcessoInstrumento.instrumento_id.is_(None),
+    ))
+    assert grant and db.scalar(select(func.count()).select_from(Sessao).where(
+        Sessao.usuario_id == user.id)) == 0
+    assert not dev.ativo
+    assert db.scalar(select(Sessao.id).where(Sessao.id == session.id)) is None
+    audits = list(db.scalars(select(AuditoriaGeral).where(
+        AuditoriaGeral.acao == "RECUPERACAO_ADMIN_HML")))
+    assert len(audits) == 2
+    assert {row.detalhe["resultado"] for row in audits} == {"CONCEDIDO", "CONTA_DEV_DESATIVADA"}
+    assert all(row.agente == "Recuperacao HML: Operador HML / CHG-REC-1" and row.usuario_id is None
+               for row in audits)
+    assert all(data["cpf"] not in str(row.detalhe) for row in audits)
+
+
+def test_recuperacao_hml_recusa_admin_real_ou_admins_adicionais(bootstrap):
+    db, config, data, dev, _ = preparar_recuperacao(bootstrap)
+    other_data = {**data, "cpf": cpf_teste(), "username": "outro_" + uuid.uuid4().hex,
+                  "email": uuid.uuid4().hex + "@example.org"}
+    other = Usuario(**other_data)
+    db.add(other)
+    db.flush()
+    db.add(AcessoInstrumento(usuario_id=other.id, papel="ADMIN", origem="MANUAL"))
+    db.commit()
+
+    with pytest.raises(ValueError, match="exatamente um unico administrador"):
+        recuperar_admin_hml(db, config, data, "Operador HML / CHG-REC-2", confirmar=True)
+    db.refresh(dev)
+    assert dev.ativo
+    assert db.scalar(select(Usuario.id).where(Usuario.cpf == data["cpf"])) is None
+
+
+def test_recuperacao_hml_nao_substitui_admin_de_identidade_real(bootstrap):
+    db, config, data, dev, _ = preparar_recuperacao(bootstrap)
+    dev.nome = "Administrador Real"
+    dev.username = "administrador_real"
+    dev.cpf = cpf_teste()
+    dev.govbr_sub = dev.cpf
+    dev.email = "admin-real@example.org"
+    db.commit()
+
+    with pytest.raises(ValueError, match="nao e a conta reservada"):
+        recuperar_admin_hml(db, config, data, "Operador HML / CHG-REC-4", confirmar=True)
+    db.refresh(dev)
+    assert dev.ativo
+    assert db.scalar(select(Usuario.id).where(Usuario.cpf == data["cpf"])) is None
+
+
+def test_recuperacao_hml_reverte_tudo_se_auditoria_falhar(bootstrap, monkeypatch):
+    from app.services import auditoria_service
+
+    db, config, data, dev, session = preparar_recuperacao(bootstrap)
+    def fail(*args, **kwargs):
+        raise RuntimeError("Falha sintetica")
+    monkeypatch.setattr(auditoria_service, "registrar", fail)
+
+    with pytest.raises(RuntimeError, match="Falha sintetica"):
+        recuperar_admin_hml(db, config, data, "Operador HML / CHG-REC-3", confirmar=True)
+
+    db.refresh(dev)
+    assert dev.ativo
+    assert db.scalar(select(Sessao.id).where(Sessao.id == session.id)) == session.id
+    assert db.scalar(select(Usuario.id).where(Usuario.cpf == data["cpf"])) is None
 
 
 @pytest.mark.parametrize("case", ["ambiente", "confirmacao", "operador", "local_desligado", "cpf_invalido", "local_homolog"])

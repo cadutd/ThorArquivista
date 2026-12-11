@@ -218,6 +218,40 @@ Em producao troque tambem `--ambiente homolog` por `--ambiente prod`.
 Quando usar `exec -it` sem --arquivo, responda ao formulario interativo; nao
 misture `-t` com entrada de arquivo. Nao habilite flags dev para executar o script.
 
+### Recuperar HML com a conta reservada de desenvolvimento
+
+Use este procedimento somente quando o banco de HML tiver como unico ADMIN
+global ativo a conta reservada `desenvolvimento` (`cpf` e `govbr_sub` iguais a
+`00000000000`), sem vinculo gov.br utilizavel. O comando recusa qualquer outro
+ADMIN ativo, mais de um acesso ADMIN global, perfil ADMIN alterado, identidade
+conflitante ou migration pendente. Ele nao habilita login de desenvolvimento.
+
+Antes, confirme que o Compose ativo e o banco sao os de HML e faca um backup
+protegido do PostgreSQL. Crie `.local/admin.json` com os dados reais do
+administrador autorizado, com permissao restrita (`chmod 600 .local/admin.json`).
+Depois que a alteracao estiver no checkout HML, reconstrua somente o backend
+com as mesmas opcoes `-f`/`--env-file` usadas para iniciar esse Compose:
+
+```bash
+docker compose up -d --build --no-deps backend
+docker compose exec -T backend python -m app.scripts.configurar_sistema recuperar-admin-hml --help
+```
+
+Confirme que o primeiro comando terminou e que o help do segundo mostra
+`recuperar-admin-hml`. Entao, a partir da raiz desse checkout, execute:
+
+```bash
+docker compose exec -T backend python -m app.scripts.configurar_sistema recuperar-admin-hml --arquivo - --operador "Nome do operador / CHG-001" --confirmar < .local/admin.json
+```
+
+O comando cria ou reutiliza a conta real, concede ADMIN global, desativa a
+conta reservada, revoga suas sessoes e registra os dois eventos de recuperacao
+na mesma transacao. A conta antiga e mantida para historico; nao ha alteracao
+manual de CPF ou `govbr_sub`. Nenhuma senha, sessao ou vinculo gov.br e criado.
+O administrador deve entrar depois pelo gov.br usando o CPF cadastrado; o
+vinculo ocorre no primeiro login real. Se o comando recusar, pare e revise o
+estado do banco; nao tente corrigir com `UPDATE`/`DELETE` direto.
+
 ## Garantias e Limites
 
 - APP_ENV precisa coincidir com --ambiente; Settings e endpoints gov.br sao
@@ -230,7 +264,9 @@ misture `-t` com entrada de arquivo. Nao habilite flags dev para executar o scri
 - Reexecucao para a mesma conta ja ADMIN retorna ja_configurado, sem duplicar
   auditoria/concessao nem alterar nome/email/CPF. Conta existente consistente
   pode receber o primeiro ADMIN se ainda nao houver administrador ativo.
-- Outro administrador ativo impede nova promocao por este script; use o CRUD.
+- Outro administrador ativo impede o bootstrap normal; use o CRUD quando houver
+  um administrador acessivel ou o procedimento restrito de recuperacao HML
+  acima quando a unica conta ativa for a conta reservada de desenvolvimento.
   Usuarios bloqueados/excluidos, colisao CPF/username/email, vinculo inconsistente
   ou perfil ADMIN inativo/alterado sao recusados, sem reparo silencioso.
 - Nao redefine senha, nao reativa contas, nao emite sessao, nao cria massa,
@@ -247,10 +283,9 @@ docker compose -f docker-compose.test.yml up -d backend
 docker compose -f docker-compose.test.yml exec -T backend python -m pytest -q -p no:cacheprovider app/tests/test_configuracao_inicial.py app/tests/functional/test_bootstrap_inicial.py
 ```
 
-Validacao em Docker: 49 testes focados aprovados, incluindo configuracao
-dos tres ambientes, arquivos privados, idempotencia, guardas, conflitos e
-rollback se a auditoria falhar. Regressao completa: 732 testes backend e 76
-contratos frontend aprovados, build backend e smoke sem root/read-only.
+Os resultados historicos abaixo antecedem o comando de recuperacao HML e nao
+validam essa alteracao. Reexecute os testes focados acima em Compose isolado
+antes de publicar a nova release.
 O .env tambem foi validado em processo real de container com caracteres especiais
 sinteticos. Overlays homolog/prod e Job foram validados localmente, sem aplicar
 recursos. Nao equivale a rollout no cluster ou login gov.br real.
