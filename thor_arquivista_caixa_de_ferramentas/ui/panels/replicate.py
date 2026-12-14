@@ -16,10 +16,12 @@
 
 # ui/panels/replicate.py
 from __future__ import annotations
+from pathlib import Path
 import ttkbootstrap as ttk
 from ttkbootstrap.constants import *
-from tkinter import StringVar, Text, filedialog, END
+from tkinter import StringVar, Text, filedialog, messagebox, END
 from tkinter import X
+from scripts.copy_checkpoint import validate_paths, overlaps
 
 def create_panel(app, enqueue_cb):
     page = ttk.Frame(app._main_nb, padding=10)
@@ -28,6 +30,7 @@ def create_panel(app, enqueue_cb):
     ttk.Button(topbar, text="Fechar", bootstyle=DANGER, command=lambda: _close_tab(app, page)).pack(side=RIGHT)
 
     fonte = StringVar(value="")
+    status_text = StringVar(value="")
     destinos_text = None
 
     r1 = ttk.Frame(page); r1.pack(fill=X, pady=5)
@@ -44,13 +47,39 @@ def create_panel(app, enqueue_cb):
 
     def _exec():
         destinos = [ln.strip() for ln in destinos_text.get("1.0", END).splitlines() if ln.strip()]
-        enqueue_cb("REPLICATE", {
-            "fonte": fonte.get(),
-            "destinos": destinos,
-        })
+        try:
+            jid = _enqueue_copy(app, enqueue_cb, {"fonte": fonte.get(), "destinos": destinos})
+            status_text.set(f"Job enfileirado: {jid}")
+        except Exception as exc:
+            messagebox.showerror("Copiar", str(exc), parent=page)
 
-    ttk.Button(page, text="Executar", bootstyle=PRIMARY, command=_exec).pack(pady=10)    
+    ttk.Button(page, text="Executar", bootstyle=PRIMARY, command=_exec).pack(pady=10)
+    ttk.Label(page, textvariable=status_text).pack(fill=X)
+    ttk.Label(page, text="Cada destino será conferido por SHA-256.").pack(fill=X, pady=4)
+    ttk.Label(page, text="Para gerenciar o job, use a tela Controle do Worker.").pack(fill=X)
     return page
+
+
+def _enqueue_copy(app, enqueue_cb, params):
+    source_text = str(params.get("fonte") or "").strip()
+    destinations = [str(path).strip() for path in params.get("destinos", []) if str(path).strip()]
+    if not source_text or not destinations:
+        raise ValueError("Informe a pasta fonte e ao menos um destino.")
+    source, destinations = validate_paths(source_text, destinations)
+    for job in app.worker.list_jobs():
+        if job["job_type"] != "REPLICATE" or job["status"] not in ("pending", "running", "paused"):
+            continue
+        previous_source = Path(job["params"]["fonte"]).resolve()
+        previous_destinations = [Path(path).resolve() for path in job["params"].get("destinos", [])]
+        if (any(overlaps(new, old) for new in destinations for old in previous_destinations)
+                or any(overlaps(new, previous_source) for new in destinations)
+                or any(overlaps(source, old) for old in previous_destinations)):
+            raise ValueError("Há um job ativo usando estes caminhos. Use o Controle do Worker.")
+    jid = enqueue_cb("REPLICATE", dict(params, fonte=str(source),
+        destinos=[str(path) for path in destinations], resume=False))
+    if not jid:
+        raise RuntimeError("Não foi possível enfileirar a cópia.")
+    return jid
 
 def _ask_dir(var):
     p = filedialog.askdirectory(title="Selecionar pasta")

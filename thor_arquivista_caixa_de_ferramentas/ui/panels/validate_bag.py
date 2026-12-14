@@ -22,6 +22,7 @@ from tkinter import X
 
 import ttkbootstrap as ttk
 from ttkbootstrap.constants import *
+from scripts.validate_bag import default_report_path, _is_inside
 
 
 ALGOS = ["todos", "sha256", "sha512", "md5", "sha1", "blake2b", "blake2s"]
@@ -42,12 +43,20 @@ def create_panel(app, enqueue_cb):
     bag = StringVar(value="")
     algo = StringVar(value="todos")
     show_progress = IntVar(value=1)
+    report_file = StringVar(value="")
+    status_text = StringVar(value="")
 
     r1 = ttk.Frame(page)
     r1.pack(fill=X, pady=5)
     ttk.Label(r1, text="Pasta do BagIt").pack(side=LEFT, padx=4)
     ttk.Entry(r1, textvariable=bag).pack(side=LEFT, fill=X, expand=True)
     ttk.Button(r1, text="Procurar...", command=lambda: _ask_dir(bag)).pack(side=LEFT, padx=6)
+
+    report_row = ttk.Frame(page)
+    report_row.pack(fill=X, pady=5)
+    ttk.Label(report_row, text="Relatório completo (.txt)").pack(side=LEFT, padx=4)
+    ttk.Entry(report_row, textvariable=report_file).pack(side=LEFT, fill=X, expand=True)
+    ttk.Button(report_row, text="Salvar como...", command=lambda: _ask_report(report_file)).pack(side=LEFT, padx=6)
 
     r2 = ttk.Frame(page)
     r2.pack(fill=X, pady=5)
@@ -76,7 +85,7 @@ def create_panel(app, enqueue_cb):
         if not bag_path:
             messagebox.showwarning("Campo obrigatório", "Informe a pasta raiz do pacote BagIt.", parent=page)
             return
-        if not Path(bag_path).exists():
+        if not Path(bag_path).is_dir():
             messagebox.showerror("Pasta BagIt", f"A pasta informada não existe:\n{bag_path}", parent=page)
             return
 
@@ -85,16 +94,51 @@ def create_panel(app, enqueue_cb):
             "bag": bag_path,
             "algo": None if selected_algo == "todos" else selected_algo,
             "progress": bool(show_progress.get()),
+            "report_file": report_file.get().strip() or None,
         }
-        enqueue_cb("VALIDATE_BAG", payload)
-        messagebox.showinfo(
-            "Execução iniciada",
-            "O job de validação do BagIt foi enviado para a fila.",
-            parent=page,
-        )
+        try:
+            jid = _enqueue_validation(app, enqueue_cb, payload)
+            status_text.set(f"Job enfileirado: {jid}")
+        except Exception as exc:
+            messagebox.showerror("Validar Pacote BagIt", str(exc), parent=page)
 
     ttk.Button(page, text="Executar", bootstyle=PRIMARY, command=_exec).pack(pady=10)
+    ttk.Label(page, textvariable=status_text).pack(fill=X, pady=4)
+    ttk.Label(page, text="Para gerenciar o job, use a tela Controle do Worker.").pack(fill=X)
     return page
+
+
+def _enqueue_validation(app, enqueue_cb, params):
+    bag_text = str(params.get("bag") or "").strip()
+    if not bag_text or not Path(bag_text).is_dir():
+        raise ValueError("Selecione uma pasta BagIt válida.")
+    bag = Path(bag_text).resolve()
+    algorithm = params.get("algo")
+    if algorithm is not None and algorithm not in ALGOS[1:]:
+        raise ValueError("Selecione um algoritmo válido.")
+    report_text = str(params.get("report_file") or "").strip()
+    destination = Path(report_text).resolve() if report_text else default_report_path(bag)
+    if _is_inside(bag, destination) or destination.is_dir():
+        raise ValueError("Selecione um arquivo de relatório fora do pacote BagIt.")
+    for job in app.worker.list_jobs():
+        if job["job_type"] == "VALIDATE_BAG" and job["status"] in ("pending", "running", "paused"):
+            other = job["params"]
+            other_bag = Path(other.get("bag") or other.get("bagit") or other.get("raiz")).resolve()
+            other_report = Path(other["report_file"]).resolve() if other.get("report_file") else default_report_path(other_bag)
+            if other_report == destination:
+                raise ValueError("Já existe um job ativo para este relatório. Use o Controle do Worker.")
+    payload = dict(params, bag=str(bag), report_file=str(destination), resume=False)
+    jid = enqueue_cb("VALIDATE_BAG", payload)
+    if not jid:
+        raise RuntimeError("Não foi possível enfileirar a validação BagIt.")
+    return jid
+
+
+def _ask_report(var):
+    path = filedialog.asksaveasfilename(title="Salvar relatório fora do pacote BagIt",
+        defaultextension=".txt", filetypes=[("Relatório TXT", "*.txt"), ("Todos", "*.*")])
+    if path:
+        var.set(path)
 
 
 def _ask_dir(var):

@@ -186,16 +186,15 @@ class BackupGuiTests(unittest.TestCase):
         texts = button_texts()
         for expected in [
             "Abrir...",
-            "Selecionar...",
             "Validar plano",
             "Executar",
-            "Retomar",
-            "Pausar com STOP",
             "Verificar integridade",
             "Histórico",
             "Fechar aba",
         ]:
             self.assertIn(expected, texts)
+        for forbidden in ("Retomar", "Pausar com STOP", "Parar", "Reiniciar"):
+            self.assertNotIn(forbidden, texts)
         for expected in ["Plano JSON", "Destino do backup", "Backup"]:
             self.assertIn(expected, label_texts())
 

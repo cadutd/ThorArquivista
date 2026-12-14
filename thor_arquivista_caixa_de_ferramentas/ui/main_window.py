@@ -305,6 +305,7 @@ class MainApp(tb.Window):
             jid = self.jobstore.add_job(job_type, params)
             self.jobstore.add_log(jid, f"Enfileirado {job_type}")
             self._status.configure(text=f"Job enfileirado: {job_type} (id {jid})")
+            return jid
         except Exception as e:
             self._status.configure(text=f"Falha ao enfileirar: {e}")
 

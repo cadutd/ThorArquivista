@@ -43,7 +43,16 @@ def digest_file(path: Path, algo: str = "sha256") -> str:
 
 
 def iter_files(root: Path, *, ignore_hidden: bool = False, follow_symlinks: bool = False) -> Iterable[Path]:
-    for dirpath, dirs, files in os.walk(root, followlinks=follow_symlinks):
+    def failed(exc):
+        raise exc
+    visited = set()
+    for dirpath, dirs, files in os.walk(root, followlinks=follow_symlinks, onerror=failed):
+        identity = Path(dirpath).stat()
+        key = (identity.st_dev, identity.st_ino)
+        if key in visited:
+            dirs[:] = []
+            continue
+        visited.add(key)
         if ignore_hidden:
             dirs[:] = [d for d in dirs if not d.startswith(".")]
         base = Path(dirpath)
@@ -80,6 +89,8 @@ def write_manifest(path: Path, entries: dict[str, str]) -> None:
     with tmp.open("w", encoding="utf-8", newline="\n") as f:
         for rel in sorted(entries):
             f.write(f"{entries[rel]}  {rel}\n")
+        f.flush()
+        os.fsync(f.fileno())
     tmp.replace(path)
 
 
@@ -221,8 +232,11 @@ def append_premis(log_path: Path, event_type: str, obj_id: str, detail: str, out
 
 def write_json(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
+    with tmp.open("w", encoding="utf-8") as stream:
+        json.dump(data, stream, ensure_ascii=False, indent=2)
+        stream.flush()
+        os.fsync(stream.fileno())
     tmp.replace(path)
 
 
@@ -297,9 +311,9 @@ def write_backup_report(
         "", "-- Critérios de leitura --",
         "Os caminhos dos arquivos são relativos à raiz do destino e incluem o nome da origem.",
         "Novos e alterados: o hash da cópia foi conferido contra o hash da origem.",
-        "Iguais: o hash da origem coincide com o manifesto; o conteúdo no destino não foi verificado novamente.",
+        "Iguais: o hash da origem e o conteúdo no destino foram conferidos contra o manifesto.",
         "Ausentes na origem: os arquivos e seus registros no manifesto foram mantidos no destino.",
-        "As contagens descrevem esta execução; em uma retomada, cópias já persistidas podem aparecer como iguais.",
+        "As contagens descrevem a execução lógica, incluindo cópias confirmadas antes de uma retomada.",
         "", "=== Resumo final do backup ===", *backup_report_summary(rows, elapsed),
         f"Relatório completo: {path}",
     ])

@@ -48,6 +48,13 @@ from datetime import date
 from pathlib import Path
 from typing import Iterable, Tuple, List, Dict, Optional
 
+try:
+    from .bagit_checkpoint import BagSession, validate_paths
+    from .validate_bag import validate_bag
+except ImportError:
+    from bagit_checkpoint import BagSession, validate_paths
+    from validate_bag import validate_bag
+
 CHUNK = 1024 * 1024
 
 
@@ -88,14 +95,32 @@ def iter_payload_files(
     include_hidden: bool,
     follow_symlinks: bool,
 ) -> Iterable[Path]:
-    for p in src.rglob(pattern):
-        if p.is_dir():
+    visited = set()
+    def failed(exc):
+        raise exc
+    for folder, dirs, files in os.walk(src, followlinks=follow_symlinks, onerror=failed):
+        base = Path(folder)
+        stat = base.stat()
+        key = (stat.st_dev, stat.st_ino)
+        if key in visited:
+            dirs[:] = []
             continue
-        if not follow_symlinks and p.is_symlink():
-            continue
-        if not include_hidden and p.name.startswith("."):
-            continue
-        yield p
+        visited.add(key)
+        if not include_hidden:
+            dirs[:] = [name for name in dirs if not name.startswith(".")]
+        if not follow_symlinks:
+            dirs[:] = [name for name in dirs if not (base / name).is_symlink()]
+        for name in files:
+            p = base / name
+            relative = p.relative_to(src)
+            if not include_hidden and any(part.startswith(".") for part in relative.parts):
+                continue
+            if not follow_symlinks and p.is_symlink():
+                continue
+            if relative.match(pattern) or (pattern.startswith("**/") and relative.match(pattern[3:])):
+                if "\n" in str(relative) or "\r" in str(relative):
+                    raise ValueError("Nome de arquivo incompatível com manifesto BagIt.")
+                yield p
 
 
 def relposix(base: Path, path: Path) -> str:
@@ -127,6 +152,8 @@ def write_text(p: Path, content: str):
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("w", encoding="utf-8", newline="\n") as f:
         f.write(content)
+        f.flush()
+        os.fsync(f.fileno())
 
 
 # ==========================
@@ -232,166 +259,175 @@ def build_bag(
     tagmanifest: bool = False,
     profile: str | None = None,
     profile_params: dict | None = None,
+    resume: bool = False,
+    restart: bool = False,
 ) -> Path:
-    src = src.resolve()
-    dst = dst.resolve()
-
-    if not src.exists() or not src.is_dir():
+    src = Path(src).resolve()
+    raw_dst = Path(dst).absolute()
+    if raw_dst.is_symlink():
+        raise ValueError("Destino não pode ser um link simbólico.")
+    dst = raw_dst.resolve()
+    validate_paths(src, dst)
+    if not src.is_dir():
         raise RuntimeError(f"Pasta fonte inválida: {src}")
+    algo = algo.lower()
+    digest_file_algorithm = hashlib.new(algo)
+    if not digest_file_algorithm.digest_size:
+        raise ValueError("Algoritmo requer tamanho de digest explícito.")
+    if mode not in ("copy", "link", "move"):
+        raise ValueError("mode deve ser copy, link ou move.")
+    if resume and restart:
+        raise ValueError("Use somente resume ou restart.")
+    profile_data = load_bagit_profile(profile) if profile else None
+    profile_params = profile_params or {}
+    configuration = dict(algo=algo, mode=mode, pattern=pattern, include_hidden=include_hidden,
+        follow_symlinks=follow_symlinks, organization=organization, contact_name=contact_name,
+        contact_email=contact_email, external_description=external_description,
+        source_organization=source_organization, bag_software_agent=bag_software_agent,
+        tagmanifest=tagmanifest, profile=profile_data, profile_params=profile_params)
+    def select():
+        return [relposix(src, p) for p in iter_payload_files(src, pattern, include_hidden, follow_symlinks)]
+    with BagSession(src, dst, configuration, resume=resume, restart=restart,
+                    select=select, digest=digest_file) as session:
+        if session.state["phase"] != "building":
+            session.finish(validate_bag)
+            return dst
+        work = session.work
+        data_dir = work / "data"
+        data_dir.mkdir(exist_ok=True)
+        files_src = [src / rel for rel in session.state["inventory"]]
+        print(f"[1/6] Transferindo {len(files_src)} arquivo(s) (mode={mode})...", flush=True)
+        transferred = []
+        reused = 0
+        transfer_marks = progress_marks(len(files_src))
+        transfer_next_mark = 0
+        for i, p in enumerate(files_src, 1):
+            target, cached = session.transfer(relposix(src, p))
+            transferred.append(target)
+            reused += int(cached)
+            transfer_next_mark = emit_progress(i, len(files_src), transfer_marks, transfer_next_mark, "Transferência")
+        print(f"[INFO] Transferências reutilizadas: {reused}", flush=True)
 
-    ensure_empty_dir(dst)
-
-    data_dir = dst / "data"
-    data_dir.mkdir(parents=True, exist_ok=True)
-
-    # 1) Seleciona arquivos do payload
-    files_src = list(iter_payload_files(src, pattern, include_hidden, follow_symlinks))
-    if not files_src:
-        raise RuntimeError("Nenhum arquivo elegível encontrado na pasta fonte.")
-
-    # 2) Transfere para data/ conforme modo
-    print(f"[1/6] Transferindo {len(files_src)} arquivo(s) (mode={mode})...")
-    transferred: List[Path] = []
-    transfer_marks = progress_marks(len(files_src))
-    transfer_next_mark = 0
-    transfer_start = time.perf_counter()
-    for i, p in enumerate(files_src, 1):
-        rel = relposix(src, p)
-        dst_file = data_dir / rel
-        dst_file.parent.mkdir(parents=True, exist_ok=True)
-
-        if mode == "copy":
-            shutil.copy2(p, dst_file)
-        elif mode == "move":
-            shutil.move(str(p), str(dst_file))
-        elif mode == "link":
-            try:
-                os.link(p, dst_file)
-            except OSError:
-                shutil.copy2(p, dst_file)
-        else:
-            raise ValueError("mode deve ser 'copy', 'move' ou 'link'.")
-
-        transfer_next_mark = emit_progress(i, len(files_src), transfer_marks, transfer_next_mark, "Transferência")
-        transferred.append(dst_file)
-    transfer_elapsed = time.perf_counter() - transfer_start
-    print(
-        f"[INFO] Transferência finalizada: {len(files_src)} arquivo(s) em "
-        f"{transfer_elapsed:.2f}s; média {transfer_elapsed / len(files_src):.4f}s/arquivo",
-        file=sys.stderr,
-    )
-
-    # 3) Calcula manifest do payload
-    print("[2/6] Gerando manifest do payload...")
-    manifest_path = dst / f"manifest-{algo.lower()}.txt"
-    transferred_sorted = sorted(transferred, key=lambda x: relposix(data_dir, x))
-    manifest_marks = progress_marks(len(transferred_sorted))
-    manifest_next_mark = 0
-    manifest_start = time.perf_counter()
-    with manifest_path.open("w", encoding="utf-8", newline="\n") as mf:
-        for i, f in enumerate(transferred_sorted, 1):
-            dig = digest_file(f, algo=algo)
-            # caminho relativo ao ROOT do bag, ex.: "data/dir/arquivo.ext"
-            path_in_bag = relposix(dst, f)
-            mf.write(f"{dig}  {path_in_bag}\n")
-            manifest_next_mark = emit_progress(i, len(transferred_sorted), manifest_marks, manifest_next_mark, "Manifest")
-    manifest_elapsed = time.perf_counter() - manifest_start
-    print(
-        f"[INFO] Manifest finalizado: {len(transferred_sorted)} arquivo(s) em "
-        f"{manifest_elapsed:.2f}s; média {manifest_elapsed / len(transferred_sorted):.4f}s/arquivo",
-        file=sys.stderr,
-    )
-
-    # 4) bagit.txt
-    print("[3/6] Escrevendo bagit.txt...")
-    bagit_txt = "BagIt-Version: 0.97\nTag-File-Character-Encoding: UTF-8\n"
-    write_text(dst / "bagit.txt", bagit_txt)
-
-    # 5) bag-info.txt via profile
-    print("[4/6] Escrevendo bag-info.txt...")
-    total_bytes, count = payload_oxum(transferred)
-
-    # contexto para templates
-    ctx = {
-        # calculadas
-        "bagging_date": date.today().isoformat(),
-        "payload_oxum": f"{total_bytes}.{count}",
-        "algo": algo.lower(),
-        "total_bytes": total_bytes,
-        "file_count": count,
-        "src": str(src),
-        "dst": str(dst),
-        # passadas por CLI (mantém nomes simples)
-        "organization": organization,
-        "source_organization": source_organization,
-        "contact_name": contact_name,
-        "contact_email": contact_email,
-        "external_description": external_description,
-        "bag_software_agent": bag_software_agent,
-    }
-    if profile_params:
-        ctx.update(profile_params)
-
-    profile_lines: List[str] = []
-    required_tags: List[str] = []
-
-    if profile:
-        prof = load_bagit_profile(profile)
-        required_tags = list(prof.get("required_tags", []))
-        profile_lines = render_bag_info_from_profile(prof, ctx)
-
-        # valida tags obrigatórias: checar se foram produzidas e não vazias/placeholder
-        missing_required = []
-        produced_tags = {ln.split(":")[0] for ln in profile_lines if ":" in ln}
-        for tag in required_tags:
-            if tag not in produced_tags:
-                missing_required.append(tag)
-
-        if missing_required:
-            print(
-                "AVISO: as seguintes 'required_tags' do profile não foram geradas:",
-                ", ".join(missing_required),
-                file=sys.stderr,
-            )
-
-    # Linhas base: sempre incluímos as tags canônicas
-    lines: List[str] = []
-    lines.append(f"Bagging-Date: {ctx['bagging_date']}")
-    lines.append(f"Payload-Oxum: {ctx['payload_oxum']}")
-    if bag_software_agent:
-        lines.append(f"Bag-Software-Agent: {bag_software_agent}")
-
-    # Linhas do profile (já formatadas)
-    lines.extend(profile_lines)
-
-    # Avisar se sobraram placeholders não resolvidos
-    unresolved = _warn_unresolved_placeholders(lines)
-    if unresolved:
+        # 3) Calcula manifest do payload
+        print("[2/6] Gerando manifest do payload...")
+        manifest_path = work / f"manifest-{algo.lower()}.txt"
+        transferred_sorted = sorted(transferred, key=lambda x: relposix(data_dir, x))
+        manifest_marks = progress_marks(len(transferred_sorted))
+        manifest_next_mark = 0
+        manifest_start = time.perf_counter()
+        with manifest_path.open("w", encoding="utf-8", newline="\n") as mf:
+            for i, f in enumerate(transferred_sorted, 1):
+                dig = session.record(relposix(data_dir, f))["digest"]
+                # caminho relativo ao ROOT do bag, ex.: "data/dir/arquivo.ext"
+                path_in_bag = relposix(work, f)
+                mf.write(f"{dig}  {path_in_bag}\n")
+                manifest_next_mark = emit_progress(i, len(transferred_sorted), manifest_marks, manifest_next_mark, "Manifest")
+            mf.flush()
+            os.fsync(mf.fileno())
+        manifest_elapsed = time.perf_counter() - manifest_start
         print(
-            "AVISO: alguns campos em bag-info.txt contêm placeholders não resolvidos {chave}:",
-            *("\n  - " + ln for ln in unresolved),
-            sep="\n",
+            f"[INFO] Manifest finalizado: {len(transferred_sorted)} arquivo(s) em "
+            f"{manifest_elapsed:.2f}s; média {manifest_elapsed / len(transferred_sorted):.4f}s/arquivo",
             file=sys.stderr,
         )
 
-    write_text(dst / "bag-info.txt", "\n".join(lines) + "\n")
+        # 4) bagit.txt
+        print("[3/6] Escrevendo bagit.txt...")
+        bagit_txt = "BagIt-Version: 0.97\nTag-File-Character-Encoding: UTF-8\n"
+        write_text(work / "bagit.txt", bagit_txt)
 
-    # 6) tagmanifest (opcional)
-    if tagmanifest:
-        print("[5/6] Gerando tagmanifest...")
-        tag_paths = [
-            dst / "bagit.txt",
-            dst / "bag-info.txt",
-            manifest_path,
-        ]
-        tagmanifest_path = dst / f"tagmanifest-{algo.lower()}.txt"
-        with tagmanifest_path.open("w", encoding="utf-8", newline="\n") as tf:
-            for p in tag_paths:
-                dig = digest_file(p, algo=algo)
-                tf.write(f"{dig}  {relposix(dst, p)}\n")
+        # 5) bag-info.txt via profile
+        print("[4/6] Escrevendo bag-info.txt...")
+        total_bytes, count = payload_oxum(transferred)
 
-    print("[6/6] Bag construído em:", dst)
-    return dst
+        # contexto para templates
+        ctx = {
+            # calculadas
+            "bagging_date": date.today().isoformat(),
+            "payload_oxum": f"{total_bytes}.{count}",
+            "algo": algo.lower(),
+            "total_bytes": total_bytes,
+            "file_count": count,
+            "src": str(src),
+            "dst": str(dst),
+            # passadas por CLI (mantém nomes simples)
+            "organization": organization,
+            "source_organization": source_organization,
+            "contact_name": contact_name,
+            "contact_email": contact_email,
+            "external_description": external_description,
+            "bag_software_agent": bag_software_agent,
+        }
+        if profile_params:
+            ctx.update(profile_params)
+
+        profile_lines: List[str] = []
+        required_tags: List[str] = []
+
+        if profile:
+            prof = profile_data
+            required_tags = list(prof.get("required_tags", []))
+            profile_lines = render_bag_info_from_profile(prof, ctx)
+
+            # valida tags obrigatórias: checar se foram produzidas e não vazias/placeholder
+            missing_required = []
+            produced_tags = {ln.split(":")[0] for ln in profile_lines if ":" in ln}
+            for tag in required_tags:
+                if tag not in produced_tags:
+                    missing_required.append(tag)
+
+            if missing_required:
+                print(
+                    "AVISO: as seguintes 'required_tags' do profile não foram geradas:",
+                    ", ".join(missing_required),
+                    file=sys.stderr,
+                )
+
+        # Linhas base: sempre incluímos as tags canônicas
+        lines: List[str] = []
+        lines.append(f"Bagging-Date: {ctx['bagging_date']}")
+        lines.append(f"Payload-Oxum: {ctx['payload_oxum']}")
+        if bag_software_agent:
+            lines.append(f"Bag-Software-Agent: {bag_software_agent}")
+
+        # Linhas do profile (já formatadas)
+        lines.extend(profile_lines)
+
+        # Avisar se sobraram placeholders não resolvidos
+        unresolved = _warn_unresolved_placeholders(lines)
+        if unresolved:
+            print(
+                "AVISO: alguns campos em bag-info.txt contêm placeholders não resolvidos {chave}:",
+                *("\n  - " + ln for ln in unresolved),
+                sep="\n",
+                file=sys.stderr,
+            )
+
+        write_text(work / "bag-info.txt", "\n".join(lines) + "\n")
+
+        # 6) tagmanifest (opcional)
+        if tagmanifest:
+            print("[5/6] Gerando tagmanifest...")
+            tag_paths = [
+                work / "bagit.txt",
+                work / "bag-info.txt",
+                manifest_path,
+            ]
+            tagmanifest_path = work / f"tagmanifest-{algo.lower()}.txt"
+            with tagmanifest_path.open("w", encoding="utf-8", newline="\n") as tf:
+                for p in tag_paths:
+                    dig = digest_file(p, algo=algo)
+                    tf.write(f"{dig}  {relposix(work, p)}\n")
+                tf.flush()
+                os.fsync(tf.fileno())
+
+        session.check_stable()
+        if not validate_bag(work).is_valid:
+            raise RuntimeError("Pacote incompleto ou inválido; origem preservada.")
+        session.publish()
+        session.finish(validate_bag)
+        print("[6/6] Bag construído em:", dst)
+        return dst
 
 
 # ==========================
@@ -414,6 +450,9 @@ def parse_args(argv=None):
     ap.add_argument("--include-hidden", action="store_true", help="Inclui arquivos ocultos")
     ap.add_argument("--follow-symlinks", action="store_true", help="Segue symlinks")
     ap.add_argument("--tagmanifest", action="store_true", help="Gera tagmanifest do(s) arquivo(s) de tag")
+    execution = ap.add_mutually_exclusive_group()
+    execution.add_argument("--resume", action="store_true", help="Retoma o checkpoint da construção.")
+    execution.add_argument("--restart", action="store_true", help="Reconstrói usando uma nova área de trabalho.")
     # metadados básicos (podem alimentar profiles)
     ap.add_argument("--organization", default=None)
     ap.add_argument("--source-organization", default=None)
@@ -436,6 +475,8 @@ def main(argv=None):
     try:
         build_bag(
             src=args.src,
+            resume=args.resume,
+            restart=args.restart,
             dst=args.dst,
             algo=args.algo,
             mode=args.mode,

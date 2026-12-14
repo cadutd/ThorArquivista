@@ -22,11 +22,16 @@ import hashlib
 import os
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from datetime import datetime
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import Optional
+
+try:
+    from .manifest_checkpoint import ManifestCheckpoint, artifacts, signature
+except ImportError:
+    from manifest_checkpoint import ManifestCheckpoint, artifacts, signature
 
 CHUNK = 1024 * 1024  # 1 MiB
 
@@ -68,6 +73,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--follow-symlinks", action="store_true", default=False, help="Segue links simbólicos.")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 4, help="Threads (padrão: núcleos da máquina).")
     p.add_argument("--progress", action="store_true", default=False, help="Mostra progresso no stderr.")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--resume", action="store_true", help="Reutiliza hashes válidos do checkpoint.")
+    mode.add_argument("--restart", action="store_true", help="Recalcula todos os hashes (padrão).")
     return p.parse_args()
 
 
@@ -82,8 +90,17 @@ def dt_from_yyyy_mm_dd(s: Optional[str]) -> Optional[float]:
 
 
 def iter_files(raiz: Path, follow_symlinks: bool, ignore_hidden_flag: bool):
-    for root, dirs, files in os.walk(raiz, followlinks=follow_symlinks):
+    def failed(error):
+        raise error
+    visited = set()
+    for root, dirs, files in os.walk(raiz, followlinks=follow_symlinks, onerror=failed):
         root_path = Path(root)
+        identity = root_path.stat()
+        key = (identity.st_dev, identity.st_ino)
+        if key in visited:
+            dirs[:] = []
+            continue
+        visited.add(key)
         if ignore_hidden_flag:
             dirs[:] = [d for d in dirs if not d.startswith(".")]
         for name in files:
@@ -120,10 +137,7 @@ def pass_filters(p: Path,
     if exclude_ext and e in [x.lower() for x in exclude_ext]:
         return False
 
-    try:
-        st = p.stat()
-    except OSError:
-        return False
+    st = p.stat()
 
     if (min_size is not None) and st.st_size < min_size:
         return False
@@ -149,72 +163,103 @@ def hash_file(p: Path, algo: str) -> str:
     return h.hexdigest()
 
 
-def main() -> int:
-    args = parse_args()
+def generate(args) -> int:
     raiz = Path(args.raiz).resolve()
     saida = Path(args.saida).resolve()
-
-    if not raiz.exists() or not raiz.is_dir():
-        print(f"[ERRO] Pasta raiz inválida: {raiz}", file=sys.stderr)
-        return 2
-
+    if not raiz.is_dir():
+        raise ValueError(f"Pasta raiz inválida: {raiz}")
+    excluded = artifacts(saida)
     mod_after_ts = dt_from_yyyy_mm_dd(args.modified_after)
     mod_before_ts = dt_from_yyyy_mm_dd(args.modified_before)
+    config = {key: value for key, value in vars(args).items()
+              if key not in ("resume", "restart", "workers", "progress", "saida")}
+    config["raiz"] = str(raiz)
 
-    candidates: list[Path] = []
-    for p in iter_files(raiz, args.follow_symlinks, args.ignore_hidden):
-        if pass_filters(
-            p, raiz,
-            args.include_ext, args.exclude_ext,
-            args.min_size, args.max_size,
-            mod_after_ts, mod_before_ts,
-            args.pattern
-        ):
-            candidates.append(p)
-
-    total = len(candidates)
-    marks = progress_marks(total) if total else []
-    next_mark = 0
-    if args.progress:
-        print(f"[INFO] Arquivos a processar: {total}", file=sys.stderr)
-        print("[INFO] Iniciando geração de manifesto...", file=sys.stderr)
-
-    results: list[tuple[Path, str | None, str | None]] = []
-    started_at = time.perf_counter()
-    with ThreadPoolExecutor(max_workers=max(1, int(args.workers))) as ex:
-        futs = {ex.submit(hash_file, p, args.algo): p for p in candidates}
-        done = 0
-        for fut in as_completed(futs):
-            p = futs[fut]
-            try:
-                digest = fut.result()
-                results.append((p, digest, None))
-            except Exception as e:
-                results.append((p, None, str(e)))
-            done += 1
-            if args.progress:
-                next_mark = emit_progress(done, total, marks, next_mark)
-    elapsed = time.perf_counter() - started_at
-
-    saida.parent.mkdir(parents=True, exist_ok=True)
-    with saida.open("w", encoding="utf-8", newline="\n") as out:
-        for p, digest, err in sorted(results, key=lambda t: t[0].relative_to(raiz).as_posix()):
-            if digest is None:
-                print(f"[ERRO] Falha ao calcular hash: {p} -> {err}", file=sys.stderr)
+    def scan():
+        paths = []
+        for path in iter_files(raiz, args.follow_symlinks, args.ignore_hidden):
+            if path.resolve() in excluded:
                 continue
-            rel = p.relative_to(raiz).as_posix()
-            # BagIt: hash + dois espaços + caminho relativo (POSIX)
-            out.write(f"{digest}  {rel}\n")
+            if pass_filters(path, raiz, args.include_ext, args.exclude_ext,
+                            args.min_size, args.max_size, mod_after_ts,
+                            mod_before_ts, args.pattern):
+                if "\n" in str(path) or "\r" in str(path):
+                    raise ValueError(f"Nome de arquivo incompatível com manifesto: {path}")
+                paths.append(path)
+        return sorted(paths, key=lambda path: path.relative_to(raiz).as_posix())
 
-    if args.progress:
-        avg = elapsed / total if total else 0.0
-        print(
-            f"[INFO] Manifesto finalizado: {total} arquivo(s) processado(s) em "
-            f"{elapsed:.2f}s; média {avg:.4f}s/arquivo",
-            file=sys.stderr,
-        )
-        print(f"[INFO] Manifesto gerado em: {saida}", file=sys.stderr)
+    with ManifestCheckpoint(saida, config, resume=args.resume) as checkpoint:
+        candidates = scan()
+        total = len(candidates)
+        signatures = {path: signature(path) for path in candidates}
+        results = {}
+        reused = 0
+        todo = []
+        for path in candidates:
+            rel = path.relative_to(raiz).as_posix()
+            digest = checkpoint.get(rel, signatures[path])
+            if digest is not None:
+                results[path] = digest
+                reused += 1
+            else:
+                todo.append(path)
+        if args.progress:
+            print(f"[INFO] Arquivos a processar: {total}; hashes reutilizados: {reused}",
+                  file=sys.stderr, flush=True)
+        marks = progress_marks(total) if total else []
+        next_mark = emit_progress(reused, total, marks, 0) if args.progress else 0
+        started_at = time.perf_counter()
+        workers = max(1, int(args.workers))
+        # Bound in-flight work; checkpoints are committed as files finish.
+        iterator = iter(todo)
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            pending = {}
+            def fill():
+                while len(pending) < workers * 2:
+                    path = next(iterator, None)
+                    if path is None:
+                        break
+                    pending[executor.submit(hash_file, path, args.algo)] = path
+            fill()
+            while pending:
+                completed, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in completed:
+                    path = pending.pop(future)
+                    digest = future.result()
+                    if signature(path) != signatures[path]:
+                        raise RuntimeError(f"Arquivo mudou durante o cálculo: {path}")
+                    rel = path.relative_to(raiz).as_posix()
+                    checkpoint.save(rel, signatures[path], digest)
+                    results[path] = digest
+                    if args.progress:
+                        next_mark = emit_progress(len(results), total, marks, next_mark)
+                fill()
+        # A resume must discard deleted entries and rehash changed/new files.
+        if scan() != candidates or any(signature(path) != signatures[path] for path in candidates):
+            raise RuntimeError("A origem mudou durante a geração. Retome para atualizar os hashes.")
+        temporary = Path(str(saida) + ".partial")
+        with temporary.open("w", encoding="utf-8", newline="\n") as output:
+            for path in candidates:
+                output.write(f"{results[path]}  {path.relative_to(raiz).as_posix()}\n")
+            output.flush()
+            os.fsync(output.fileno())
+        temporary.replace(saida)
+        elapsed = time.perf_counter() - started_at
+        print(f"[INFO] Manifesto gerado em: {saida}; arquivos: {total}; "
+              f"hashes reutilizados: {reused}; tempo: {elapsed:.2f}s", flush=True)
     return 0
+
+
+def main() -> int:
+    args = parse_args()
+    try:
+        return generate(args)
+    except KeyboardInterrupt:
+        print("[INFO] Geração interrompida; checkpoint preservado. Use --resume.", file=sys.stderr)
+        return 130
+    except Exception as exc:
+        print(f"[ERRO] {exc}; manifesto anterior preservado.", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

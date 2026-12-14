@@ -164,6 +164,25 @@ Exemplo por linha de comando:
 python scripts/hash_files.py --raiz "D:/acervo" --saida "D:/acervo/manifest-sha256.txt" --algo sha256 --ignore-hidden --progress
 ```
 
+Somente a tela **Visualização > Controle do Worker** oferece a gestão dos jobs.
+Na lista dessa tela, selecione um job de Gerar Manifesto e use **Pausar selecionado**,
+**Parar selecionado**, **Retomar selecionado** ou **Reiniciar selecionado**.
+A tela Gerar Manifesto apenas configura e enfileira novas gerações.
+Pausar suspende o processo; Retomar continua o mesmo
+processo se ele estiver pausado, ou usa o checkpoint se estiver parado, cancelado
+ou com erro. Reiniciar recalcula todos os arquivos. Os controles atuam no job
+selecionado, preservando os demais jobs da fila.
+
+O checkpoint `<saida>.checkpoint.sqlite3` guarda os hashes concluídos. Ao retomar,
+arquivos novos ou alterados são calculados novamente e arquivos removidos deixam
+de integrar o manifesto. O arquivo em processamento no momento da parada pode
+precisar ser recalculado. Na linha de comando, use os mesmos argumentos com
+`--resume` para retomar ou `--restart` para começar novamente.
+
+O manifesto só substitui a saída anterior após a conclusão sem erros. O próprio
+manifesto e os auxiliares `.partial`, `.checkpoint.sqlite3` e `.lock` não entram
+na varredura. Mantenha os auxiliares ao lado da saída para permitir a retomada.
+
 ### Tarefas > Verificar Fixidez
 
 Script usado: `scripts/verify_fixity.py`
@@ -179,7 +198,23 @@ Campos principais:
 - **Reportar extras**: mantido por compatibilidade; o relatório final sempre lista arquivos que existem na pasta, mas não aparecem no manifesto.
 - **Mostrar progresso**: registra andamento no log em marcos de 5%, com quantidade verificada e restante.
 - **Itens por lista no log**: limita quantos caminhos aparecem em cada lista no log do Worker; use `0` para listar tudo.
-- **Relatório completo**: caminho opcional para gravar o TXT completo. Se ficar vazio, o script cria o arquivo automaticamente ao lado do manifesto.
+- **Relatório completo**: caminho opcional para gravar o TXT completo. Se ficar vazio, usa `<nome-do-manifesto>.fixity-report.txt` ao lado do manifesto (sem a extensão `.txt` do manifesto no nome base).
+
+A tela Verificar Fixidez apenas configura e enfileira a verificação. Para pausar,
+parar, retomar ou reiniciar, selecione o job na tela **Controle do Worker**.
+Pausar suspende o processo; Retomar continua a execução suspensa ou reutiliza os
+resultados válidos de uma execução parada, com erro ou cancelada. Reiniciar
+verifica todos os arquivos novamente.
+
+O checkpoint `<relatório>.checkpoint.sqlite3` é salvo por arquivo. Ao retomar,
+arquivos alterados são verificados novamente; ausências e erros de leitura nunca
+são reaproveitados. A busca de extras é refeita. Alterar o manifesto, a raiz ou o
+algoritmo invalida os resultados anteriores. Um arquivo interrompido antes de
+concluir pode precisar ser lido novamente.
+
+O relatório só substitui o anterior após estar completamente gravado. A saída,
+seu checkpoint, arquivos temporários e auxiliares do manifesto não são tratados
+como extras. Execuções simultâneas para o mesmo relatório são bloqueadas.
 
 Relatório final:
 
@@ -228,7 +263,7 @@ Arquivos no manifesto ausentes na pasta analisada: 2497
 Arquivos na pasta analisada ausentes no manifesto: 0
 Busca de extras: concluída
 ...
-Relatório completo: D:\acervo\verify_fixity_report_20260801T221817Z.txt
+Relatório completo: D:\acervo\manifest-sha256.fixity-report.txt
 [WARN] Concluído com divergências de fixidez
 ```
 
@@ -258,10 +293,18 @@ Cria um pacote BagIt com `bagit.txt`, `bag-info.txt`, `data/`, manifesto do payl
 Campos principais:
 
 - **Fonte**: pasta com os arquivos que entrarão no pacote.
-- **Destino**: pasta onde o BagIt será criado.
+- **Destino (pai)** e **Nome do Pacote**: o BagIt é criado em `<destino>/<nome do pacote>`.
 - **Algoritmo**: algoritmo do manifesto, normalmente `sha256`.
 - **Modo**: cópia, hardlink ou movimentação, conforme opções do painel.
 - **Metadados BagIt**: organização, contato, descrição e profile.
+
+Selecionar outro **Profile** atualiza imediatamente seus campos e valores padrão.
+**Abrir JSON…** registra um profile externo na lista, permitindo alternar entre
+ele e os profiles locais. **Atualizar profiles** procura novos arquivos
+`*-profileBagit.json` em `profiles/` com a tela aberta; a lista também é atualizada
+ao abrir o seletor. **Carregar campos** relê o profile selecionado, inclusive após
+edição do JSON no disco. O próximo job recebe o caminho e os parâmetros do
+profile selecionado.
 
 Exemplo por linha de comando:
 
@@ -269,7 +312,26 @@ Exemplo por linha de comando:
 python scripts/build_bag.py "D:/acervo/fonte" "D:/bags/bag_001" --algo sha256 --mode copy --tagmanifest
 ```
 
-Durante a transferência e a geração do manifesto do payload, o progresso é registrado em marcos de 5%, com resumo de tempo total e média por arquivo ao final de cada fase.
+Durante a transferência e a geração do manifesto do payload, o progresso é registrado em marcos de 5%.
+
+A tela Gerar Pacote BagIt apenas configura e enfileira a construção. Na tela
+**Controle do Worker**, selecione o job para pausar, parar, retomar pelo checkpoint
+ou reiniciar. Pausar mantém o mesmo processo; Retomar reaproveita transferências
+confirmadas e refaz as que tenham origem ou cópia alterada. Reiniciar cria uma
+nova área de trabalho e refaz a construção.
+
+O pacote é montado em uma pasta temporária ao lado do destino e só é publicado
+depois de conferir payload, manifestos e tags. O checkpoint fica em
+`<pacote>.bagit.checkpoint.sqlite3`, com a trava `<pacote>.bagit.lock`. Não mova
+esses auxiliares enquanto houver uma construção a retomar. Mudanças de modo,
+algoritmo, profile ou remoção de arquivos da seleção exigem Reiniciar.
+
+No modo `move`, os arquivos da origem só são removidos após a publicação e
+validação do pacote. Uma remoção interrompida pode ser retomada; arquivos da
+origem alterados depois da publicação são preservados. Reiniciar um pacote já
+concluído mantém a versão anterior em `<pacote>.bagit-previous-<id>`. Áreas de
+trabalho de tentativas anteriores são preservadas; destinos não vazios sem
+checkpoint correspondente não são sobrescritos.
 
 ### Tarefas > Validar Pacote BagIt
 
@@ -284,6 +346,19 @@ Campos principais:
 - **Pasta do BagIt**: pasta raiz do pacote, contendo `bagit.txt`, `bag-info.txt` e `data/`.
 - **Algoritmo**: permite validar todos os manifestos encontrados ou restringir a um algoritmo específico.
 - **Mostrar progresso**: registra andamento no log do job em marcos de 5%, com quantidade verificada e restante.
+- **Relatório completo**: arquivo TXT fora do pacote. Se omitido, usa `<caminho-do-pacote>.validation-report.txt`.
+
+A tela Validar Pacote BagIt apenas configura e enfileira a validação. Para pausar,
+parar, retomar ou reiniciar, selecione o job no **Controle do Worker**. Pausar
+suspende o processo; Retomar continua o processo pausado ou reaproveita hashes
+confirmados do checkpoint de uma execução interrompida. Reiniciar valida todos
+os arquivos novamente.
+
+A validação não modifica o pacote. O checkpoint fica ao lado do relatório, com
+o sufixo `.checkpoint.sqlite3`, e a trava usa `.lock`. A estrutura e a busca de
+extras são refeitas; arquivos alterados e falhas de leitura são reavaliados.
+Mudanças nos manifestos ou no algoritmo invalidam o cache. O relatório anterior
+só é substituído após a gravação completa do novo resultado.
 
 Exemplo por linha de comando:
 
@@ -299,7 +374,11 @@ Script usado: `scripts/replicate_storage.py`
 
 ![Painel Copiar](docs/images/panel-replicate.png)
 
-Copia uma pasta para um ou mais destinos. A verificação de hash é obrigatória: o script gera `manifest-sha256.txt` antes da cópia e valida cada destino com esse manifesto ao final.
+Copia uma pasta para um ou mais destinos, conferindo os arquivos por SHA-256.
+Cada arquivo é gravado primeiro num temporário na mesma pasta do destino e só
+substitui o arquivo anterior após a conferência. Ao final, todos os destinos são
+verificados novamente. A origem permanece preservada, incluindo manifestos que
+já façam parte dos dados.
 
 Campos principais:
 
@@ -312,13 +391,28 @@ Exemplo por linha de comando:
 python scripts/replicate_storage.py --fonte "D:/acervo" --destino "E:/backup_1" --destino "F:/backup_2"
 ```
 
-O progresso da cópia, da geração do manifesto e da verificação de fixidez é registrado em marcos de 5%, sem atualização contínua no terminal.
+O progresso da cópia e da verificação é registrado em marcos de 5%.
+
+A tela Copiar apenas configura e enfileira a operação. Para pausar, parar,
+retomar ou reiniciar, selecione o job no **Controle do Worker**. Pausar mantém o
+mesmo processo; Retomar reaproveita cópias confirmadas de arquivos inalterados e
+refaz as cópias modificadas. Reiniciar refaz a operação sem aproveitar o cache.
+Cada destino tem seu próprio checkpoint, permitindo retomar mesmo após uma
+falha em apenas um dos destinos.
+
+Os auxiliares ficam na pasta irmã `<destino>.thor-copy/`: `copy.checkpoint.sqlite3`,
+`copy.lock`, `manifest-sha256.txt` e `copy-report.txt`. Isso evita substituir um
+manifesto que já exista na origem. Na CLI, use os mesmos caminhos com `--resume`
+para retomar ou `--restart` para refazer. Temporários de cópias interrompidas são
+identificados pelo checkpoint e removidos na retomada. Arquivos extras no destino
+são preservados e relacionados no relatório; esta função não faz espelhamento
+com exclusão. Origem e destinos, ou destinos entre si, não podem se sobrepor.
 
 ### Tarefas > Backup Preservacional
 
 Script usado: `scripts/backup_plan.py`
 
-Executa um backup preservacional incremental com uma pasta de arquivos para cada origem e controle centralizado em `thor-backup/`. Cada origem possui seu próprio `manifest-<algoritmo>.txt`, com caminhos relativos à pasta correspondente no destino. Esses manifestos são a fonte de verdade do incremental; nenhum banco SQL é usado.
+Executa um backup preservacional incremental com uma pasta de arquivos para cada origem e controle centralizado em `thor-backup/`. Cada origem possui seu próprio `manifest-<algoritmo>.txt`, com caminhos relativos à pasta correspondente no destino. Esses manifestos são a fonte de verdade do incremental; SQLite é usado apenas como cache de hashes para retomada.
 
 Campos e ações principais:
 
@@ -327,8 +421,6 @@ Campos e ações principais:
 - **Backup**: nome usado para localizar o checkpoint no histórico. A execução usa o nome definido no JSON.
 - **Validar plano**: confere a estrutura mínima, os nomes e caminhos das origens, informa origens ausentes e mostra as pastas e manifestos previstos no destino.
 - **Executar**: enfileira `BACKUP_PLAN`.
-- **Retomar**: enfileira a retomada de uma execução interrompida, removendo `STOP` no destino do plano. O checkpoint deve corresponder à estrutura, algoritmo e origens do plano.
-- **Pausar com STOP**: cria `thor-backup/checkpoints/STOP`.
 - **Verificar integridade**: enfileira `BACKUP_VERIFY`, que encontra os manifestos por origem e identifica seus algoritmos automaticamente.
 - **Histórico**: lista checkpoints, relatórios, manifestos atuais e históricos.
 
@@ -341,11 +433,11 @@ A partir da segunda execução, basta executar novamente o plano usando o mesmo 
 | Situação | Comportamento |
 |---|---|
 | Arquivo novo | Copia para `<destino>/<origem>/`, confere o hash da cópia e adiciona a entrada ao manifesto da origem. |
-| Arquivo alterado | Move a versão anterior para `thor-backup/versoes/<execucao>/<origem>/`, copia o arquivo completo atualizado, confere seu hash e atualiza a entrada no manifesto. |
-| Arquivo igual ao manifesto | Não copia novamente e mantém a entrada no manifesto. |
+| Arquivo alterado | Confere a cópia temporária, preserva a versão anterior em `thor-backup/versoes/<execucao>/<origem>/` e publica o novo arquivo por renomeação. |
+| Arquivo igual ao manifesto | Confere o conteúdo no destino; recompõe arquivos ausentes ou corrompidos. Conteúdo divergente é preservado em `thor-backup/quarentena/`. |
 | Arquivo removido da origem | Mantém o arquivo no destino e sua entrada no manifesto; registra a ausência no relatório. |
 
-A cópia é incremental por arquivo, mas a análise lê toda a origem para recalcular os hashes a cada execução. O conteúdo dos arquivos classificados como iguais não é verificado novamente no destino durante o incremental. Use **Verificar integridade** para detectar ausência ou corrupção desses arquivos no backup.
+A cópia é incremental por arquivo. Uma nova execução recalcula os hashes; a retomada reutiliza hashes de origens inalteradas e confere o conteúdo no destino.
 
 #### Atualização dos manifestos
 
@@ -367,7 +459,7 @@ Se esse arquivo for alterado em uma execução posterior, a mesma entrada passa 
 
 #### Onde ficam as versões anteriores
 
-Antes de substituir um arquivo alterado, a função move sua versão atual no destino para:
+Antes de substituir um arquivo alterado, a função copia e confere sua versão atual no destino em:
 
 ```text
 <destino>/thor-backup/versoes/<execucao>/<origem>/<caminho_relativo_do_arquivo>
@@ -390,7 +482,11 @@ E:/Backup/
 
 `thor-backup` é um nome reservado. Nomes de origem que colidam após normalização, inclusive diferenças apenas de maiúsculas e minúsculas, são recusados. Origem e destino não podem estar contidos um no outro. Destinos da estrutura anterior não são convertidos automaticamente: escolha um novo destino para iniciar nesse formato, mantendo o backup existente preservado.
 
-O marcador `STOP` é consultado após cada arquivo processado, inclusive os classificados como iguais. A rotina salva os manifestos e o checkpoint e encerra como `PAUSED`. A geração dos manifestos de origem não é interrompida por `STOP`. Pela linha de comando, remova o marcador antes de usar `--resume`; a interface faz essa remoção no botão **Retomar**.
+A gestão de `BACKUP_PLAN` e `BACKUP_VERIFY` ocorre somente no **Controle do Worker**. Pausar suspende a árvore de processos; Parar encerra os processos e preserva os checkpoints; Retomar continua a mesma execução lógica; Reiniciar começa uma nova execução e descarta o cache de hashes, preservando arquivos e versões anteriores. O ID do job permanece o mesmo.
+
+O plano é fixado ao enfileirar, incluindo destino e origens. Editar seu JSON depois não muda o job. A tela de backup apenas valida, enfileira e consulta o histórico; destino e nome refletem o plano. Uma trava por repositório impede backup e verificação simultâneos. O diário em `thor-backup/checkpoints/operations/` permite recuperar publicações interrompidas sem tratar cópias parciais como versões válidas.
+
+Na CLI, o marcador legado `thor-backup/checkpoints/STOP` pausa entre arquivos, inclusive durante a geração dos hashes, com código 75. Remova-o antes de usar `--resume`. Jobs do worker usam marcadores separados por ID. A verificação também aceita `--resume` e `--restart`; a retomada conserva os relatórios e reaproveita resultados válidos de cada origem.
 
 Com `--progress` (ativado pela interface), a geração dos manifestos de origem e a aplicação incremental registram progresso em marcos de 5%, quantidade restante e duração.
 
@@ -458,7 +554,7 @@ Tempo total de execução: 12.34s
 Relatório completo: E:/Backup/thor-backup/relatorios/acervo_institucional_<execucao>_relatorio.txt
 ```
 
-As listas completas ficam no TXT, sem ampliar o log do Worker com todos os arquivos. As contagens descrevem a execução atual; em uma retomada, arquivos copiados antes da pausa podem aparecer como iguais. O relatório final é emitido ao concluir o backup.
+As listas completas ficam no TXT, sem ampliar o log do Worker com todos os arquivos. As contagens descrevem a execução lógica, incluindo cópias confirmadas antes da pausa. O relatório final é emitido ao concluir o backup.
 
 Veja o [exemplo completo do relatório e as opções dos scripts](scripts/README.md#backup_planpy). Os relatórios CSV de execuções anteriores continuam disponíveis no histórico; novas execuções geram o TXT.
 
@@ -674,6 +770,7 @@ Uso:
 - iniciar, parar, pausar, retomar e reiniciar o worker;
 - ver contadores por status;
 - listar jobs por status; o filtro inicial é **todos**;
+- selecionar um job de Gerar Manifesto, Verificar Fixidez, Gerar Pacote BagIt, Validar Pacote BagIt, Copiar, Backup Preservacional ou Verificar integridade do backup para pausar, parar, retomar pelo checkpoint ou reiniciar;
 - cancelar jobs pendentes;
 - executar ações em lote por seletor, como reenfileirar jobs com erro, reenfileirar todos e limpar jobs por status;
 - limpar jobs pendentes, em execução, concluídos, com erro ou cancelados;

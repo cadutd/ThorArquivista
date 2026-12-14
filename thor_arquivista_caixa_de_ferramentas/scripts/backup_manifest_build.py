@@ -46,6 +46,9 @@ def build_manifest(
     ignore_hidden: bool = False,
     follow_symlinks: bool = False,
     progress: bool = False,
+    checkpoint=None,
+    signatures=None,
+    stop_check=None,
 ) -> dict[str, str]:
     raiz = raiz.resolve()
     if not raiz.exists() or not raiz.is_dir():
@@ -63,9 +66,21 @@ def build_manifest(
     if progress:
         print(f"[INFO] Arquivos a processar no manifesto de origem: {total}", file=sys.stderr)
     for idx, src in enumerate(files, 1):
+        if stop_check:
+            stop_check()
         rel = relposix(raiz, src)
         key = f"{prefix}/{rel}" if prefix else rel
-        entries[key] = digest_file(src, algo)
+        before_stat = src.stat()
+        before = [before_stat.st_size, before_stat.st_mtime_ns, before_stat.st_ctime_ns, before_stat.st_dev, before_stat.st_ino]
+        cached = checkpoint.get(key, before) if checkpoint else None
+        entries[key] = cached if cached is not None else digest_file(src, algo)
+        after = src.stat()
+        if before != [after.st_size, after.st_mtime_ns, after.st_ctime_ns, after.st_dev, after.st_ino]:
+            raise RuntimeError(f"Origem alterada durante a leitura: {src}")
+        if checkpoint:
+            checkpoint.save(key, before, entries[key])
+        if signatures is not None:
+            signatures[str(src)] = before
         if progress:
             next_mark = emit_progress(idx, total, marks, next_mark, "Manifesto origem")
     if progress:

@@ -40,6 +40,7 @@ def create_panel(app, enqueue_cb):
     algo = StringVar(value="sha256")
     show_progress = IntVar(value=1)
     ignore_hidden = IntVar(value=0)
+    status_text = StringVar(value="")
 
     # Pasta raiz
     r1 = ttk.Frame(page); r1.pack(fill=X, pady=5)
@@ -71,26 +72,46 @@ def create_panel(app, enqueue_cb):
 
     # Botão Executar
     def _exec():
-        enqueue_cb("HASH_MANIFEST", {
+        params = {
             "raiz": raiz.get(),
             "saida": saida.get(),
             "algo": algo.get().strip() or "sha256",
             "progress": bool(show_progress.get()),
             "ignore_hidden": bool(ignore_hidden.get()),
-        })
-
-        # feedback modal ao usuário
-        parent = page.winfo_toplevel() if hasattr(page, "winfo_toplevel") else page
-        messagebox.showinfo(
-            "Execução iniciada",
-            "O script foi enviado para a fila de execução e será processado em segundo plano.",
-            parent=parent,
-        )
+        }
+        try:
+            jid = _enqueue_manifest(app, enqueue_cb, params)
+            status_text.set(f"Job enfileirado: {jid}")
+        except Exception as exc:
+            messagebox.showerror("Gerar Manifesto", str(exc), parent=page)
 
     ttk.Button(page, text="Executar", bootstyle=PRIMARY, command=_exec).pack(pady=10)
+    ttk.Label(page, textvariable=status_text).pack(fill=X, pady=4)
+    ttk.Label(page, text="Para gerenciar o job, use a tela Controle do Worker.").pack(fill=X)
     return page
 
 # --------- helpers ---------
+def _enqueue_manifest(app, enqueue_cb, params):
+    root_text = params.get("raiz", "").strip()
+    output_text = params.get("saida", "").strip()
+    if not root_text or not Path(root_text).is_dir():
+        raise ValueError("Selecione uma pasta raiz válida.")
+    if not output_text or Path(output_text).is_dir():
+        raise ValueError("Informe um arquivo de saída válido.")
+    if params.get("algo") not in ALGOS:
+        raise ValueError("Selecione um algoritmo válido.")
+    output = Path(output_text).resolve()
+    for job in app.worker.list_jobs():
+        if (job["job_type"] == "HASH_MANIFEST" and job["status"] in ("pending", "running", "paused")
+                and Path(job["params"]["saida"]).resolve() == output):
+            raise ValueError("Já existe um job ativo para esta saída. Use a tela Controle do Worker.")
+    payload = dict(params, raiz=str(Path(root_text).resolve()), saida=str(output), resume=False)
+    jid = enqueue_cb("HASH_MANIFEST", payload)
+    if not jid:
+        raise RuntimeError("Não foi possível enfileirar a geração do manifesto.")
+    return jid
+
+
 def _suggest_output_filename(raiz_var: StringVar, saida_var: StringVar, algo_var: StringVar):
     raiz_path = Path(raiz_var.get().strip()) if raiz_var.get().strip() else None
     saida_txt = saida_var.get().strip()

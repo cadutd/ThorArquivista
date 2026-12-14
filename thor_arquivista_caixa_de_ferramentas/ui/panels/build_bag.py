@@ -30,6 +30,8 @@ from tkinter import ttk
 from tkinter import filedialog, messagebox
 import ttkbootstrap as tb
 from ttkbootstrap.constants import *
+from core.scripts_map import build_bag_destination
+from scripts.bagit_checkpoint import validate_paths
 
 # -------------------------
 # Utilidades do painel
@@ -94,11 +96,14 @@ def _find_profiles() -> List[Tuple[str, Path]]:
 def _load_profile(path: Path) -> Dict:
     with path.open("r", encoding="utf-8") as f:
         data = json.load(f)
-    if "bag_info" not in data or not isinstance(data["bag_info"], dict):
+    if not isinstance(data, dict) or not isinstance(data.get("bag_info"), dict):
         raise ValueError(f"Profile inválido: {path} (faltando objeto 'bag_info')")
     data.setdefault("required_tags", [])
     data.setdefault("ui_options", {})
     data.setdefault("ui_defaults", {})
+    for key, expected in (("required_tags", list), ("ui_options", dict), ("ui_defaults", dict)):
+        if not isinstance(data[key], expected):
+            raise ValueError(f"Profile inválido: {path} (tipo inválido para '{key}')")
     return data
 
 def _extract_placeholders(profile_data: Dict) -> List[str]:
@@ -120,7 +125,7 @@ def _prettify_label(key: str) -> str:
 # Fábrica no padrão do projeto
 # -------------------------
 def create_panel(parent, enqueue_cb, close_cb=None):
-    page = tb.Frame(parent)
+    page = tb.Frame(parent._main_nb if hasattr(parent, "_main_nb") else parent)
 
     # Vars principais
     raiz = tk.StringVar()
@@ -141,6 +146,7 @@ def create_panel(parent, enqueue_cb, close_cb=None):
 
     profile_choice = tk.StringVar()
     profile_map: Dict[str, Path] = {name: p for name, p in _find_profiles()}
+    imported_profiles: Dict[str, Path] = {}
     current_profile_path: Path | None = None
     current_profile_data: Dict | None = None
     dynamic_params: Dict[str, tuple[tk.Variable, str]] = {}
@@ -166,12 +172,13 @@ def create_panel(parent, enqueue_cb, close_cb=None):
     fr_prof.pack(fill="x", pady=6)
     tb.Label(fr_prof, text="Profile:").grid(row=0, column=0, sticky="w")
     cmb = tb.Combobox(fr_prof, textvariable=profile_choice, state="readonly", width=40,
-                       values=sorted(list(profile_map.keys())))
+                       values=sorted(list(profile_map.keys())), postcommand=lambda: _refresh_profiles())
     if cmb["values"]:
         cmb.current(0)
     cmb.grid(row=0, column=1, sticky="w", padx=4)
     tb.Button(fr_prof, text="Abrir JSON…", command=lambda: _browse_profile_file()).grid(row=0, column=2, padx=(6, 0))
     tb.Button(fr_prof, text="Carregar campos", command=lambda: _load_selected_profile()).grid(row=0, column=3, padx=(6, 0))
+    tb.Button(fr_prof, text="Atualizar profiles", command=lambda: _refresh_profiles()).grid(row=0, column=4, padx=(6, 0))
 
     # Opções
     fr_opts = tb.Frame(page)
@@ -283,6 +290,9 @@ def create_panel(parent, enqueue_cb, close_cb=None):
     fr_btns.pack(fill="x", pady=8)
     tb.Button(fr_btns, text="Executar", bootstyle=PRIMARY, command=lambda: _exec()).pack(side="left")
     tb.Button(fr_btns, text="Fechar", bootstyle=DANGER, command=lambda: _close()).pack(side="left", padx=6)
+    status = tk.StringVar(value="")
+    tb.Label(page, textvariable=status).pack(fill="x")
+    tb.Label(page, text="Para gerenciar o job, use a tela Controle do Worker.").pack(fill="x")
 
     # ---------------
     def _pick_dir(var):
@@ -290,28 +300,67 @@ def create_panel(parent, enqueue_cb, close_cb=None):
         var.set(d if d else var.get())
 
     def _browse_profile_file():
-        nonlocal current_profile_path, current_profile_data
         p = filedialog.askopenfilename(title="Selecione um profile JSON",
             filetypes=[("JSON", "*.json"), ("Todos", "*.*")])
         if p:
-            current_profile_path = Path(p)
-            profile_choice.set(current_profile_path.name)
-            current_profile_data = None
+            path = Path(p).resolve()
+            try:
+                _load_profile(path)
+            except Exception as exc:
+                messagebox.showerror("Erro ao carregar profile", str(exc), parent=page)
+                return
+            label = next((name for name, registered in profile_map.items() if registered.resolve() == path), None)
+            if label is None:
+                label = path.name
+                if label in profile_map:
+                    label = str(path)
+                imported_profiles[label] = path
+                profile_map[label] = path
+            cmb.configure(values=sorted(profile_map))
+            profile_choice.set(label)
             _load_selected_profile()
 
-    def _load_selected_profile():
+    def _refresh_profiles():
+        discovered = {name: p for name, p in _find_profiles()}
+        # External JSONs remain selectable when the on-disk list is refreshed.
+        selected = profile_choice.get()
+        refreshed_imports = {}
+        for label, path in imported_profiles.items():
+            if label in discovered and discovered[label].resolve() != path.resolve():
+                new_label = str(path)
+                if selected == label:
+                    selected = new_label
+                label = new_label
+            discovered[label] = path
+            refreshed_imports[label] = path
+        if selected not in discovered and selected in profile_map:
+            discovered[selected] = profile_map[selected]
+        profile_map.clear()
+        profile_map.update(discovered)
+        imported_profiles.clear()
+        imported_profiles.update(refreshed_imports)
+        cmb.configure(values=sorted(profile_map))
+        profile_choice.set(selected)
+
+    def _load_selected_profile(event=None):
         nonlocal current_profile_path, current_profile_data
-        path = current_profile_path or profile_map.get(profile_choice.get().strip())
+        path = profile_map.get(profile_choice.get().strip())
         if not path:
-            messagebox.showwarning("Profile", "Selecione ou carregue um profile JSON.")
-            return
+            messagebox.showwarning("Profile", "Selecione ou carregue um profile JSON.", parent=page)
+            return False
         try:
             prof = _load_profile(path)
         except Exception as e:
-            messagebox.showerror("Erro ao carregar profile", str(e))
-            return
+            messagebox.showerror("Erro ao carregar profile", str(e), parent=page)
+            # Keep selection and rendered fields in agreement after a failed load.
+            previous = next((name for name, registered in profile_map.items()
+                             if current_profile_path and registered.resolve() == current_profile_path.resolve()), "")
+            profile_choice.set(previous)
+            return False
         current_profile_path, current_profile_data = path, prof
         _rebuild_dynamic_fields()
+        canvas.yview_moveto(0)
+        return True
 
     def _rebuild_dynamic_fields():
         for w in list(scroll_frame.children.values()):
@@ -359,7 +408,7 @@ def create_panel(parent, enqueue_cb, close_cb=None):
         if not src or not dst or not name:
             messagebox.showwarning("Campos obrigatórios", "Informe a pasta fonte, destino e nome do pacote.")
             return False
-        if not Path(src).exists():
+        if not Path(src).is_dir():
             messagebox.showerror("Pasta fonte", f"A pasta fonte não existe:\n{src}")
             return False
         ok, reason = _valid_bag_name(name)
@@ -374,8 +423,19 @@ def create_panel(parent, enqueue_cb, close_cb=None):
 
     def _exec():
         if not _validate_fields(): return
+        choice = profile_choice.get().strip()
+        selected_path = profile_map.get(choice)
+        if choice:
+            if selected_path is None or selected_path != current_profile_path:
+                if not _load_selected_profile():
+                    return
+            try:
+                _load_profile(selected_path)
+            except Exception as exc:
+                messagebox.showerror("Erro ao carregar profile", str(exc), parent=page)
+                return
         src, dst, name = raiz.get().strip(), destino.get().strip(), bag_name.get().strip()
-        profile_arg = str(current_profile_path) if current_profile_path else (profile_choice.get().strip() or None)
+        profile_arg = str(selected_path) if choice else None
         profile_param = [f"{k}={v.get().strip()}" for k, (v, _) in dynamic_params.items() if v.get().strip()]
         payload = {
             "src": src, "dst": dst, "bag_name": name,
@@ -392,16 +452,45 @@ def create_panel(parent, enqueue_cb, close_cb=None):
             "external_description": external_description.get().strip() or None,
             "profile": profile_arg, "profile_param": profile_param or None,
         }
-        enqueue_cb("BUILD_BAG", payload)
-        messagebox.showinfo("Execução iniciada",
-            f"O job de construção do Bag foi enviado para a fila.\n\nProfile: {profile_arg or '(padrão)'}",
-            parent=page)
+        try:
+            jid = _enqueue_bag(parent, enqueue_cb, payload)
+            status.set(f"Job enfileirado: {jid}")
+        except Exception as exc:
+            messagebox.showerror("Gerar Pacote BagIt", str(exc), parent=page)
 
+    cmb.bind("<<ComboboxSelected>>", _load_selected_profile)
     if profile_map:
-        try: _load_selected_profile()
-        except Exception: pass
+        _load_selected_profile()
 
     return page
+
+
+def _enqueue_bag(app, enqueue_cb, params):
+    source_text = str(params.get("src") or "").strip()
+    parent_text = str(params.get("dst") or "").strip()
+    name = str(params.get("bag_name") or "").strip()
+    if not source_text or not Path(source_text).is_dir():
+        raise ValueError("Selecione uma pasta fonte válida.")
+    valid_name, reason = _valid_bag_name(name)
+    if not parent_text or not valid_name:
+        raise ValueError(reason or "Informe o diretório destino e o nome do pacote.")
+    if (Path(parent_text) / name).is_symlink():
+        raise ValueError("O destino do pacote não pode ser um link simbólico.")
+    payload = dict(params, src=str(Path(source_text).resolve()), dst=str(Path(parent_text).resolve()),
+                   bag_name=name, resume=False)
+    destination = build_bag_destination(payload)
+    validate_paths(Path(payload["src"]), destination)
+    if destination.exists() and (not destination.is_dir() or any(destination.iterdir())):
+        raise ValueError("O destino já contém dados. Gerencie o job existente no Controle do Worker.")
+    if hasattr(app, "worker"):
+        for job in app.worker.list_jobs():
+            if (job["job_type"] == "BUILD_BAG" and job["status"] in ("pending", "running", "paused")
+                    and build_bag_destination(job["params"]) == destination):
+                raise ValueError("Já existe um job ativo para este pacote. Use o Controle do Worker.")
+    jid = enqueue_cb("BUILD_BAG", payload)
+    if not jid:
+        raise RuntimeError("Não foi possível enfileirar o pacote BagIt.")
+    return jid
 
 # Helper
 def _grid_pair(parent, row, label, var, width, *, col=0, colspan=1):

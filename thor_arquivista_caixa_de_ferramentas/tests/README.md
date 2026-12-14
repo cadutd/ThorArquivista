@@ -2,6 +2,116 @@
 
 Esta pasta contém a suíte automatizada do módulo de Backup Preservacional com manifestos por origem e do editor de plano JSON.
 
+## Backup Preservacional: ciclo de vida no worker
+
+```powershell
+python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -v
+```
+
+Os testes funcionais usam arquivos e processos reais em pastas temporárias.
+Cobrem interrupção em cada fase da publicação, cópia incorreta, reparo de destino,
+preservação de versões, pausa, parada, cancelamento, retomada, reinício, erro e
+repetição, plano imutável e trava contra operações concorrentes. A verificação
+mantém relatórios e checkpoints dos processos filhos ao retomar. Testes com Tk
+real acionam os botões das telas e confirmam a gestão exclusiva pelo Controle
+do Worker, para backup e verificação.
+
+## Copiar: regressão funcional
+
+```powershell
+python -B -m unittest discover -s tests -p test_copy_lifecycle.py -v
+```
+
+Os testes usam arquivos e processos reais para verificar múltiplos destinos,
+SHA-256, caminhos com acentos e espaços, ocultos, pastas vazias, arquivos somente
+leitura, manifestos da origem e preservação de arquivos extras. Cobrem cópia
+interrompida, bytes incorretos, preservação do arquivo anterior, limpeza dos
+temporários, checkpoints independentes, pausa, parada, retomada, reinício, jobs
+com erro/cancelados e exclusão de execuções concorrentes. O teste de interface
+confirma que Copiar apenas enfileira e que os botões de gestão funcionam no
+Controle do Worker. Todos os dados e filas de teste são temporários.
+
+## Profiles na tela Gerar Pacote BagIt
+
+```powershell
+python -B -m unittest discover -s tests -p test_bag_profile_ui.py -v
+```
+
+Os testes acionam a seleção real da combobox e verificam a atualização dos campos,
+valores padrão e parâmetros do job. Cobrem troca entre profiles locais e externos,
+JSONs externos com nomes iguais, descoberta com a tela aberta, recarga de arquivo
+editado e preservação da seleção anterior quando um profile é inválido.
+
+## Validar Pacote BagIt: regressão funcional
+
+```powershell
+python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -v
+```
+
+Os testes usam pacotes reais e verificam payload, tags, ausências, corrupção,
+extras, linhas repetidas, filtros de algoritmo e preservação do conteúdo do BagIt.
+Também cobrem checkpoints, retomada após parada, pausa do processo, reinício,
+arquivos e estrutura alterados durante a pausa, repetição de falhas de acesso,
+reparo de pacote inválido, jobs cancelados, exclusão de execuções concorrentes
+e preservação do relatório anterior diante de erro. O teste de interface aciona
+os botões reais do Controle do Worker e confirma que Validar Pacote BagIt apenas
+enfileira. Todos os dados de teste ficam em pastas temporárias.
+
+## Gerar Pacote BagIt: regressão funcional
+
+```powershell
+python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -v
+```
+
+Os testes constroem e validam pacotes reais nos modos `copy`, `link` e `move`, com
+SHA-256, SHA-512 e MD5, incluindo profiles, tagmanifest, filtros, caminhos e nome
+do pacote. Também cobrem pausa, parada, retomada por checkpoint, reinício, jobs
+com erro/cancelados, cópia danificada, fallback de hardlink e execução concorrente.
+São simuladas interrupções durante a publicação e a remoção da origem, verificando
+a preservação dos dados e das versões anteriores. O teste de interface confirma
+que Gerar Pacote BagIt apenas enfileira e que a gestão funciona pelos botões reais
+do Controle do Worker. Filas e arquivos de teste são temporários.
+
+## Gerar Manifesto: regressão funcional
+
+```powershell
+python -B -m unittest discover -s tests -p test_hash_manifest.py -v
+```
+
+Os testes cobrem os algoritmos da tela, caminhos relativos com espaços e acentos,
+ordenação, filtros, pasta vazia, exclusão dos arquivos auxiliares, checkpoints,
+retomada com arquivos novos/alterados/removidos, reinício, exclusão de execuções
+simultâneas e preservação do manifesto anterior diante de erros. Os testes de
+ciclo de vida usam o script real com uma barreira de tempo controlada, processos
+reais, fila temporária e controles do worker. Há também um teste dos botões reais
+da tela Controle do Worker, que verifica que Gerar Manifesto apenas enfileira e
+não oferece botões de gestão. Esse teste é ignorado somente quando o ambiente
+não permite inicializar Tk.
+
+Para executar a suíte completa:
+
+```powershell
+python -B -m unittest discover -s tests -v
+```
+
+## Controle do worker
+
+```powershell
+python -B -m unittest discover -s tests -p test_worker_control.py -v
+```
+
+Os testes usam processos reais e uma fila JSON temporária, sem executar scripts de
+produção nem alterar a fila do usuário. Cobrem início dos pendentes, parada,
+pausa e retomada do mesmo processo, reinício de jobs em execução, pausados,
+parados, com erro ou cancelados, cancelamento, proteção contra execução duplicada
+e controle dos processos filhos.
+
+Pausar suspende a execução; Retomar continua o mesmo processo. Parar encerra o
+processo e mantém o job como `stopped`. Reiniciar encerra a execução anterior e
+reenfileira os jobs pausados, parados, com erro e cancelados, preservando os
+concluídos. Cada job reiniciado executa seu comando novamente; eventual retomada
+por checkpoint depende do comportamento já existente no script.
+
 ## Índice
 
 - [Executar](#executar)
@@ -68,6 +178,19 @@ O teste do relatório executa um backup inicial e um incremental com arquivos no
 O TXT em `thor-backup/relatorios/` é o relatório operacional do backup. O HTML em `tests/reports/` é o resultado da suíte de testes.
 
 ## Verificação de fixidez: caminhos longos e rede
+
+Os testes funcionais de checkpoint e gestão do job estão em `test_fixity_lifecycle.py`:
+
+```powershell
+python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -v
+```
+
+Cobrem CLI real, pausa/retomada do processo, parada com preservação do relatório,
+retomada por checkpoint, reinício completo, arquivos alterados, ausências e erros
+que devem ser tentados novamente, busca atualizada de extras, bloqueio de saídas
+concorrentes, preservação da saída em falhas e acionamento dos botões reais.
+A gestão é testada exclusivamente no Controle do Worker; a tela Verificar
+Fixidez deve apenas enfileirar. As filas, dados e checkpoints são temporários.
 
 Execute apenas os testes de regressão de `verify_fixity.py`:
 

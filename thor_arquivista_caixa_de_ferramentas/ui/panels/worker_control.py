@@ -113,6 +113,8 @@ def create_panel(app, enqueue_cb):
     counts_vars = {
         "pending": StringVar(value="0"),
         "running": StringVar(value="0"),
+        "paused": StringVar(value="0"),
+        "stopped": StringVar(value="0"),
         "done": StringVar(value="0"),
         "error": StringVar(value="0"),
         "canceled": StringVar(value="0"),
@@ -136,7 +138,7 @@ def create_panel(app, enqueue_cb):
         actions_row1,
         textvariable=filt,
         state="readonly",
-        values=["pending", "error", "done", "canceled", "running", "todos"],
+        values=["pending", "error", "done", "canceled", "running", "paused", "stopped", "todos"],
         width=12,
     ).pack(side=LEFT)
 
@@ -198,6 +200,33 @@ def create_panel(app, enqueue_cb):
         jobs_tree.column(c, width=w, anchor="w")
     jobs_tree.pack(fill=BOTH, expand=YES, pady=(8, 0))
 
+    selected_controls = ttk.Labelframe(page, text="Gestão do job selecionado", padding=6)
+    selected_controls.pack(fill=X, pady=(6, 0))
+    selected_buttons = {}
+    for label, action, style in (("Pausar selecionado", "pause", WARNING),
+                                 ("Parar selecionado", "stop", DANGER),
+                                 ("Retomar selecionado", "resume", INFO),
+                                 ("Reiniciar selecionado", "restart", PRIMARY)):
+        button = ttk.Button(
+            selected_controls, text=label, bootstyle=style, state=DISABLED,
+            command=lambda a=action: _control_selected_job(app, jobs_tree, filt, a),
+        )
+        button.pack(side=LEFT, padx=4)
+        selected_buttons[action] = button
+
+    def update_selected_controls(event=None):
+        selected = jobs_tree.selection()
+        job = next((j for j in app.worker.list_jobs()
+                    if len(selected) == 1 and j["_id"] == selected[0]), None)
+        status = job["status"] if job and job["job_type"] in ("HASH_MANIFEST", "VERIFY_FIXITY", "BUILD_BAG", "VALIDATE_BAG", "REPLICATE", "BACKUP_PLAN", "BACKUP_VERIFY") else None
+        allowed = {"pause": ("running",), "stop": ("pending", "running", "paused"),
+                   "resume": ("paused", "stopped", "error", "canceled"),
+                   "restart": ("running", "paused", "stopped", "error", "canceled", "done")}
+        for action, button in selected_buttons.items():
+            button.configure(state=NORMAL if status in allowed[action] else DISABLED)
+
+    jobs_tree.bind("<<TreeviewSelect>>", update_selected_controls)
+
     # Mensagens
     msg = ttk.Label(page, text="", bootstyle=INFO)
     msg.pack(fill=X, pady=(6, 0))
@@ -226,6 +255,9 @@ def create_panel(app, enqueue_cb):
             stop_btn.configure(state=DISABLED)
             pause_btn.configure(state=DISABLED)
             resume_btn.configure(state=DISABLED)
+
+        _refresh_jobs(app, jobs_tree, filt.get())
+        update_selected_controls()
 
         # contagens
         counts = app.worker.counts_by_status()
@@ -256,6 +288,19 @@ def create_panel(app, enqueue_cb):
 # ---------------- helpers UI ----------------
 
 
+def _control_selected_job(app, tree, filt_var, action):
+    selected = tree.selection()
+    if len(selected) != 1:
+        app._status.configure(text="Selecione um único job para gerenciar.")
+        return
+    try:
+        app.worker.control_job(selected[0], action)
+        app._status.configure(text=f"Comando {action} aplicado ao job {selected[0]}.")
+    except Exception as exc:
+        app._status.configure(text=f"Falha ao gerenciar job: {exc}")
+    _refresh_jobs(app, tree, filt_var.get())
+
+
 def _add_info(parent, label, value):
     row = ttk.Frame(parent)
     row.pack(fill=X, pady=2)
@@ -280,6 +325,7 @@ def _add_count_cell(parent, row, col, name, var):
 
 
 def _refresh_jobs(app, tree, status_filter):
+    selected = tree.selection()
     tree.delete(*tree.get_children())
     status = None if status_filter == "todos" else status_filter
     jobs = app.worker.list_jobs(status=status)
@@ -290,6 +336,9 @@ def _refresh_jobs(app, tree, status_filter):
         created = j.get("created_at", "")
         params = j.get("params", {})
         tree.insert("", "end", iid=jid, values=(jid, jtype, st, created, _pretty_params(params)))
+    remaining = [jid for jid in selected if tree.exists(jid)]
+    if remaining:
+        tree.selection_set(remaining)
 
 
 def _pretty_params(params: dict) -> str:
@@ -305,11 +354,8 @@ def _pretty_params(params: dict) -> str:
 
 def _start_worker(app):
     try:
-        if not app.worker or not app.worker.is_alive():
-            app.worker.start()
-            app._status.configure(text="Worker iniciado.")
-        else:
-            app._status.configure(text="Worker já está em execução.")
+        app.worker.start()
+        app._status.configure(text="Worker iniciado; processamento da fila habilitado.")
     except Exception as e:
         app._status.configure(text=f"Falha ao iniciar worker: {e}")
 
@@ -319,7 +365,10 @@ def _stop_worker(app):
         if app.worker and app.worker.is_alive():
             app.worker.stop()
             app.worker.join(timeout=2.0)
-            app._status.configure(text="Worker parado.")
+            if app.worker.is_alive():
+                app._status.configure(text="Worker encerrando; aguarde antes de iniciar.")
+            else:
+                app._status.configure(text="Worker parado.")
         else:
             app._status.configure(text="Worker já está parado.")
     except Exception as e:
@@ -350,10 +399,7 @@ def _resume_worker(app):
 
 def _restart_worker(app):
     try:
-        if app.worker and app.worker.is_alive():
-            app.worker.stop()
-            app.worker.join(timeout=2.0)
-        app.worker.start()
+        app.worker.restart()
         app._status.configure(text="Worker reiniciado.")
     except Exception as e:
         app._status.configure(text=f"Falha ao reiniciar worker: {e}")
@@ -368,7 +414,8 @@ def _do_requeue_errors(app, tree, filt_var):
 def _do_requeue_all(app, tree, filt_var):
     confirm = messagebox.askyesno(
         "Reenfileirar jobs",
-        "Jobs concluídos, cancelados e com erro voltarão para pending.\n\n"
+        "Jobs concluídos, parados, cancelados, com erro e pausados sem processo ativo "
+        "voltarão para pending.\n\n"
         "Deseja reenfileirar todos?",
         parent=app,
     )
@@ -521,7 +568,7 @@ def _show_logs_modal(app, tree, refresh_var: IntVar):
         _append_new_logs_text(txt, logs, rendered_count)
 
         # se ainda estiver running, agenda outro refresh
-        if status == "running":
+        if status in ("pending", "running", "paused"):
             win.after(_get_interval_ms_logs(), _auto_refresh)
 
     # inicia o auto-refresh

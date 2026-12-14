@@ -144,7 +144,7 @@ class PreservationBackupScriptTests(unittest.TestCase):
             stop.parent.mkdir(parents=True)
             stop.write_text("STOP\n", encoding="utf-8")
 
-            self.assertEqual(self.run_backup(plan), 0)
+            self.assertEqual(self.run_backup(plan), 75)
             state = json.loads((dest / "thor-backup" / "checkpoints" / "backup_teste.state.json").read_text(encoding="utf-8"))
             self.assertEqual(state["status"], "PAUSED")
 

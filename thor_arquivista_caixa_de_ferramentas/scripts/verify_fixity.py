@@ -27,10 +27,15 @@ import re
 import stat
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, List, Tuple
+
+try:
+    from .manifest_checkpoint import ManifestCheckpoint, artifacts
+    from .fixity_checkpoint import verify_entries
+except ImportError:
+    from manifest_checkpoint import ManifestCheckpoint, artifacts
+    from fixity_checkpoint import verify_entries
 
 CHUNK = 1024 * 1024  # 1 MiB
 # hash + whitespace + path (não vazio, mas pode ter espaços)
@@ -98,6 +103,9 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("--workers", type=int, default=os.cpu_count() or 4, help="Threads de verificação.")
     p.add_argument("--progress", action="store_true", default=False, help="Mostra progresso no stderr.")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--resume", action="store_true", help="Retoma resultados válidos do checkpoint.")
+    mode.add_argument("--restart", action="store_true", help="Verifica todos os arquivos novamente (padrão).")
     p.add_argument(
         "--strict-missing",
         action="store_true",
@@ -241,12 +249,10 @@ def build_report_lines(
 
 
 def default_report_path(manifest: Path) -> Path:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    return manifest.parent / f"verify_fixity_report_{stamp}.txt"
+    return manifest.parent / f"{manifest.stem}.fixity-report.txt"
 
 
-def main() -> int:
-    args = parse_args()
+def run(args) -> int:
 
     # remove aspas extras se algum chamador tiver passado com "..." literal
     args.raiz = args.raiz.strip('"').strip("'")
@@ -269,29 +275,40 @@ def main() -> int:
         print(f"[ERRO] Algoritmo não suportado: {algo}", file=sys.stderr)
         return 2
 
-    entries: List[Tuple[str, str]] = []  # (digest_hex, relpath_posix)
-    with open(io_path(mani), "r", encoding="utf-8") as f:
-        for ln, line in enumerate(f, 1):
-            line = line.rstrip("\n")
-            if not line or line.lstrip().startswith("#"):
-                continue
-            m = LINE_RE.match(line)
-            if not m:
-                print(
-                    f"[AVISO] Linha ignorada (não casa com '<hash><espacos><path>'): {ln}",
-                    file=sys.stderr,
-                )
-                continue
-            digest = m.group(1).lower()
-            rel = m.group(2)
-            # normaliza para POSIX no manifesto
-            rel = rel.replace("\\", "/")
-            entries.append((digest, rel))
+    with open(io_path(mani), "rb") as manifest_stream:
+        manifest_bytes = manifest_stream.read()
+    manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
+    entries = []
+    seen = set()
+    for ln, line in enumerate(manifest_bytes.decode("utf-8-sig").splitlines(), 1):
+        if not line or line.lstrip().startswith("#"):
+            continue
+        match = LINE_RE.match(line)
+        if not match or not match.group(2):
+            raise ValueError(f"Linha inválida no manifesto: {ln}")
+        digest, relative = match.group(1).lower(), match.group(2).replace("\\", "/")
+        if relative.startswith("/") or Path(relative).is_absolute() or ntpath.splitdrive(relative)[0] or ".." in Path(relative).parts:
+            raise ValueError(f"Caminho não relativo no manifesto: {relative}")
+        relative = Path(relative).as_posix()
+        if os.path.normcase(relative) in seen:
+            raise ValueError(f"Caminho repetido no manifesto: {relative}")
+        seen.add(os.path.normcase(relative))
+        entries.append((digest, relative))
 
     if not entries:
         print("[ERRO] Manifesto sem entradas válidas.", file=sys.stderr)
         return 2
 
+    report_path = Path(args.report_file).resolve() if args.report_file else default_report_path(mani)
+    if report_path == mani or report_path in {(raiz / relative).resolve() for _, relative in entries}:
+        raise ValueError("O relatório não pode sobrescrever o manifesto ou os arquivos verificados.")
+    config = {"operation": "VERIFY_FIXITY", "root": str(raiz), "manifest": str(mani),
+              "manifest_digest": manifest_digest, "algorithm": algo}
+    with ManifestCheckpoint(Path(io_path(report_path)), config, resume=args.resume) as checkpoint:
+        return verify(args, raiz, mani, algo, entries, checkpoint, report_path, manifest_digest)
+
+
+def verify(args, raiz, mani, algo, entries, checkpoint, report_path, manifest_digest):
     total = len(entries)
     progress_marks_by_count = {}
     for percent in range(5, 101, 5):
@@ -309,48 +326,34 @@ def main() -> int:
     structured_records: List[Tuple[str, str, str, str, str]] = []
     ok = 0
 
-    def _check_one(item: Tuple[str, str]) -> Tuple[str, str, str, str, str]:
-        return check_entry(raiz, item, algo)
+    def progress(done, total):
+        nonlocal next_mark_index
+        while next_mark_index < len(progress_marks) and done >= progress_marks[next_mark_index][0]:
+            percent = progress_marks[next_mark_index][1]
+            print(f"[INFO] Progresso {percent}%: verificados {done}/{total}; faltam {total - done}",
+                  file=sys.stderr, flush=True)
+            next_mark_index += 1
 
-    # verificação em paralelo
-    verify_start = time.perf_counter()
-    with ThreadPoolExecutor(max_workers=max(1, int(args.workers))) as ex:
-        futs = {ex.submit(_check_one, it): it for it in entries}
-        done = 0
-        for fut in as_completed(futs):
-            try:
-                rel, status, expected_hash, actual_hash, detail = fut.result()
-            except Exception as e:
-                # erro inesperado em uma thread
-                expected_hash, rel = futs[fut]
-                status = "ERROR"
-                actual_hash = ""
-                detail = f"THREAD_ERROR {e}"
-
-            if status == "OK":
-                ok += 1
+    results, verify_elapsed = verify_entries(
+        raiz, entries, algo, checkpoint=checkpoint, check_entry=check_entry, io_path=io_path,
+        workers=args.workers, progress=progress if args.progress else None,
+    )
+    with open(io_path(mani), "rb") as manifest_stream:
+        if hashlib.sha256(manifest_stream.read()).hexdigest() != manifest_digest:
+            raise RuntimeError("Manifesto alterado durante a verificação. Retome para verificar novamente.")
+    for rel, status, expected_hash, actual_hash, detail in results:
+        if status == "OK":
+            ok += 1
+        else:
+            structured_records.append((status, rel, expected_hash, actual_hash, detail))
+            if status == "MISSING":
+                missing.append(rel)
+            elif status == "CORRUPT":
+                corrupted.append(rel)
+                mismatches.append(f"{rel} :: MISMATCH expected={expected_hash} got={actual_hash}")
             else:
-                structured_records.append((status, rel, expected_hash, actual_hash, detail))
-                if status == "MISSING":
-                    missing.append(rel)
-                elif status == "CORRUPT":
-                    corrupted.append(rel)
-                    mismatches.append(f"{rel} :: MISMATCH expected={expected_hash} got={actual_hash}")
-                else:
-                    mismatches.append(f"{rel} :: ERROR {detail}")
-            done += 1
+                mismatches.append(f"{rel} :: ERROR {detail}")
 
-            if args.progress:
-                while next_mark_index < len(progress_marks) and done >= progress_marks[next_mark_index][0]:
-                    percent = progress_marks[next_mark_index][1]
-                    remaining = total - done
-                    print(
-                        f"[INFO] Progresso {percent}%: verificados {done}/{total}; faltam {remaining}",
-                        file=sys.stderr,
-                    )
-                    next_mark_index += 1
-
-    verify_elapsed = time.perf_counter() - verify_start
     avg_per_file = verify_elapsed / total
     if args.progress:
         print(
@@ -366,11 +369,13 @@ def main() -> int:
 
     # usa conjunto de strings POSIX para evitar sutilezas de Path
     in_manifest = {rel for _, rel in entries}
-    manifest_file_rel = None
-    try:
-        manifest_file_rel = mani.relative_to(raiz).as_posix()
-    except ValueError:
-        pass
+    excluded = artifacts(mani) | artifacts(report_path)
+    excluded_relative = set()
+    for artifact in excluded:
+        try:
+            excluded_relative.add(artifact.relative_to(raiz).as_posix())
+        except ValueError:
+            pass
     def scan_extras():
         found = []
         scan_root = io_path(raiz)
@@ -381,7 +386,7 @@ def main() -> int:
         for root, dirs, files in os.walk(scan_root, onerror=onerror):
             for name in files:
                 rel_posix = Path(os.path.relpath(os.path.join(root, name), scan_root)).as_posix()
-                if rel_posix != manifest_file_rel and rel_posix not in in_manifest:
+                if rel_posix not in excluded_relative and rel_posix not in in_manifest:
                     found.append(rel_posix)
         return found
 
@@ -401,7 +406,6 @@ def main() -> int:
     structured_records.sort(key=lambda item: (item[0], item[1]))
 
     max_list_items = max(0, int(args.max_list_items))
-    report_path = Path(args.report_file).resolve() if args.report_file else default_report_path(mani)
     full_lines, _ = build_report_lines(
         mani=mani,
         raiz=raiz,
@@ -417,13 +421,13 @@ def main() -> int:
         max_list_items=None,
         structured_records=structured_records,
     )
-    try:
-        os.makedirs(io_path(report_path.parent), exist_ok=True)
-        with open(io_path(report_path), "w", encoding="utf-8") as report:
-            report.write("\n".join(full_lines) + "\n")
-    except OSError:
-        report_path = Path.cwd() / report_path.name
-        report_path.write_text("\n".join(full_lines) + "\n", encoding="utf-8")
+    os.makedirs(io_path(report_path.parent), exist_ok=True)
+    temporary = Path(str(report_path) + ".partial")
+    with open(io_path(temporary), "w", encoding="utf-8", newline="\n") as report:
+        report.write("\n".join(full_lines) + "\n")
+        report.flush()
+        os.fsync(report.fileno())
+    os.replace(io_path(temporary), io_path(report_path))
 
     compact_lines, omitted = build_report_lines(
         mani=mani,
@@ -445,6 +449,18 @@ def main() -> int:
 
     # Exit code: 0 se tudo ok; 1 se houve mismatch/missing
     return 0 if (not mismatches and not missing) else 1
+
+
+def main() -> int:
+    args = parse_args()
+    try:
+        return run(args)
+    except KeyboardInterrupt:
+        print("[INFO] Verificação interrompida; checkpoint preservado. Use --resume.", file=sys.stderr)
+        return 130
+    except Exception as exc:
+        print(f"[ERRO] {exc}; relatório anterior preservado.", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

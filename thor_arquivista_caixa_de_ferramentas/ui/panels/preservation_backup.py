@@ -10,6 +10,7 @@ import ttkbootstrap as ttk
 from ttkbootstrap.constants import DANGER, INFO, PRIMARY, SECONDARY, SUCCESS, WARNING
 
 from scripts.backup_common import normalize_sources, validate_source_paths
+from scripts.backup_runtime import freeze_plan, fingerprint, job_destination
 
 
 def create_panel(app, enqueue_cb):
@@ -33,13 +34,12 @@ def create_panel(app, enqueue_cb):
     r2 = ttk.Frame(page)
     r2.pack(fill=X, pady=5)
     ttk.Label(r2, text="Destino do backup").pack(side=LEFT, padx=4)
-    ttk.Entry(r2, textvariable=dest_path).pack(side=LEFT, fill=X, expand=True)
-    ttk.Button(r2, text="Selecionar...", command=lambda: _ask_dir(dest_path)).pack(side=LEFT, padx=6)
+    ttk.Entry(r2, textvariable=dest_path, state="readonly").pack(side=LEFT, fill=X, expand=True)
 
     r3 = ttk.Frame(page)
     r3.pack(fill=X, pady=5)
     ttk.Label(r3, text="Backup").pack(side=LEFT, padx=4)
-    ttk.Entry(r3, textvariable=backup_name, width=30).pack(side=LEFT)
+    ttk.Entry(r3, textvariable=backup_name, width=30, state="readonly").pack(side=LEFT)
     ttk.Label(r3, textvariable=status, bootstyle=SECONDARY).pack(side=LEFT, padx=12)
 
     ttk.Label(page, text="Arquivos: <destino>/<origem>/ | Manifestos: thor-backup/manifests/<origem>/manifest-<algoritmo>.txt").pack(fill=X, pady=4)
@@ -47,11 +47,10 @@ def create_panel(app, enqueue_cb):
     actions = ttk.Frame(page)
     actions.pack(fill=X, pady=8)
     ttk.Button(actions, text="Validar plano", bootstyle=INFO, command=lambda: _validate(plan_path, dest_path, backup_name, status, output)).pack(side=LEFT, padx=4)
-    ttk.Button(actions, text="Executar", bootstyle=PRIMARY, command=lambda: _enqueue_plan(enqueue_cb, plan_path, False, page)).pack(side=LEFT, padx=4)
-    ttk.Button(actions, text="Retomar", bootstyle=SUCCESS, command=lambda: _enqueue_plan(enqueue_cb, plan_path, True, page, dest_path)).pack(side=LEFT, padx=4)
-    ttk.Button(actions, text="Pausar com STOP", bootstyle=WARNING, command=lambda: _write_stop(dest_path, page)).pack(side=LEFT, padx=4)
-    ttk.Button(actions, text="Verificar integridade", bootstyle=INFO, command=lambda: _enqueue_verify(enqueue_cb, dest_path, page)).pack(side=LEFT, padx=4)
+    ttk.Button(actions, text="Executar", bootstyle=PRIMARY, command=lambda: _enqueue_plan(enqueue_cb, plan_path, page, app)).pack(side=LEFT, padx=4)
+    ttk.Button(actions, text="Verificar integridade", bootstyle=INFO, command=lambda: _enqueue_verify(enqueue_cb, dest_path, page, app)).pack(side=LEFT, padx=4)
     ttk.Button(actions, text="Histórico", bootstyle=SECONDARY, command=lambda: _show_history(dest_path, backup_name, output)).pack(side=LEFT, padx=4)
+    ttk.Label(page, text="Para pausar, parar, retomar ou reiniciar jobs, use o Controle do Worker.").pack(fill=X)
 
     body = ttk.Frame(page)
     body.pack(fill=BOTH, expand=True, pady=(8, 0))
@@ -142,42 +141,48 @@ def _validate(plan_path, dest_path, backup_name, status, output):
         output.insert(END, str(e))
 
 
-def _enqueue_plan(enqueue_cb, plan_path, resume: bool, page, dest_path=None):
-    if not plan_path.get().strip():
-        messagebox.showwarning("Plano JSON", "Selecione um plano JSON.", parent=page)
+def _check_destination_available(app, dest):
+    if app is None:
         return
-    if resume:
-        try:
-            dest = _plan_dest(_load_plan(plan_path.get().strip()))
-        except Exception as exc:
-            messagebox.showerror("Plano inválido", str(exc), parent=page)
-            return
-        if dest_path is not None:
-            dest_path.set(dest)
-        if dest:
-            stop = Path(dest) / "thor-backup" / "checkpoints" / "STOP"
-            if stop.exists():
-                stop.unlink()
-    enqueue_cb("BACKUP_PLAN", {"config": plan_path.get().strip(), "resume": resume, "progress": True})
-    messagebox.showinfo("Backup preservacional", "Job enviado para a fila do Worker.", parent=page)
+    for job in app.worker.list_jobs():
+        if job["job_type"] not in ("BACKUP_PLAN", "BACKUP_VERIFY") or job["status"] not in ("pending", "running", "paused"):
+            continue
+        other = job_destination(job["job_type"], job["params"])
+        if dest == other or dest in other.parents or other in dest.parents:
+            raise ValueError("Já existe um job ativo neste repositório. Use o Controle do Worker.")
 
 
-def _enqueue_verify(enqueue_cb, dest_path, page):
-    if not dest_path.get().strip():
-        messagebox.showwarning("Destino", "Informe o destino do backup.", parent=page)
-        return
-    enqueue_cb("BACKUP_VERIFY", {"destino": dest_path.get().strip(), "progress": True})
-    messagebox.showinfo("Verificação", "Job de verificação enviado para a fila.", parent=page)
+def _enqueue_backup(app, enqueue_cb, path):
+    snapshot = freeze_plan(Path(path))
+    for source in snapshot["sources"]:
+        if not Path(source["path"]).is_dir():
+            raise ValueError(f"Origem inválida: {source['path']}")
+    _check_destination_available(app, Path(snapshot["destination"]))
+    jid = enqueue_cb("BACKUP_PLAN", {"config": str(Path(path).resolve()), "plan_snapshot": snapshot,
+        "plan_fingerprint": fingerprint(snapshot), "resume": False, "progress": True})
+    if not jid:
+        raise RuntimeError("Não foi possível enfileirar o backup.")
+    return jid
 
 
-def _write_stop(dest_path, page):
-    if not dest_path.get().strip():
-        messagebox.showwarning("Destino", "Informe o destino do backup.", parent=page)
-        return
-    stop = Path(dest_path.get().strip()) / "thor-backup" / "checkpoints" / "STOP"
-    stop.parent.mkdir(parents=True, exist_ok=True)
-    stop.write_text("STOP\n", encoding="utf-8")
-    messagebox.showinfo("Parada segura", f"Arquivo STOP criado:\n{stop}", parent=page)
+def _enqueue_plan(enqueue_cb, plan_path, page, app=None):
+    try:
+        jid = _enqueue_backup(app, enqueue_cb, plan_path.get().strip())
+        messagebox.showinfo("Backup preservacional", f"Job enviado para a fila: {jid}", parent=page)
+    except Exception as exc:
+        messagebox.showerror("Backup preservacional", str(exc), parent=page)
+
+
+def _enqueue_verify(enqueue_cb, dest_path, page, app=None):
+    try:
+        if not dest_path.get().strip() or not Path(dest_path.get().strip()).is_dir():
+            raise ValueError("Informe um destino de backup válido.")
+        dest = Path(dest_path.get().strip()).resolve()
+        _check_destination_available(app, dest)
+        enqueue_cb("BACKUP_VERIFY", {"destino": str(dest), "resume": False, "progress": True})
+        messagebox.showinfo("Verificação", "Job de verificação enviado para a fila.", parent=page)
+    except Exception as exc:
+        messagebox.showerror("Verificação", str(exc), parent=page)
 
 
 def _show_history(dest_path, backup_name, output):

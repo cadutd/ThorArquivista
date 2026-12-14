@@ -24,11 +24,12 @@ import traceback
 import time
 from collections import deque
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, Tuple, List, Optional, Deque
 
 from core.config import AppConfig
 from core.jobstore import JobStore
+from core.worker_process import WorkerProcess
 from core.scripts_map import get_scripts_map
 from negocio.premis import append_event, event_type_for_job, guess_object_id
 
@@ -65,17 +66,47 @@ class Worker:
 
         # Carrega o mapeamento de scripts de um módulo separado
         self._scripts = get_scripts_map()
+        self._control = threading.RLock()
+        self._process: Optional[WorkerProcess] = None
+        self._active_job_id: Optional[str] = None
 
     # ---------------- Lifecycle ----------------
     def start(self, *, daemon: bool = True) -> None:
-        if self._thread and self._thread.is_alive():
-            return
-        self._stop_event.clear()
-        self._thread = threading.Thread(target=self._loop, daemon=daemon)
-        self._thread.start()
+        with self._control:
+            if self.is_alive():
+                if self._stop_event.is_set():
+                    raise RuntimeError("Aguarde o encerramento do worker antes de iniciar.")
+                self.resume()
+                return
+            self._stop_event.clear()
+            self._pause_event.clear()
+            self._thread = threading.Thread(target=self._loop, daemon=daemon)
+            self._thread.start()
 
     def stop(self) -> None:
-        self._stop_event.set()
+        with self._control:
+            self._stop_event.set()
+            if self._process:
+                self._process.stop()
+            if self._active_job_id:
+                self._backup_state("STOPPED")
+                self.jobstore.set_status(self._active_job_id, "stopped")
+                self.jobstore.add_log(self._active_job_id, "Job parado pelo controle do worker.")
+            self._pause_event.clear()
+
+    def restart(self) -> None:
+        self.stop()
+        self.join(timeout=7)
+        if self.is_alive():
+            raise RuntimeError("O worker anterior ainda não encerrou; reinício interrompido.")
+        with self._control:
+            for job in self.list_jobs():
+                if (job["job_type"] in ("HASH_MANIFEST", "VERIFY_FIXITY", "BUILD_BAG", "VALIDATE_BAG", "REPLICATE", "BACKUP_PLAN", "BACKUP_VERIFY")
+                        and job["status"] in ("paused", "stopped", "error", "canceled")):
+                    self.jobstore.requeue_job(job["_id"], params_update={"resume": False})
+            for status in ("paused", "stopped", "error", "canceled"):
+                self.jobstore.requeue_from_status(status)
+            self.start()
 
     def join(self, timeout: float | None = None) -> None:
         if self._thread:
@@ -86,10 +117,28 @@ class Worker:
 
     # ---------------- Pause/Resume ----------------
     def pause(self) -> None:
-        self._pause_event.set()
+        with self._control:
+            if self._pause_event.is_set():
+                return
+            if self._process:
+                self._process.pause()
+            self._backup_state("PAUSED")
+            self._pause_event.set()
+            if self._active_job_id:
+                self.jobstore.set_status(self._active_job_id, "paused")
+                self.jobstore.add_log(self._active_job_id, "Job pausado pelo controle do worker.")
 
     def resume(self) -> None:
-        self._pause_event.clear()
+        with self._control:
+            if not self._pause_event.is_set():
+                return
+            self._backup_state("RUNNING")
+            if self._process:
+                self._process.resume()
+            self._pause_event.clear()
+            if self._active_job_id:
+                self.jobstore.set_status(self._active_job_id, "running")
+                self.jobstore.add_log(self._active_job_id, "Execução do job retomada.")
 
     def is_paused(self) -> bool:
         return self._pause_event.is_set()
@@ -127,25 +176,96 @@ class Worker:
         return self.jobstore.requeue_from_status('error')
 
     def requeue_all(self) -> int:
-        """Reenfileira jobs com status em ['error','done','canceled'] para 'pending'."""
-        n = 0
-        for st in ('error', 'done', 'canceled'):
-            n += self.jobstore.requeue_from_status(st)
-        return n
+        """Reenfileira jobs inativos, preservando o processo atualmente pausado."""
+        with self._control:
+            n = 0
+            excluded = (self._active_job_id,) if self._active_job_id else ()
+            for st in ("error", "done", "canceled", "paused", "stopped"):
+                n += self.jobstore.requeue_from_status(st, exclude_ids=excluded)
+            return n
 
     def cancel_job(self, job_id: str) -> bool:
-        """Cancela um job (se estiver pending, marca como canceled)."""
-        return self.jobstore.cancel_job(job_id)
+        """Cancela jobs pendentes ou interrompe o processo do job ativo."""
+        with self._control:
+            if job_id == self._active_job_id:
+                if self._process:
+                    self._process.stop()
+                self._backup_state("CANCELED")
+                self.jobstore.set_status(job_id, "canceled")
+                self.jobstore.add_log(job_id, "Job cancelado pelo controle do worker.")
+                self._pause_event.clear()
+                return True
+            return self.jobstore.cancel_job(job_id)
 
     # ---------------- Internals ----------------
+    def control_manifest(self, job_id: str, action: str) -> None:
+        """Compatibilidade para os controles já existentes de Gerar Manifesto."""
+        self.control_job(job_id, action, job_types=("HASH_MANIFEST",))
+
+    def control_job(self, job_id: str, action: str, *, job_types=("HASH_MANIFEST", "VERIFY_FIXITY", "BUILD_BAG", "VALIDATE_BAG", "REPLICATE", "BACKUP_PLAN", "BACKUP_VERIFY")) -> None:
+        """Controla jobs com suporte a retomada pelo Controle do Worker."""
+        with self._control:
+            job = next((j for j in self.list_jobs() if j["_id"] == job_id), None)
+            if not job or job["job_type"] not in job_types:
+                raise ValueError("Selecione um job com suporte a parada e retomada.")
+            if action not in ("pause", "stop", "resume", "restart"):
+                raise ValueError("Ação de controle inválida.")
+            active = self._active_job_id == job_id
+            if active and action == "pause":
+                self.pause()
+                return
+            if active and action == "resume":
+                self.resume()
+                return
+            if action == "pause":
+                raise ValueError("Somente um job em execução pode ser pausado.")
+            if active:
+                if self._process:
+                    self._process.stop()
+                self._backup_state("STOPPED")
+                self.jobstore.set_status(job_id, "stopped")
+                self.jobstore.add_log(job_id, "Job parado; checkpoint preservado.")
+                self._pause_event.clear()
+            elif action == "stop":
+                if job["status"] == "pending":
+                    if job["job_type"] == "BACKUP_PLAN":
+                        self.jobstore.update_params(job_id, {"backup_stopped_pending": True})
+                    self.jobstore.set_status(job_id, "stopped")
+                return
+            if action == "stop":
+                return
+        # Let the old execution finalize before making the same job pending again.
+        deadline = time.monotonic() + 7
+        while True:
+            with self._control:
+                if self._active_job_id != job_id:
+                    break
+            if time.monotonic() >= deadline:
+                raise RuntimeError("A execução anterior ainda não encerrou.")
+            time.sleep(0.01)
+        with self._control:
+            resume = action == "resume" and not job.get("params", {}).get("backup_stopped_pending")
+            updates = {"resume": resume}
+            if job["job_type"] == "BACKUP_PLAN":
+                updates["backup_stopped_pending"] = False
+            if not self.jobstore.requeue_job(job_id, params_update=updates):
+                raise ValueError("O job já está na fila ou não pode ser reenfileirado.")
+            if not self.is_alive():
+                self.start()
+
     def _loop(self) -> None:
         while not self._stop_event.is_set():
             # respeita pausa
             if self._pause_event.is_set():
-                self._stop_event.wait(0.3)                
+                self._stop_event.wait(0.3)
                 continue
 
-            job = self.jobstore.pop_next_pending()
+            with self._control:
+                if self._stop_event.is_set() or self._pause_event.is_set():
+                    continue
+                job = self.jobstore.pop_next_pending()
+                if job:
+                    self._active_job_id = job["_id"]
             if not job:
                 self._stop_event.wait(0.5)
                 continue
@@ -158,52 +278,67 @@ class Worker:
             try:
                 # _execute agora recebe o ID do job para poder logar em tempo real
                 rc, out, err = self._execute(jid, jtype, params)
-                controlled_divergence = jtype == "VERIFY_FIXITY" and rc == 1
+                with self._control:
+                    if self.jobstore.get_job_status(jid) in ("stopped", "canceled"):
+                        continue
+                    if jtype == "BACKUP_PLAN" and rc == 75:
+                        self.jobstore.set_status(jid, "paused")
+                        self.jobstore.add_log(jid, "Backup pausado; checkpoint preservado.", level="WARN")
+                        continue
+                    controlled_divergence = jtype in ("VERIFY_FIXITY", "BACKUP_VERIFY") and rc == 1
 
-                # logs resumidos finais (últimas linhas). Registra stderr antes de
-                # stdout para o relatório final do script ficar mais visível no tail.
-                if err:
-                    self.jobstore.add_log(
-                        jid,
-                        f"[stderr] (últimas linhas)\n{err[-4000:]}",
-                        level="WARN" if controlled_divergence else ("ERROR" if rc else "INFO"),
-                    )
-                if out:
-                    self.jobstore.add_log(
-                        jid,
-                        f"[stdout] (relatório final)\n{out[-4000:]}",
-                    )
+                    # logs resumidos finais (últimas linhas). Registra stderr antes de
+                    # stdout para o relatório final do script ficar mais visível no tail.
+                    if err:
+                        self.jobstore.add_log(
+                            jid,
+                            f"[stderr] (últimas linhas)\n{err[-4000:]}",
+                            level="WARN" if controlled_divergence else ("ERROR" if rc else "INFO"),
+                        )
+                    if out:
+                        self.jobstore.add_log(
+                            jid,
+                            f"[stdout] (relatório final)\n{out[-4000:]}",
+                        )
 
-                if jtype != "PREMIS_EVENT":
-                    append_event(
-                        Path(self.cfg.premis_log),
-                        {
-                            "eventIdentifier": f"local-{jtype}-{datetime.utcnow().isoformat()}",
-                            "eventType": event_type_for_job(jtype),
-                            "eventDateTime": datetime.utcnow().isoformat() + "Z",
-                            "eventDetail": f"Exit code {rc}",
-                            "eventOutcome": "success" if rc == 0 else "failure",
-                            "linkingObjectIdentifier": guess_object_id(jtype, params),
-                            "linkingAgentName": self.cfg.premis_agent or "Gerenciador",
-                        },
-                    )
+                    if jtype != "PREMIS_EVENT":
+                        append_event(
+                            Path(self.cfg.premis_log),
+                            {
+                                "eventIdentifier": f"local-{jtype}-{datetime.utcnow().isoformat()}",
+                                "eventType": event_type_for_job(jtype),
+                                "eventDateTime": datetime.utcnow().isoformat() + "Z",
+                                "eventDetail": f"Exit code {rc}",
+                                "eventOutcome": "success" if rc == 0 else "failure",
+                                "linkingObjectIdentifier": guess_object_id(jtype, params),
+                                "linkingAgentName": self.cfg.premis_agent or "Gerenciador",
+                            },
+                        )
 
-                if rc == 0:
-                    self.jobstore.add_log(jid, "Concluído com sucesso")
-                    self.jobstore.set_status(jid, "done")
-                elif controlled_divergence:
-                    self.jobstore.add_log(jid, "Concluído com divergências de fixidez", level="WARN")
-                    self.jobstore.set_status(jid, "done")
-                else:
-                    self.jobstore.add_log(jid, f"Erro (rc={rc})", level="ERROR")
-                    # usa stderr resumido como mensagem de erro, se houver
-                    err_msg = (err or out or "")[:500]
-                    self.jobstore.set_status(jid, "error", error_msg=err_msg)
+                    if rc == 0:
+                        self.jobstore.add_log(jid, "Concluído com sucesso")
+                        self.jobstore.set_status(jid, "done")
+                    elif controlled_divergence:
+                        self.jobstore.add_log(jid, "Concluído com divergências de fixidez", level="WARN")
+                        self.jobstore.set_status(jid, "done")
+                    else:
+                        self.jobstore.add_log(jid, f"Erro (rc={rc})", level="ERROR")
+                        # usa stderr resumido como mensagem de erro, se houver
+                        err_msg = (err or out or "")[:500]
+                        self.jobstore.set_status(jid, "error", error_msg=err_msg)
+                    self._active_job_id = None
+                    self._process = None
 
             except Exception as e:
                 traceback.print_exc()
-                self.jobstore.add_log(jid, f"Falha inesperada: {e}", level="ERROR")
-                self.jobstore.set_status(jid, "error", error_msg=str(e)[:500])
+                with self._control:
+                    self.jobstore.add_log(jid, f"Falha inesperada: {e}", level="ERROR")
+                    if self.jobstore.get_job_status(jid) not in ("stopped", "canceled"):
+                        self.jobstore.set_status(jid, "error", error_msg=str(e)[:500])
+            finally:
+                with self._control:
+                    self._process = None
+                    self._active_job_id = None
 
     def _execute(self, job_id: str, job_type: str, params: Dict[str, Any]) -> tuple[int, str, str]:
         """
@@ -218,8 +353,26 @@ class Worker:
             self.jobstore.add_log(job_id, msg, level="ERROR")
             return 1, "", msg
 
+        if job_type == "BACKUP_PLAN":
+            from scripts.backup_runtime import freeze_plan, fingerprint
+            from scripts.backup_common import write_json
+            snapshot = params.get("plan_snapshot") or freeze_plan(params["config"])
+            digest = fingerprint(snapshot)
+            if params.get("plan_fingerprint", digest) != digest:
+                raise ValueError("A cópia do plano do job foi alterada.")
+            self.jobstore.update_params(job_id, {"plan_snapshot": snapshot, "plan_fingerprint": digest})
+            snapshot_path = Path(self.jobstore.path).resolve().parent / ".worker-plans" / f"{job_id}.json"
+            if snapshot_path.exists():
+                import json
+                if fingerprint(json.loads(snapshot_path.read_text(encoding="utf-8"))) != digest:
+                    raise ValueError("O arquivo imutável do plano do job foi alterado.")
+            else:
+                write_json(snapshot_path, snapshot)
+            params = dict(params, config=str(snapshot_path))
         script_name, arg_builder = self._scripts[job_type]
         args = arg_builder(params, self.cfg)  # builder recebe (params, cfg)
+        if job_type in ("BACKUP_PLAN", "BACKUP_VERIFY"):
+            args += ["--job-id", job_id]
         cmd = [sys.executable, str(Path(self.cfg.scripts_dir) / script_name)] + args
 
         # registra o comando completo no log
@@ -251,13 +404,16 @@ class Worker:
             _flush_logs()
 
         try:
-            proc = subprocess.Popen(  # noqa: S603
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                bufsize=1,  # line-buffered
-            )
+            with self._control:
+                if self._stop_event.is_set() or self.jobstore.get_job_status(job_id) in ("stopped", "canceled"):
+                    return -1, "", "Execução interrompida antes de iniciar."
+                self._process = WorkerProcess(
+                    cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True, bufsize=1,
+                )
+                proc = self._process.process
+                if self._pause_event.is_set():
+                    self._process.pause()
         except FileNotFoundError as e:
             msg = f"Falha ao iniciar processo: {e}"
             self.jobstore.add_log(job_id, msg, level="ERROR")
@@ -292,6 +448,8 @@ class Worker:
         t_out.join()
         t_err.join()
         _flush_logs(force=True)
+        proc.stdout.close()
+        proc.stderr.close()
 
         rc = proc.returncode
 
@@ -300,3 +458,28 @@ class Worker:
         err_tail = "".join(full_err)[-4000:]
 
         return rc, out_tail, err_tail
+
+    def _backup_state(self, status):
+        if not self._active_job_id:
+            return
+        job = next((item for item in self.list_jobs() if item["_id"] == self._active_job_id), None)
+        if not job or job["job_type"] not in ("BACKUP_PLAN", "BACKUP_VERIFY"):
+            return
+        try:
+            from scripts.backup_runtime import update_job_state, job_destination, RepositoryLock
+            if self._process and self._process.process.poll() is None:
+                update_job_state(job["job_type"], job["params"], job["_id"], status)
+            else:
+                with RepositoryLock(job_destination(job["job_type"], job["params"])):
+                    update_job_state(job["job_type"], job["params"], job["_id"], status)
+            event = {"PAUSED": "PAUSED", "RUNNING": "RESUMED", "STOPPED": "STOPPED", "CANCELED": "CANCELED"}[status]
+            append_event(Path(self.cfg.premis_log), {
+                "eventIdentifier": f"{job['_id']}-{status}-{time.time_ns()}",
+                "eventDateTime": datetime.now(timezone.utc).isoformat(),
+                "eventType": f"{job['job_type']}_{event}", "eventOutcome": "warning",
+                "eventDetail": f"Controle do Worker; job={job['_id']}; estado={status}",
+                "linkingObjectIdentifier": str(job_destination(job["job_type"], job["params"])),
+                "linkingAgentName": self.cfg.premis_agent,
+            })
+        except Exception as exc:
+            self.jobstore.add_log(job["_id"], f"Não foi possível atualizar o checkpoint do controle: {exc}", level="WARN")

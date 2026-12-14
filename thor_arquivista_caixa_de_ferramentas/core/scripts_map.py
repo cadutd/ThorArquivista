@@ -16,6 +16,7 @@
 
 # core/scripts_map.py
 from __future__ import annotations
+from pathlib import Path
 from typing import Callable, Dict, Any, Tuple
 from core.config import AppConfig
 
@@ -24,6 +25,18 @@ ArgsBuilder = Callable[[Dict[str, Any], AppConfig], list[str]]
 
 # Tipo do mapa: job_type -> (script_name, args_builder)
 ScriptsMap = Dict[str, Tuple[str, ArgsBuilder]]
+
+def build_bag_destination(p: Dict[str, Any]) -> Path:
+    destination = p.get("dst") or p.get("destino")
+    if not destination:
+        raise ValueError("Informe o destino do pacote BagIt.")
+    name = p.get("bag_name")
+    if name:
+        if name in (".", "..") or any(char in str(name) for char in '<>:"/\\|?*'):
+            raise ValueError("Nome do pacote BagIt inválido.")
+        destination = Path(destination) / name
+    return Path(destination).resolve()
+
 
 def _args_build_bag(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
     """
@@ -50,7 +63,7 @@ def _args_build_bag(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
 
     args: list[str] = [
         str(src),
-        str(dst),
+        str(build_bag_destination(p)),
         "--algo", str(p.get("algo", "sha256")),
         "--mode", str(p.get("mode", "copy")),
         "--pattern", str(p.get("pattern", "*")),
@@ -82,6 +95,8 @@ def _args_build_bag(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
     for kv in (p.get("profile_param") or []):
         if isinstance(kv, str) and kv:
             args += ["--profile-param", kv]
+
+    args.append("--resume" if p.get("resume") else "--restart")
 
     return args
 
@@ -221,6 +236,23 @@ def _args_validate_bag(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
         args += ["--algo", str(p["algo"])]
     if p.get("progress", True):
         args.append("--progress")
+    args.append("--resume" if p.get("resume") else "--restart")
+    if p.get("report_file"):
+        args += ["--report-file", str(p["report_file"])]
+    return args
+
+
+def _args_replicate(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
+    if not p.get("fonte") or not p.get("destinos"):
+        raise ValueError("REPLICATE: informe fonte e ao menos um destino.")
+    args = ["--fonte", str(p["fonte"])]
+    for destination in p["destinos"]:
+        args += ["--destino", str(destination)]
+    args.append("--resume" if p.get("resume") else "--restart")
+    if p.get("quiet"):
+        args.append("--quiet")
+    if p.get("verificar_hash"):
+        args.append("--verificar-hash")
     return args
 
 
@@ -237,6 +269,9 @@ def _args_verify_fixity(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
         args += ["--max-list-items", str(p["max_list_items"])]
     if p.get("report_file"):
         args += ["--report-file", str(p["report_file"])]
+    args.append("--resume" if p.get("resume") else "--restart")
+    if p.get("workers") is not None:
+        args += ["--workers", str(p["workers"])]
     return args
 
 
@@ -268,8 +303,7 @@ def _args_backup_plan(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
         "--premis-log", str(p.get("premis_log") or cfg.premis_log),
         "--agent", str(p.get("agent") or cfg.premis_agent or "Thor Arquivista"),
     ]
-    if p.get("resume"):
-        args.append("--resume")
+    args.append("--resume" if p.get("resume") else "--restart")
     if p.get("progress", True):
         args.append("--progress")
     return args
@@ -288,6 +322,7 @@ def _args_backup_verify(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
         args += ["--algo", str(p["algo"])]
     if p.get("progress", True):
         args.append("--progress")
+    args.append("--resume" if p.get("resume") else "--restart")
     return args
 
 
@@ -316,6 +351,8 @@ def get_scripts_map() -> ScriptsMap:
                 "--algo", p.get("algo", "sha256"),
                 *(["--progress"] if p.get("progress") else []),
                 *(["--ignore-hidden"] if p.get("ignore_hidden") else []),
+                *(["--resume"] if p.get("resume") else ["--restart"]),
+                *(["--workers", str(p["workers"])] if p.get("workers") is not None else []),
             ]
         ),
         "VERIFY_FIXITY": (
@@ -344,9 +381,7 @@ def get_scripts_map() -> ScriptsMap:
         ),
         "REPLICATE": (
             "replicate_storage.py",
-            lambda p, cfg: ["--fonte", p["fonte"]]
-            + sum([["--destino", d] for d in p.get("destinos", [])], [])
-            + (["--verificar-hash"] if p.get("verificar_hash") else []),
+            _args_replicate,
         ),
         "DELETE_DUPLICATES": (
             "delete_duplicates_by_manifest.py",

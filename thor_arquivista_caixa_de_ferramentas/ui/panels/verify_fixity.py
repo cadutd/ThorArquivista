@@ -16,10 +16,12 @@
 
 # ui/panels/verify_fixity.py
 from __future__ import annotations
+from pathlib import Path
 import ttkbootstrap as ttk
 from ttkbootstrap.constants import *
 from tkinter import StringVar, IntVar, filedialog, messagebox
 from tkinter import X
+from scripts.verify_fixity import default_report_path
 
 def create_panel(app, enqueue_cb):
     page = ttk.Frame(app._main_nb, padding=10)
@@ -35,6 +37,7 @@ def create_panel(app, enqueue_cb):
     show_progress = IntVar(value=1)
     max_list_items = StringVar(value="200")
     report_file = StringVar(value="")
+    status_text = StringVar(value="")
 
     r1 = ttk.Frame(page); r1.pack(fill=X, pady=5)
     ttk.Label(r1, text="Pasta Raiz").pack(side=LEFT, padx=4)
@@ -70,27 +73,56 @@ def create_panel(app, enqueue_cb):
             messagebox.showwarning("Limite inválido", "O limite de itens não pode ser negativo.", parent=page)
             return
 
-        enqueue_cb("VERIFY_FIXITY", {
+        params = {
             "raiz": raiz.get(),
             "manifesto": manifesto.get(),
             "report_extras": bool(report_extras.get()),
             "progress": bool(show_progress.get()),
             "max_list_items": max_items,
             "report_file": report_file.get().strip() or None,
-        })
-
-        # feedback modal ao usuário
-        parent = page.winfo_toplevel() if hasattr(page, "winfo_toplevel") else page
-        messagebox.showinfo(
-            "Execução iniciada",
-            "O script foi enviado para a fila de execução e será processado em segundo plano.",
-            parent=parent,
-        )
+        }
+        try:
+            jid = _enqueue_verification(app, enqueue_cb, params)
+            status_text.set(f"Job enfileirado: {jid}")
+        except Exception as exc:
+            messagebox.showerror("Verificar Fixidez", str(exc), parent=page)
 
 
 
     ttk.Button(page, text="Executar", bootstyle=PRIMARY, command=_exec).pack(pady=10)
+    ttk.Label(page, textvariable=status_text).pack(fill=X, pady=4)
+    ttk.Label(page, text="Para gerenciar o job, use a tela Controle do Worker.").pack(fill=X)
     return page
+
+
+def _enqueue_verification(app, enqueue_cb, params):
+    root_text = str(params.get("raiz") or "").strip()
+    manifest_text = str(params.get("manifesto") or "").strip()
+    if not root_text or not Path(root_text).is_dir():
+        raise ValueError("Selecione uma pasta raiz válida.")
+    if not manifest_text or not Path(manifest_text).is_file():
+        raise ValueError("Selecione um manifesto válido.")
+    root, manifest = Path(root_text).resolve(), Path(manifest_text).resolve()
+    report_text = str(params.get("report_file") or "").strip()
+    report = Path(report_text).resolve() if report_text else default_report_path(manifest)
+    if report == manifest or report.is_dir():
+        raise ValueError("Selecione um relatório de saída diferente do manifesto.")
+    max_items = int(params.get("max_list_items", 200))
+    if max_items < 0:
+        raise ValueError("O limite de itens não pode ser negativo.")
+    for job in app.worker.list_jobs():
+        if job["job_type"] == "VERIFY_FIXITY" and job["status"] in ("pending", "running", "paused"):
+            existing = job["params"]
+            destination = (Path(existing["report_file"]).resolve() if existing.get("report_file")
+                           else default_report_path(Path(existing["manifesto"]).resolve()))
+            if destination == report:
+                raise ValueError("Já existe um job ativo para este relatório. Use a tela Controle do Worker.")
+    payload = dict(params, raiz=str(root), manifesto=str(manifest), report_file=str(report),
+                   max_list_items=max_items, resume=False)
+    jid = enqueue_cb("VERIFY_FIXITY", payload)
+    if not jid:
+        raise RuntimeError("Não foi possível enfileirar a verificação de fixidez.")
+    return jid
 
 def _ask_dir(var):
     p = filedialog.askdirectory(title="Selecionar pasta raiz")

@@ -48,7 +48,9 @@ class JobStore:
       - running   : em execução (marcado por pop_next_pending)
       - done      : concluído com sucesso
       - error     : finalizado com erro
-      - canceled  : cancelado pelo usuário (apenas se estava pending)
+      - canceled  : cancelado pelo usuário
+      - paused    : processo suspenso pelo controle do worker
+      - stopped   : processo encerrado pelo controle do worker
     """
 
     def __init__(self, path: str | Path = "./jobs_db.json", *, max_logs_per_job: int = DEFAULT_MAX_LOGS_PER_JOB):
@@ -110,7 +112,7 @@ class JobStore:
             return status, logs
 
     def set_status(self, job_id: str, status: str, *, error_msg: Optional[str] = None) -> bool:
-        if status not in ("pending", "running", "done", "error", "canceled"):
+        if status not in ("pending", "running", "done", "error", "canceled", "paused", "stopped"):
             raise ValueError(f"status inválido: {status}")
         with self._locked_rw(self) as db:
             job = self._find_job(db, job_id)
@@ -146,7 +148,7 @@ class JobStore:
 
     def counts_by_status(self) -> Dict[str, int]:
         with self._locked_ro(self) as db:
-            counts: Dict[str, int] = {"pending": 0, "running": 0, "done": 0, "error": 0, "canceled": 0}
+            counts: Dict[str, int] = {"pending": 0, "running": 0, "done": 0, "error": 0, "canceled": 0, "paused": 0, "stopped": 0}
             for j in db["jobs"]:
                 st = j.get("status")
                 if st in counts:
@@ -158,7 +160,7 @@ class JobStore:
         Remove permanentemente jobs com determinado status.
         Retorna a quantidade removida. Também remove os logs desses jobs.
         """
-        if status not in ("pending", "running", "done", "error", "canceled"):
+        if status not in ("pending", "running", "done", "error", "canceled", "paused", "stopped"):
             raise ValueError(f"status inválido: {status}")
         with self._locked_rw(self) as db:
             before = len(db["jobs"])
@@ -168,18 +170,18 @@ class JobStore:
                 db["logs"].pop(jid, None)
             return before - len(db["jobs"])
 
-    def requeue_from_status(self, status: str) -> int:
+    def requeue_from_status(self, status: str, *, exclude_ids: tuple[str, ...] = ()) -> int:
         """
         Move jobs de um status para 'pending'.
         Útil para reenfileirar 'error', 'done' ou 'canceled'.
         Retorna quantos foram alterados.
         """
-        if status not in ("error", "done", "canceled", "running", "pending"):
+        if status not in ("error", "done", "canceled", "running", "pending", "paused", "stopped"):
             raise ValueError(f"status inválido para requeue: {status}")
         with self._locked_rw(self) as db:
             n = 0
             for j in db["jobs"]:
-                if j.get("status") == status:
+                if j.get("status") == status and j["_id"] not in exclude_ids:
                     j["status"] = "pending"
                     j["updated_at"] = _now_iso()
                     j["error_msg"] = None
@@ -198,6 +200,27 @@ class JobStore:
             if job["status"] != "pending":
                 return False
             job["status"] = "canceled"
+            job["updated_at"] = _now_iso()
+            return True
+
+    def requeue_job(self, job_id: str, *, params_update: dict | None = None) -> bool:
+        """Reenfileira um job inativo sem perder seus parâmetros ou logs."""
+        with self._locked_rw(self) as db:
+            job = self._find_job(db, job_id)
+            if not job or job["status"] not in ("stopped", "paused", "error", "canceled", "done"):
+                return False
+            job["params"].update(params_update or {})
+            job["status"] = "pending"
+            job["error_msg"] = None
+            job["updated_at"] = _now_iso()
+            return True
+
+    def update_params(self, job_id: str, updates: dict) -> bool:
+        with self._locked_rw(self) as db:
+            job = self._find_job(db, job_id)
+            if not job:
+                return False
+            job["params"].update(updates)
             job["updated_at"] = _now_iso()
             return True
 

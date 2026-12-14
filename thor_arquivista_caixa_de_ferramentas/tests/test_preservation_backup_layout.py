@@ -153,7 +153,7 @@ class PreservationBackupLayoutTests(unittest.TestCase):
             stop = root / "Backup/thor-backup/checkpoints/STOP"
             stop.write_text("STOP", encoding="utf-8")
             rc, runner = self.run_backup(plan)
-            self.assertEqual(rc, 0)
+            self.assertEqual(rc, 75)
             self.assertEqual(json.loads(runner.state_path.read_text(encoding="utf-8"))["status"], "PAUSED")
             (root / "origens/documentos/sub/arquivo.txt").write_text("nova versão", encoding="utf-8")
             stop.unlink()
@@ -171,7 +171,7 @@ class PreservationBackupLayoutTests(unittest.TestCase):
             stop.parent.mkdir(parents=True)
             stop.write_text("STOP", encoding="utf-8")
             rc, runner = self.run_backup(plan)
-            self.assertEqual(rc, 0)
+            self.assertEqual(rc, 75)
             self.assertEqual(json.loads(runner.state_path.read_text(encoding="utf-8"))["status"], "PAUSED")
             stop.unlink()
             self.assertEqual(self.run_backup(plan, resume=True)[0], 0)
@@ -215,7 +215,7 @@ class PreservationBackupLayoutTests(unittest.TestCase):
                 return "E:/Backup"
 
         jobs = []
-        with patch.object(preservation_backup.messagebox, "showinfo"):
+        with patch.object(preservation_backup.messagebox, "showinfo"), patch.object(Path, "is_dir", return_value=True):
             preservation_backup._enqueue_verify(lambda *job: jobs.append(job), Var(), None)
         self.assertEqual(jobs[0][0], "BACKUP_VERIFY")
         self.assertNotIn("algo", jobs[0][1])

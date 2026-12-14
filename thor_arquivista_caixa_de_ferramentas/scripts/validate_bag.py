@@ -10,11 +10,21 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from contextlib import redirect_stdout
+from io import StringIO
+import os
 import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
+
+try:
+    from .manifest_checkpoint import ManifestCheckpoint
+    from .bag_validation_checkpoint import ValidationDigests
+except ImportError:
+    from manifest_checkpoint import ManifestCheckpoint
+    from bag_validation_checkpoint import ValidationDigests
 
 CHUNK = 1024 * 1024
 
@@ -34,6 +44,7 @@ class BagValidationReport:
     invalid_lines: list[str] = field(default_factory=list)
     structure_errors: list[str] = field(default_factory=list)
     elapsed: float = 0.0
+    reused: int = 0
 
     @property
     def checked_total(self) -> int:
@@ -113,6 +124,10 @@ def read_manifest(path: Path) -> tuple[dict[str, str], list[str]]:
         if not digest or not rel:
             invalid.append(f"{path.name}:{number}: {line}")
             continue
+        rel = rel.replace("\\", "/")
+        if rel in entries:
+            invalid.append(f"{path.name}:{number}: caminho repetido: {rel}")
+            continue
         entries[rel] = digest
     return entries, invalid
 
@@ -121,7 +136,15 @@ def iter_data_files(bag: Path) -> Iterable[Path]:
     data_dir = bag / "data"
     if not data_dir.exists():
         return []
-    return (p for p in data_dir.rglob("*") if p.is_file())
+    def files():
+        def failed(exc):
+            raise exc
+        for folder, dirs, names in os.walk(data_dir, onerror=failed):
+            for name in names:
+                path = Path(folder) / name
+                if path.is_file():
+                    yield path
+    return files()
 
 
 def _validate_bagit_txt(bag: Path, report: BagValidationReport) -> None:
@@ -136,18 +159,21 @@ def _validate_bagit_txt(bag: Path, report: BagValidationReport) -> None:
         report.structure_errors.append("bagit.txt sem Tag-File-Character-Encoding: UTF-8")
 
 
-def validate_bag(bag: Path, *, algo: str | None = None, progress: bool = False) -> BagValidationReport:
+def validate_bag(bag: Path, *, algo: str | None = None, progress: bool = False,
+                 checkpoint=None, _retry=True) -> BagValidationReport:
     start = time.perf_counter()
     bag = bag.resolve()
     report = BagValidationReport(bag=bag)
+    digests = ValidationDigests(checkpoint, digest_file)
 
     if not bag.exists() or not bag.is_dir():
         report.structure_errors.append(f"Pasta BagIt invalida: {bag}")
         report.elapsed = time.perf_counter() - start
         return report
 
+    digests.observe([bag / "bagit.txt", bag / "bag-info.txt", bag / "data"])
     _validate_bagit_txt(bag, report)
-    if not (bag / "bag-info.txt").exists():
+    if not (bag / "bag-info.txt").is_file():
         report.structure_errors.append("bag-info.txt ausente")
     if not (bag / "data").exists() or not (bag / "data").is_dir():
         report.structure_errors.append("diretorio data/ ausente")
@@ -207,7 +233,7 @@ def validate_bag(bag: Path, *, algo: str | None = None, progress: bool = False) 
                 report.payload_missing.append(rel)
             else:
                 try:
-                    actual = digest_file(target, manifest_algo)
+                    actual = digests.check(target, manifest_algo, [manifest.name, expected])
                 except Exception as e:
                     report.payload_corrupt.append(f"{rel} :: ERRO: {e}")
                 else:
@@ -219,7 +245,11 @@ def validate_bag(bag: Path, *, algo: str | None = None, progress: bool = False) 
             if progress:
                 next_mark = emit_progress(checked, total_entries, marks, next_mark)
 
-    data_files = {relposix(bag, p) for p in iter_data_files(bag)}
+    try:
+        data_files = {relposix(bag, p) for p in iter_data_files(bag)}
+    except OSError as exc:
+        data_files = set()
+        report.structure_errors.append(f"Busca de extras incompleta: {exc}")
     report.payload_extra = sorted(data_files - payload_paths_in_manifests)
 
     for manifest, manifest_algo, entries in parsed_tags:
@@ -234,7 +264,7 @@ def validate_bag(bag: Path, *, algo: str | None = None, progress: bool = False) 
                 report.tag_missing.append(rel)
             else:
                 try:
-                    actual = digest_file(target, manifest_algo)
+                    actual = digests.check(target, manifest_algo, [manifest.name, expected])
                 except Exception as e:
                     report.tag_corrupt.append(f"{rel} :: ERRO: {e}")
                 else:
@@ -246,6 +276,11 @@ def validate_bag(bag: Path, *, algo: str | None = None, progress: bool = False) 
             if progress:
                 next_mark = emit_progress(checked, total_entries, marks, next_mark)
 
+    if digests.changed():
+        if _retry:
+            return validate_bag(bag, algo=algo, progress=progress, checkpoint=checkpoint, _retry=False)
+        report.structure_errors.append("Arquivos alterados durante a validação; repita a execução.")
+    report.reused = digests.reused
     report.elapsed = time.perf_counter() - start
     return report
 
@@ -265,6 +300,7 @@ def print_report(report: BagValidationReport) -> None:
     print(f"BagIt: {report.bag}")
     print(f"Manifestos de payload: {len(report.payload_manifests)}")
     print(f"Tagmanifests: {len(report.tag_manifests)}")
+    print(f"Verificações reutilizadas: {report.reused}")
     print(f"Arquivos de payload verificados íntegros: {report.payload_ok}")
     print(f"Arquivos de payload verificados corrompidos: {len(report.payload_corrupt)}")
     print(f"Arquivos de payload ausentes: {len(report.payload_missing)}")
@@ -295,14 +331,62 @@ def parse_args(argv=None):
     ap.add_argument("bag", type=Path, help="Pasta raiz do pacote BagIt")
     ap.add_argument("--algo", default=None, help="Valida apenas manifestos deste algoritmo, ex.: sha256")
     ap.add_argument("--progress", action="store_true", help="Mostra progresso em marcos de 5%%")
+    execution = ap.add_mutually_exclusive_group()
+    execution.add_argument("--resume", action="store_true", help="Retoma verificações concluídas do checkpoint.")
+    execution.add_argument("--restart", action="store_true", help="Valida todos os arquivos novamente (padrão).")
+    ap.add_argument("--report-file", type=Path, help="Relatório TXT fora do pacote BagIt.")
     return ap.parse_args(argv)
+
+
+def default_report_path(bag: Path) -> Path:
+    return Path(str(bag.resolve()) + ".validation-report.txt")
+
+
+def manifest_snapshot(bag, algo):
+    result = {}
+    for prefix in ("manifest-", "tagmanifest-"):
+        for path in sorted(bag.glob(prefix + "*.txt")):
+            if not algo or _manifest_algo(path, prefix) == algo.lower():
+                result[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return result
 
 
 def main(argv=None) -> int:
     args = parse_args(argv)
-    report = validate_bag(args.bag, algo=args.algo, progress=args.progress)
-    print_report(report)
-    return 0 if report.is_valid else 2
+    bag = args.bag.resolve()
+    destination = args.report_file.resolve() if args.report_file else default_report_path(bag)
+    try:
+        if _is_inside(bag, destination):
+            raise ValueError("O relatório e o checkpoint devem ficar fora do pacote BagIt.")
+        if not bag.is_dir():
+            report = validate_bag(bag, algo=args.algo, progress=args.progress)
+            print_report(report)
+            return 2
+        snapshot = manifest_snapshot(bag, args.algo)
+        config = {"operation": "VALIDATE_BAG", "bag": str(bag), "algo": args.algo,
+                  "manifests": snapshot}
+        with ManifestCheckpoint(destination, config, resume=args.resume) as checkpoint:
+            report = validate_bag(bag, algo=args.algo, progress=args.progress, checkpoint=checkpoint)
+            if manifest_snapshot(bag, args.algo) != snapshot:
+                raise RuntimeError("Manifestos alterados durante a validação. Retome para validar novamente.")
+            text = StringIO()
+            with redirect_stdout(text):
+                print_report(report)
+            temporary = Path(str(destination) + ".partial")
+            with temporary.open("w", encoding="utf-8", newline="\n") as stream:
+                stream.write(text.getvalue())
+                stream.flush()
+                os.fsync(stream.fileno())
+            temporary.replace(destination)
+            print(text.getvalue(), end="")
+            print(f"Relatório completo: {destination}")
+            return 0 if report.is_valid else 2
+    except KeyboardInterrupt:
+        print("Validação interrompida; checkpoint preservado. Use --resume.", file=sys.stderr)
+        return 130
+    except Exception as exc:
+        print(f"ERRO: {exc}; relatório anterior preservado.", file=sys.stderr)
+        return 3
 
 
 if __name__ == "__main__":
