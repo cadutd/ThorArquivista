@@ -7,7 +7,11 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, settings
 from app.db.session import engine
 from app.models import AcessoInstrumento, AuditoriaGeral, Papel, Sessao, Usuario
-from app.scripts.configurar_sistema import criar_administrador, recuperar_admin_hml
+from app.scripts.configurar_sistema import (
+    corrigir_admin_hml_nao_vinculado,
+    criar_administrador,
+    recuperar_admin_hml,
+)
 from app.tests.functional.test_usuarios import cpf_teste
 
 
@@ -79,6 +83,26 @@ def preparar_recuperacao(ctx):
         "govbr_userinfo_url": authority + "/OAuth2/UserInfo/apesp_hml",
     })
     return db, homolog, data, dev, session
+
+
+def preparar_correcao(ctx):
+    db, config, data, _, _ = preparar_recuperacao(ctx)
+    first = recuperar_admin_hml(db, config, data, "Operador HML / CHG-REC-1", confirmar=True)
+    old_user = db.get(Usuario, uuid.UUID(first["usuario_id"]))
+    old_session = Sessao(
+        usuario_id=old_user.id,
+        token_hash=uuid.uuid4().hex * 2,
+        expira_em=datetime.now(UTC) + timedelta(hours=1),
+    )
+    db.add(old_session)
+    db.commit()
+    replacement = {
+        **data,
+        "cpf": cpf_teste(),
+        "username": "correcao_" + uuid.uuid4().hex,
+        "email": uuid.uuid4().hex + "@example.org",
+    }
+    return db, config, replacement, old_user, old_session
 
 
 @pytest.mark.parametrize("environment", ["dev", "homolog", "prod"])
@@ -261,6 +285,120 @@ def test_recuperacao_hml_reverte_tudo_se_auditoria_falhar(bootstrap, monkeypatch
     assert dev.ativo
     assert db.scalar(select(Sessao.id).where(Sessao.id == session.id)) == session.id
     assert db.scalar(select(Usuario.id).where(Usuario.cpf == data["cpf"])) is None
+
+
+def test_correcao_hml_substitui_apenas_admin_de_recuperacao_ainda_nao_vinculado(bootstrap):
+    db, config, replacement, old_user, old_session = preparar_correcao(bootstrap)
+
+    result = corrigir_admin_hml_nao_vinculado(
+        db, config, replacement, "Operador HML / CHG-COR-1", confirmar=True,
+        identidade_hml_confirmada=True,
+    )
+
+    new_user = db.get(Usuario, uuid.UUID(result["usuario_id"]))
+    db.refresh(old_user)
+    grant = db.scalar(select(AcessoInstrumento).where(
+        AcessoInstrumento.usuario_id == new_user.id,
+        AcessoInstrumento.papel == "ADMIN",
+        AcessoInstrumento.instrumento_id.is_(None),
+    ))
+    audits = list(db.scalars(select(AuditoriaGeral).where(
+        AuditoriaGeral.acao == "CORRECAO_ADMIN_HML")))
+    assert result["status"] == "corrigido" and result["usuario_criado"]
+    assert new_user.cpf == replacement["cpf"] and new_user.govbr_sub is None and grant
+    assert not old_user.ativo
+    assert db.scalar(select(Sessao.id).where(Sessao.id == old_session.id)) is None
+    assert {row.detalhe["resultado"] for row in audits} == {
+        "CONCEDIDO", "CONTA_ANTERIOR_DESATIVADA",
+    }
+    assert all(row.agente == "Correcao ADMIN HML: Operador HML / CHG-COR-1"
+               and row.usuario_id is None for row in audits)
+
+
+def test_correcao_hml_recusa_admin_vinculado_ou_sem_auditoria_de_origem(bootstrap):
+    db, config, replacement, old_user, _ = preparar_correcao(bootstrap)
+    old_user.govbr_sub = old_user.cpf
+    db.commit()
+    with pytest.raises(ValueError, match="ja esta vinculada"):
+        corrigir_admin_hml_nao_vinculado(
+            db, config, replacement, "Operador HML / CHG-COR-2", confirmar=True,
+            identidade_hml_confirmada=True,
+        )
+    db.refresh(old_user)
+    assert old_user.ativo
+
+    old_user.govbr_sub = None
+    db.execute(delete(AuditoriaGeral).where(
+        AuditoriaGeral.acao == "RECUPERACAO_ADMIN_HML",
+        AuditoriaGeral.entidade_id == str(old_user.id),
+    ))
+    db.commit()
+    with pytest.raises(ValueError, match="origem da conta ADMIN"):
+        corrigir_admin_hml_nao_vinculado(
+            db, config, replacement, "Operador HML / CHG-COR-3", confirmar=True,
+            identidade_hml_confirmada=True,
+        )
+    db.refresh(old_user)
+    assert old_user.ativo
+    assert db.scalar(select(Usuario.id).where(Usuario.cpf == replacement["cpf"])) is None
+
+
+def test_correcao_hml_exige_confirmacao_de_identidade_autorizada(bootstrap):
+    db, config, replacement, old_user, _ = preparar_correcao(bootstrap)
+
+    with pytest.raises(ValueError, match="identidade de destino"):
+        corrigir_admin_hml_nao_vinculado(
+            db, config, replacement, "Operador HML / CHG-COR-7", confirmar=True,
+        )
+
+    db.refresh(old_user)
+    assert old_user.ativo
+
+
+def test_correcao_hml_pode_repetir_antes_do_vinculo_govbr(bootstrap):
+    db, config, replacement, _, _ = preparar_correcao(bootstrap)
+    first_result = corrigir_admin_hml_nao_vinculado(
+        db, config, replacement, "Operador HML / CHG-COR-5", confirmar=True,
+        identidade_hml_confirmada=True,
+    )
+    second_data = {
+        **replacement,
+        "cpf": cpf_teste(),
+        "username": "correcao_final_" + uuid.uuid4().hex,
+        "email": uuid.uuid4().hex + "@example.org",
+    }
+
+    second_result = corrigir_admin_hml_nao_vinculado(
+        db, config, second_data, "Operador HML / CHG-COR-6", confirmar=True,
+        identidade_hml_confirmada=True,
+    )
+
+    first_admin = db.get(Usuario, uuid.UUID(first_result["usuario_id"]))
+    second_admin = db.get(Usuario, uuid.UUID(second_result["usuario_id"]))
+    db.refresh(first_admin)
+    assert not first_admin.ativo
+    assert second_admin.ativo and second_admin.cpf == second_data["cpf"]
+    assert second_result["status"] == "corrigido"
+
+
+def test_correcao_hml_reverte_tudo_quando_auditoria_falha(bootstrap, monkeypatch):
+    from app.services import auditoria_service
+
+    db, config, replacement, old_user, old_session = preparar_correcao(bootstrap)
+    def fail(*args, **kwargs):
+        raise RuntimeError("Falha sintetica")
+    monkeypatch.setattr(auditoria_service, "registrar", fail)
+
+    with pytest.raises(RuntimeError, match="Falha sintetica"):
+        corrigir_admin_hml_nao_vinculado(
+            db, config, replacement, "Operador HML / CHG-COR-4", confirmar=True,
+            identidade_hml_confirmada=True,
+        )
+
+    db.refresh(old_user)
+    assert old_user.ativo
+    assert db.scalar(select(Sessao.id).where(Sessao.id == old_session.id)) == old_session.id
+    assert db.scalar(select(Usuario.id).where(Usuario.cpf == replacement["cpf"])) is None
 
 
 @pytest.mark.parametrize("case", ["ambiente", "confirmacao", "operador", "local_desligado", "cpf_invalido", "local_homolog"])

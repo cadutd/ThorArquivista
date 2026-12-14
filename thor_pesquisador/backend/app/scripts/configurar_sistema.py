@@ -363,6 +363,128 @@ def recuperar_admin_hml(db, config, dados, operador, confirmar=False):
         raise
 
 
+def corrigir_admin_hml_nao_vinculado(
+        db, config, dados, operador, confirmar=False, identidade_hml_confirmada=False):
+    from sqlalchemy import delete, func, or_, select, text
+    from alembic.script import ScriptDirectory
+    from app.models import Usuario, AcessoInstrumento, Papel, Sessao, AuditoriaGeral
+    from app.schemas.usuario import UsuarioIn
+    from app.services.permissao_service import bloquear_administracao
+    from app.services.auditoria_service import registrar
+
+    validar_ambiente(config, "homolog")
+    if not confirmar or not isinstance(operador, str) or not 3 <= len(operador.strip()) <= 180 or any(
+            ord(c) < 32 or ord(c) == 127 for c in operador):
+        raise ValueError("Informe operador e --confirmar para autorizar a correcao.")
+    if not identidade_hml_confirmada:
+        raise ValueError("Confirme que a identidade de destino esta autorizada e cadastrada no provedor de HML.")
+
+    payload = UsuarioIn.model_validate(dados).model_dump()
+    if not payload["ativo"]:
+        raise ValueError("Administrador deve estar ativo.")
+    if payload["cpf"] == "00000000000" or payload["username"] == "desenvolvimento":
+        raise ValueError("Use a identidade real do administrador, nao a conta reservada de desenvolvimento.")
+
+    try:
+        expected = ScriptDirectory(str(Path(__file__).resolve().parents[2] / "alembic")).get_current_head()
+        if db.scalar(text("SELECT version_num FROM alembic_version")) != expected:
+            raise ValueError("Execute as migrations ate head antes da correcao.")
+
+        bloquear_administracao(db)
+        profile = db.get(Papel, "ADMIN")
+        if not profile or not profile.ativo or "*" not in profile.permissoes:
+            raise ValueError("Perfil ADMIN ausente, inativo ou alterado; revise as migrations e permissoes.")
+
+        active_admins = list(db.execute(
+            select(AcessoInstrumento, Usuario)
+            .join(Usuario, Usuario.id == AcessoInstrumento.usuario_id)
+            .join(Papel, Papel.nome == AcessoInstrumento.papel)
+            .where(
+                AcessoInstrumento.instrumento_id.is_(None),
+                Papel.ativo.is_(True),
+                Papel.permissoes.contains(["*"]),
+                Usuario.ativo.is_(True),
+                Usuario.excluido_em.is_(None),
+            )
+            .with_for_update()
+        ).all())
+        if len(active_admins) != 1:
+            raise ValueError("Correcao exige exatamente um unico administrador global ativo.")
+
+        old_grant, old_user = active_admins[0]
+        if old_grant.papel != "ADMIN" or old_user.govbr_sub is not None:
+            raise ValueError("A conta ADMIN ja esta vinculada ou nao e elegivel para correcao automatica.")
+        recovery_recorded = db.scalar(select(AuditoriaGeral.id).where(
+            AuditoriaGeral.acao.in_(("RECUPERACAO_ADMIN_HML", "CORRECAO_ADMIN_HML")),
+            AuditoriaGeral.entidade == "usuario",
+            AuditoriaGeral.entidade_id == str(old_user.id),
+            AuditoriaGeral.detalhe.contains({
+                "papel": "ADMIN",
+                "escopo": "GLOBAL",
+                "resultado": "CONCEDIDO",
+            }),
+        ).limit(1))
+        if not recovery_recorded:
+            raise ValueError("A origem da conta ADMIN nao confirma recuperacao HML anterior; nenhuma alteracao realizada.")
+
+        users = list(db.scalars(select(Usuario).where(or_(
+            Usuario.cpf == payload["cpf"],
+            func.lower(Usuario.username) == payload["username"],
+            Usuario.govbr_sub == payload["cpf"],
+        )).with_for_update()))
+        if len(users) > 1:
+            raise ValueError("CPF e username pertencem a contas diferentes; revise os cadastros.")
+        user = users[0] if users else None
+        if user:
+            if user.id == old_user.id or user.cpf != payload["cpf"] or user.username != payload["username"]:
+                raise ValueError("CPF ou username ja utilizado por outra identidade.")
+            if not user.ativo or user.excluido_em:
+                raise ValueError("Conta inativa ou excluida; a correcao nao reativa usuarios.")
+            if user.govbr_sub and user.govbr_sub != payload["cpf"]:
+                raise ValueError("Vinculo gov.br inconsistente; nenhuma alteracao realizada.")
+            if db.scalar(select(AcessoInstrumento.id).where(
+                    AcessoInstrumento.usuario_id == user.id,
+                    AcessoInstrumento.papel == "ADMIN").limit(1)):
+                raise ValueError("A conta de destino ja possui uma concessao ADMIN; revise o cadastro.")
+
+        if db.scalar(select(Usuario.id).where(
+                func.lower(Usuario.email) == payload["email"].lower(),
+                Usuario.id != user.id if user else True,
+        ).limit(1)):
+            raise ValueError("Email pertence a outra conta; revise a identidade antes da correcao.")
+
+        created = user is None
+        if not user:
+            user = Usuario(**payload)
+            db.add(user)
+            db.flush()
+
+        db.add(AcessoInstrumento(usuario_id=user.id, papel="ADMIN", instrumento_id=None, origem="MANUAL"))
+        old_user.ativo = False
+        db.execute(delete(Sessao).where(Sessao.usuario_id == old_user.id))
+        db.flush()
+
+        actor = SimpleNamespace(id=None, nome="Correcao ADMIN HML: " + operador.strip())
+        registrar(db, "CORRECAO_ADMIN_HML", "usuario", user.id,
+                  detalhe={"papel": "ADMIN", "escopo": "GLOBAL", "resultado": "CONCEDIDO"},
+                  usuario=actor)
+        registrar(db, "CORRECAO_ADMIN_HML", "usuario", old_user.id,
+                  detalhe={"papel": "ADMIN", "escopo": "GLOBAL", "resultado": "CONTA_ANTERIOR_DESATIVADA"},
+                  usuario=actor)
+        result = {
+            "ambiente": "homolog",
+            "status": "corrigido",
+            "usuario_id": str(user.id),
+            "conta_anterior_desativada_id": str(old_user.id),
+            "usuario_criado": created,
+        }
+        db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        raise
+
+
 def _ler_json(arquivo):
     if arquivo == "-":
         raw = sys.stdin.read(65537)
@@ -396,6 +518,19 @@ def main(argv=None):
     recovery.add_argument("--arquivo", required=True, help="JSON privado com nome, username, cpf e email; - para stdin.")
     recovery.add_argument("--operador", required=True, help="Identificacao do operador/ticket para auditoria.")
     recovery.add_argument("--confirmar", action="store_true", required=True)
+    correction = commands.add_parser(
+        "corrigir-admin-hml-nao-vinculado",
+        help="Substitui o ADMIN HML criado pela recuperacao anterior, se ainda nao vinculado ao gov.br.",
+    )
+    correction.add_argument("--arquivo", required=True, help="JSON privado com nome, username, cpf e email; - para stdin.")
+    correction.add_argument("--operador", required=True, help="Identificacao do operador/ticket para auditoria.")
+    correction.add_argument("--confirmar", action="store_true", required=True)
+    correction.add_argument(
+        "--identidade-hml-confirmada",
+        action="store_true",
+        required=True,
+        help="Confirma que a pessoa de destino esta cadastrada e autorizada no provedor de HML.",
+    )
     args = parser.parse_args(argv)
     try:
         if args.comando == "modelo":
@@ -420,12 +555,20 @@ def main(argv=None):
             from app.db.session import SessionLocal
             with SessionLocal() as db:
                 result = criar_administrador(db, settings, args.ambiente, data, args.operador, args.confirmar, args.local)
-        else:
+        elif args.comando == "recuperar-admin-hml":
             from app.core.config import settings
             from app.db.session import SessionLocal
             with SessionLocal() as db:
                 result = recuperar_admin_hml(
                     db, settings, _ler_json(args.arquivo), args.operador, args.confirmar,
+                )
+        else:
+            from app.core.config import settings
+            from app.db.session import SessionLocal
+            with SessionLocal() as db:
+                result = corrigir_admin_hml_nao_vinculado(
+                    db, settings, _ler_json(args.arquivo), args.operador, args.confirmar,
+                    args.identidade_hml_confirmada,
                 )
     except (ValueError, OSError) as exc:
         # ValidationError and JSON parsing messages can contain personal data or secrets.

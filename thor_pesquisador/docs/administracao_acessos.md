@@ -74,6 +74,8 @@ docker compose exec -T backend python -m app.editorial_cli register-admin --nome
 Se o unico administrador ativo em HML for a conta reservada de desenvolvimento,
 nao habilite o login dev nem altere o banco manualmente. Siga o procedimento
 restrito de [recuperacao do administrador HML](configuracao_inicial.md#recuperar-hml-com-a-conta-reservada-de-desenvolvimento).
+Se essa recuperacao ja concedeu ADMIN a uma identidade que ainda nao vinculou
+gov.br, consulte tambem [como corrigir a identidade antes do primeiro login](configuracao_inicial.md#corrigir-identidade-admin-de-hml-antes-do-primeiro-login).
 
 O cadastro permanece sem govbr_sub ate o primeiro login. O atalho local de
 desenvolvimento e isolado desse fluxo: usa a conta reservada 00000000000,

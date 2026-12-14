@@ -252,6 +252,35 @@ O administrador deve entrar depois pelo gov.br usando o CPF cadastrado; o
 vinculo ocorre no primeiro login real. Se o comando recusar, pare e revise o
 estado do banco; nao tente corrigir com `UPDATE`/`DELETE` direto.
 
+### Corrigir identidade ADMIN de HML antes do primeiro login
+
+Se o administrador provisionado pela recuperacao acima nao consegue autenticar
+porque a identidade informada nao esta cadastrada no provedor de HML, primeiro
+escolha uma pessoa autorizada que tenha acesso gov.br/CyberArk habilitado nesse
+ambiente. O sistema nao pode criar nem contornar cadastro no provedor.
+
+Esse comando adicional so substitui o unico ADMIN global ativo quando ele ainda
+nao tem `govbr_sub` e a auditoria comprova que foi criado pelo comando
+`recuperar-admin-hml`. Se a pessoa ja fez login e vinculou a conta, se houver
+outro ADMIN ou se a origem nao puder ser comprovada, o comando recusa a
+operacao; nesse caso use o CRUD com um administrador acessivel ou trate a
+recuperacao como mudanca operacional revisada, sem SQL manual.
+
+Depois de atualizar o backend para a versao que contem o comando, fazer backup
+protegido e criar `.local/admin.json` com a identidade autorizada, execute:
+
+```bash
+docker compose exec -T backend python -m app.scripts.configurar_sistema corrigir-admin-hml-nao-vinculado --arquivo - --operador "Nome do operador / CHG-002" --confirmar --identidade-hml-confirmada < .local/admin.json
+```
+
+O comando cria ou reutiliza a conta de destino, concede ADMIN global,
+desativa a conta anterior, revoga as sessoes dela e registra a troca na
+auditoria, tudo na mesma transacao. A conta anterior fica preservada para
+historico; nenhuma senha, sessao ou vinculacao e fabricada. Use a flag
+`--identidade-hml-confirmada` somente depois de confirmar que a pessoa de
+destino esta autorizada e cadastrada no provedor de HML. O novo administrador
+deve entrar pelo provedor real de HML para vincular o CPF.
+
 ## Garantias e Limites
 
 - APP_ENV precisa coincidir com --ambiente; Settings e endpoints gov.br sao
@@ -267,6 +296,8 @@ estado do banco; nao tente corrigir com `UPDATE`/`DELETE` direto.
 - Outro administrador ativo impede o bootstrap normal; use o CRUD quando houver
   um administrador acessivel ou o procedimento restrito de recuperacao HML
   acima quando a unica conta ativa for a conta reservada de desenvolvimento.
+  A correcao da identidade so e permitida antes do primeiro vinculo e quando a
+  conta foi provisionada pela recuperacao registrada em auditoria.
   Usuarios bloqueados/excluidos, colisao CPF/username/email, vinculo inconsistente
   ou perfil ADMIN inativo/alterado sao recusados, sem reparo silencioso.
 - Nao redefine senha, nao reativa contas, nao emite sessao, nao cria massa,
