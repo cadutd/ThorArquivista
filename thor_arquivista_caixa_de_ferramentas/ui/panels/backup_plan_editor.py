@@ -10,6 +10,7 @@ import ttkbootstrap as ttk
 from ttkbootstrap.constants import DANGER, INFO, PRIMARY, SECONDARY, SUCCESS
 
 from scripts.backup_common import normalize_sources, validate_source_paths
+from ui.dialog_position import centered_dialog, center_window
 
 
 def create_panel(app, enqueue_cb):
@@ -42,7 +43,7 @@ def create_panel(app, enqueue_cb):
     ttk.Entry(form, textvariable=backup_name, width=32).grid(row=0, column=1, sticky="we", padx=4, pady=3)
     ttk.Label(form, text="Destino do backup").grid(row=0, column=2, sticky="w", padx=4, pady=3)
     ttk.Entry(form, textvariable=dest_path).grid(row=0, column=3, sticky="we", padx=4, pady=3)
-    ttk.Button(form, text="Selecionar...", command=lambda: _ask_dir(dest_path, "Selecionar destino do backup")).grid(row=0, column=4, sticky="w", padx=4, pady=3)
+    ttk.Button(form, text="Selecionar...", command=lambda: _ask_dir(dest_path, "Selecionar destino do backup", page)).grid(row=0, column=4, sticky="w", padx=4, pady=3)
     ttk.Label(form, text="Algoritmo").grid(row=1, column=0, sticky="w", padx=4, pady=3)
     ttk.Combobox(form, textvariable=algo, values=["sha256", "sha512", "md5"], width=12, state="readonly").grid(row=1, column=1, sticky="w", padx=4, pady=3)
     ttk.Checkbutton(form, text="Ignorar ocultos", variable=ignore_hidden).grid(row=1, column=2, sticky="w", padx=4, pady=3)
@@ -159,7 +160,7 @@ def _new_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_sym
 
 
 def _ask_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status):
-    p = filedialog.askopenfilename(title="Selecionar plano de backup", filetypes=[("JSON", "*.json"), ("Todos", "*.*")])
+    p = centered_dialog(filedialog.askopenfilename, parent=tree, title="Selecionar plano de backup", filetypes=[("JSON", "*.json"), ("Todos", "*.*")])
     if not p:
         return
     plan_path.set(p)
@@ -170,11 +171,11 @@ def _ask_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_sym
         status.set("Plano carregado para edição.")
     except Exception as e:
         status.set(f"Plano inválido: {e}")
-        messagebox.showerror("Plano inválido", str(e), parent=tree.winfo_toplevel())
+        centered_dialog(messagebox.showerror, "Plano inválido", str(e), parent=tree.winfo_toplevel())
 
 
-def _ask_dir(var, title):
-    p = filedialog.askdirectory(title=title)
+def _ask_dir(var, title, parent=None):
+    p = centered_dialog(filedialog.askdirectory, parent=parent, title=title)
     if p:
         var.set(p)
 
@@ -182,30 +183,32 @@ def _ask_dir(var, title):
 def _save_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status, page, *, save_as: bool) -> bool:
     try:
         data = _validate_editor(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status)
-    except Exception:
+    except Exception as e:
+        centered_dialog(messagebox.showerror, "Não foi possível salvar o plano", str(e), parent=page)
         return False
 
-    target = plan_path.get().strip()
-    if save_as or not target:
-        target = filedialog.asksaveasfilename(
-            title="Salvar plano de backup",
-            defaultextension=".json",
-            filetypes=[("JSON", "*.json"), ("Todos", "*.*")],
-        )
-        if not target:
-            return False
-        plan_path.set(target)
-
     try:
+        target = plan_path.get().strip()
+        if save_as or not target:
+            target = centered_dialog(filedialog.asksaveasfilename,
+                parent=page,
+                title="Salvar plano de backup",
+                defaultextension=".json",
+                filetypes=[("JSON", "*.json"), ("Todos", "*.*")],
+            )
+            if not target:
+                return False
+
         p = Path(target)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        plan_path.set(target)
         status.set(f"Plano salvo: {p}")
-        messagebox.showinfo("Plano salvo", f"Arquivo salvo:\n{p}", parent=page)
+        centered_dialog(messagebox.showinfo, "Plano salvo", f"Arquivo salvo:\n{p}", parent=page)
         return True
     except Exception as e:
         status.set(f"Falha ao salvar: {e}")
-        messagebox.showerror("Falha ao salvar", str(e), parent=page)
+        centered_dialog(messagebox.showerror, "Falha ao salvar", str(e), parent=page)
         return False
 
 
@@ -254,9 +257,9 @@ def _preview_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, 
 
 def _open_source_dialog(parent, tree, item_id: str | None = None):
     win = Toplevel(parent)
+    win.withdraw()
     win.title("Origem do backup")
     win.transient(parent.winfo_toplevel())
-    win.grab_set()
     win.geometry("720x150")
 
     current_name = ""
@@ -275,7 +278,7 @@ def _open_source_dialog(parent, tree, item_id: str | None = None):
     ttk.Entry(row1, textvariable=name, width=28).pack(side=LEFT, padx=4)
     ttk.Label(row1, text="Pasta").pack(side=LEFT, padx=4)
     ttk.Entry(row1, textvariable=path).pack(side=LEFT, fill=X, expand=True, padx=4)
-    ttk.Button(row1, text="Selecionar...", command=lambda: _select_source_dir(name, path)).pack(side=LEFT, padx=4)
+    ttk.Button(row1, text="Selecionar...", command=lambda: _select_source_dir(name, path, win)).pack(side=LEFT, padx=4)
 
     buttons = ttk.Frame(win, padding=8)
     buttons.pack(fill=X)
@@ -284,7 +287,7 @@ def _open_source_dialog(parent, tree, item_id: str | None = None):
         n = name.get().strip()
         p = path.get().strip()
         if not n or not p:
-            messagebox.showwarning("Origem", "Informe nome e pasta da origem.", parent=win)
+            centered_dialog(messagebox.showwarning, "Origem", "Informe nome e pasta da origem.", parent=win)
             return
         if item_id:
             tree.item(item_id, values=(n, p))
@@ -295,9 +298,14 @@ def _open_source_dialog(parent, tree, item_id: str | None = None):
     ttk.Button(buttons, text="Salvar", bootstyle=SUCCESS, command=save).pack(side=LEFT, padx=4)
     ttk.Button(buttons, text="Cancelar", bootstyle=SECONDARY, command=win.destroy).pack(side=LEFT, padx=4)
 
+    center_window(win, parent)
+    win.deiconify()
+    win.grab_set()
+    return win
 
-def _select_source_dir(name, path):
-    p = filedialog.askdirectory(title="Selecionar pasta de origem")
+
+def _select_source_dir(name, path, parent=None):
+    p = centered_dialog(filedialog.askdirectory, parent=parent, title="Selecionar pasta de origem")
     if not p:
         return
     path.set(p)
@@ -308,7 +316,7 @@ def _select_source_dir(name, path):
 def _edit_selected_source(parent, tree):
     sel = tree.selection()
     if not sel:
-        messagebox.showwarning("Origens", "Selecione uma origem para editar.", parent=parent)
+        centered_dialog(messagebox.showwarning, "Origens", "Selecione uma origem para editar.", parent=parent)
         return
     _open_source_dialog(parent, tree, sel[0])
 

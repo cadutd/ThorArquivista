@@ -23,8 +23,21 @@ import ttkbootstrap as ttk
 from ttkbootstrap.constants import *
 from tkinter import BOTH, X, YES, StringVar, IntVar, END, Toplevel, Text, filedialog, messagebox
 
+from ui.dialog_position import center_window
+
 REFRESH_MS_DEFAULT = 1000  # valor padrão (1 segundo)
 ROW_HEIGHT = 12
+STATUS_LABELS = {
+    "pending": "Pendentes",
+    "running": "Em execução",
+    "paused": "Pausados",
+    "stopped": "Parados",
+    "done": "Concluídos",
+    "error": "Com erro",
+    "canceled": "Cancelados",
+}
+
+STATUS_FILTERS = {label: status for status, label in STATUS_LABELS.items()}
 
 
 def create_panel(app, enqueue_cb):
@@ -35,94 +48,46 @@ def create_panel(app, enqueue_cb):
       - Contagem por status
       - Lista de jobs (filtro por status)
       - Ações de fila: Reenfileirar erros, Reenfileirar todos, Limpar por status, Cancelar selecionado
+      - Popup Ambiente com estado, intervalo, caminhos e contagens
       - Ver logs do job selecionado (modal), com auto-refresh
       - Configuração do intervalo de refresh pela própria UI
     """
     page = ttk.Frame(app._main_nb, padding=10)
 
-    # Estado + botões
-    state_row = ttk.Frame(page)
-    state_row.pack(fill=X)
-    ttk.Label(state_row, text="Estado:").pack(side=LEFT, padx=(2, 8))
-    state_lbl = ttk.Label(state_row, text="—", bootstyle=SECONDARY)
-    state_lbl.pack(side=LEFT)
-
-    # Intervalo de refresh configurável
-    refresh_row = ttk.Frame(page)
-    refresh_row.pack(fill=X, pady=(4, 0))
-    ttk.Label(refresh_row, text="Intervalo de atualização (ms):").pack(side=LEFT, padx=(2, 4))
-
-    refresh_var = IntVar(value=REFRESH_MS_DEFAULT)
-
-    refresh_spin = ttk.Spinbox(
-        refresh_row,
-        from_=200,
-        to=60000,
-        increment=200,
-        textvariable=refresh_var,
-        width=8,
-    )
-    refresh_spin.pack(side=LEFT, padx=(0, 8))
-
-    ttk.Label(
-        refresh_row,
-        text="(mín. 200 ms, máx. 60000 ms)",
-        bootstyle=SECONDARY,
-    ).pack(side=LEFT)
-
-    # guarda no app para uso em outros lugares se precisar
+    refresh_var = IntVar(master=page, value=REFRESH_MS_DEFAULT)
+    state_var = StringVar(master=page, value="Parado")
+    counts_vars = {status: StringVar(master=page, value="0") for status in STATUS_LABELS}
+    environment = {"window": None, "state_label": None}
     app._worker_refresh_var = refresh_var
 
-    # Função helper para ler o intervalo com segurança
-    def _get_interval_ms() -> int:
+    def _get_interval_ms():
         try:
-            val = int(refresh_var.get())
+            return max(200, min(60000, int(refresh_var.get())))
         except Exception:
-            val = REFRESH_MS_DEFAULT
-        if val < 200:
-            val = 200
-        if val > 60000:
-            val = 60000
-        return val
+            return REFRESH_MS_DEFAULT
 
-    # Botões principais
+    def _run_control(callback):
+        callback(app)
+        _refresh_view()
+
+    def _open_environment():
+        _refresh_view()
+        return _show_environment_popup(app, page, refresh_var, state_var, counts_vars, environment)
+
+    # Os controles globais permanecem no topo; o popup contém somente ambiente.
     btn_row = ttk.Frame(page)
-    btn_row.pack(fill=X, pady=8)
-    start_btn = ttk.Button(btn_row, text="Iniciar", bootstyle=SUCCESS, command=lambda: _start_worker(app))
-    stop_btn = ttk.Button(btn_row, text="Parar", bootstyle=DANGER, command=lambda: _stop_worker(app))
-    pause_btn = ttk.Button(btn_row, text="Pausar", bootstyle=WARNING, command=lambda: _pause_worker(app))
-    resume_btn = ttk.Button(btn_row, text="Retomar", bootstyle=INFO, command=lambda: _resume_worker(app))
-    restart_btn = ttk.Button(btn_row, text="Reiniciar", bootstyle=PRIMARY, command=lambda: _restart_worker(app))
-
-    start_btn.pack(side=LEFT, padx=4)
-    stop_btn.pack(side=LEFT, padx=4)
-    pause_btn.pack(side=LEFT, padx=4)
-    resume_btn.pack(side=LEFT, padx=4)
-    restart_btn.pack(side=LEFT, padx=4)
-
-    # Informações rápidas
-    info = ttk.Labelframe(page, text="Ambiente", padding=10)
-    info.pack(fill=X, pady=(10, 8))
-    _add_info(info, "JobStore", Path(app.jobstore.path).resolve())
-    _add_info(info, "Scripts", Path(app.cfg.scripts_dir).resolve())
-    _add_info(info, "PREMIS log", Path(app.cfg.premis_log).resolve())
-
-    # Contadores por status
-    counts_frame = ttk.Labelframe(page, text="Contagem por status", padding=10)
-    counts_frame.pack(fill=X)
-    counts_vars = {
-        "pending": StringVar(value="0"),
-        "running": StringVar(value="0"),
-        "paused": StringVar(value="0"),
-        "stopped": StringVar(value="0"),
-        "done": StringVar(value="0"),
-        "error": StringVar(value="0"),
-        "canceled": StringVar(value="0"),
-    }
-
-    # Adiciona os contadores lado a lado
-    for col, (name, var) in enumerate(counts_vars.items()):
-        _add_count_cell(counts_frame, 0, col, name, var)
+    btn_row.pack(fill=X, pady=(0, 8))
+    ttk.Button(btn_row, text="Ambiente", bootstyle=PRIMARY,
+               command=_open_environment).pack(side=RIGHT, padx=4)
+    ttk.Button(btn_row, text="Fechar aba", bootstyle=DANGER,
+               command=lambda: _close_tab(app, page)).pack(side=RIGHT, padx=4)
+    start_btn = ttk.Button(btn_row, text="Iniciar", bootstyle=SUCCESS, command=lambda: _run_control(_start_worker))
+    stop_btn = ttk.Button(btn_row, text="Parar", bootstyle=DANGER, command=lambda: _run_control(_stop_worker))
+    pause_btn = ttk.Button(btn_row, text="Pausar", bootstyle=WARNING, command=lambda: _run_control(_pause_worker))
+    resume_btn = ttk.Button(btn_row, text="Retomar", bootstyle=INFO, command=lambda: _run_control(_resume_worker))
+    restart_btn = ttk.Button(btn_row, text="Reiniciar", bootstyle=PRIMARY, command=lambda: _run_control(_restart_worker))
+    for button in (start_btn, stop_btn, pause_btn, resume_btn, restart_btn):
+        button.pack(side=LEFT, padx=4)
 
     # Filtro e ações de fila
     actions = ttk.Frame(page)
@@ -133,13 +98,13 @@ def create_panel(app, enqueue_cb):
     actions_row2.pack(fill=X, pady=(6, 0))
 
     ttk.Label(actions_row1, text="Filtrar:").pack(side=LEFT, padx=(2, 6))
-    filt = StringVar(value="todos")
+    filt = StringVar(value="Todos")
     ttk.Combobox(
         actions_row1,
         textvariable=filt,
         state="readonly",
-        values=["pending", "error", "done", "canceled", "running", "paused", "stopped", "todos"],
-        width=12,
+        values=[*STATUS_FILTERS, "Todos"],
+        width=16,
     ).pack(side=LEFT)
 
     ttk.Button(
@@ -200,87 +165,62 @@ def create_panel(app, enqueue_cb):
         jobs_tree.column(c, width=w, anchor="w")
     jobs_tree.pack(fill=BOTH, expand=YES, pady=(8, 0))
 
-    selected_controls = ttk.Labelframe(page, text="Gestão do job selecionado", padding=6)
-    selected_controls.pack(fill=X, pady=(6, 0))
-    selected_buttons = {}
-    for label, action, style in (("Pausar selecionado", "pause", WARNING),
-                                 ("Parar selecionado", "stop", DANGER),
-                                 ("Retomar selecionado", "resume", INFO),
-                                 ("Reiniciar selecionado", "restart", PRIMARY)):
-        button = ttk.Button(
-            selected_controls, text=label, bootstyle=style, state=DISABLED,
-            command=lambda a=action: _control_selected_job(app, jobs_tree, filt, a),
-        )
-        button.pack(side=LEFT, padx=4)
-        selected_buttons[action] = button
-
-    def update_selected_controls(event=None):
-        selected = jobs_tree.selection()
-        job = next((j for j in app.worker.list_jobs()
-                    if len(selected) == 1 and j["_id"] == selected[0]), None)
-        status = job["status"] if job and job["job_type"] in ("HASH_MANIFEST", "VERIFY_FIXITY", "BUILD_BAG", "VALIDATE_BAG", "REPLICATE", "BACKUP_PLAN", "BACKUP_VERIFY") else None
-        allowed = {"pause": ("running",), "stop": ("pending", "running", "paused"),
-                   "resume": ("paused", "stopped", "error", "canceled"),
-                   "restart": ("running", "paused", "stopped", "error", "canceled", "done")}
-        for action, button in selected_buttons.items():
-            button.configure(state=NORMAL if status in allowed[action] else DISABLED)
-
-    jobs_tree.bind("<<TreeviewSelect>>", update_selected_controls)
-
-    # Mensagens
-    msg = ttk.Label(page, text="", bootstyle=INFO)
-    msg.pack(fill=X, pady=(6, 0))
-
     # Atualização periódica de estado/contagens
-    def _tick():
-        if not page.winfo_exists():
-            return
+    def _refresh_view():
         alive = app.worker.is_alive() if app.worker else False
         paused = app.worker.is_paused() if app.worker else False
         if alive and not paused:
-            state_lbl.configure(text="Em execução", bootstyle=SUCCESS)
+            state_var.set("Em execução")
+            state_style = SUCCESS
             start_btn.configure(state=DISABLED)
             stop_btn.configure(state=NORMAL)
             pause_btn.configure(state=NORMAL)
             resume_btn.configure(state=DISABLED)
         elif alive and paused:
-            state_lbl.configure(text="Pausado", bootstyle=WARNING)
+            state_var.set("Pausado")
+            state_style = WARNING
             start_btn.configure(state=DISABLED)
             stop_btn.configure(state=NORMAL)
             pause_btn.configure(state=DISABLED)
             resume_btn.configure(state=NORMAL)
         else:
-            state_lbl.configure(text="Parado", bootstyle=DANGER)
+            state_var.set("Parado")
+            state_style = DANGER
             start_btn.configure(state=NORMAL)
             stop_btn.configure(state=DISABLED)
             pause_btn.configure(state=DISABLED)
             resume_btn.configure(state=DISABLED)
 
         _refresh_jobs(app, jobs_tree, filt.get())
-        update_selected_controls()
 
         # contagens
         counts = app.worker.counts_by_status()
         for k, var in counts_vars.items():
             var.set(str(counts.get(k, 0)))
 
-        # agenda próxima atualização usando o valor configurado
-        page.after(_get_interval_ms(), _tick)
+        popup = environment["window"]
+        if popup is not None and popup.winfo_exists():
+            environment["state_label"].configure(bootstyle=state_style)
 
-    # rodapé com "Fechar aba"
-    rodape = ttk.Frame(page)
-    rodape.pack(fill=X)
-    ttk.Button(
-        rodape,
-        text="Fechar",
-        bootstyle=DANGER,
-        command=lambda: _close_tab(app, page),
-    ).pack(side=LEFT)
+    timer = {"id": None}
 
-    # primeira carga da lista
-    _refresh_jobs(app, jobs_tree, filt.get())
-    # inicia o loop de atualização
-    page.after(_get_interval_ms(), _tick)
+    def _tick():
+        if not page.winfo_exists():
+            return
+        _refresh_view()
+        timer["id"] = page.after(_get_interval_ms(), _tick)
+
+    def _cleanup(event):
+        if event.widget is not page:
+            return
+        if timer["id"] is not None:
+            page.after_cancel(timer["id"])
+        popup = environment["window"]
+        if popup is not None and popup.winfo_exists():
+            popup.destroy()
+
+    page.bind("<Destroy>", _cleanup, add="+")
+    _tick()
 
     return page
 
@@ -288,24 +228,57 @@ def create_panel(app, enqueue_cb):
 # ---------------- helpers UI ----------------
 
 
-def _control_selected_job(app, tree, filt_var, action):
-    selected = tree.selection()
-    if len(selected) != 1:
-        app._status.configure(text="Selecione um único job para gerenciar.")
-        return
-    try:
-        app.worker.control_job(selected[0], action)
-        app._status.configure(text=f"Comando {action} aplicado ao job {selected[0]}.")
-    except Exception as exc:
-        app._status.configure(text=f"Falha ao gerenciar job: {exc}")
-    _refresh_jobs(app, tree, filt_var.get())
+def _show_environment_popup(app, page, refresh_var, state_var, counts_vars, environment):
+    existing = environment["window"]
+    if existing is not None and existing.winfo_exists():
+        existing.deiconify()
+        existing.lift()
+        existing.focus_set()
+        return existing
+
+    win = Toplevel(page.winfo_toplevel())
+    win.withdraw()
+    win.title("Ambiente do Worker")
+    win.transient(page.winfo_toplevel())
+    body = ttk.Frame(win, padding=12)
+    body.pack(fill=BOTH, expand=YES)
+
+    state_row = ttk.Frame(body)
+    state_row.pack(fill=X, pady=(0, 8))
+    ttk.Label(state_row, text="Estado:").pack(side=LEFT, padx=(0, 8))
+    state_label = ttk.Label(state_row, textvariable=state_var, bootstyle={"Em execução": SUCCESS, "Pausado": WARNING, "Parado": DANGER}[state_var.get()])
+    state_label.pack(side=LEFT)
+
+    refresh_row = ttk.Frame(body)
+    refresh_row.pack(fill=X, pady=(0, 8))
+    ttk.Label(refresh_row, text="Intervalo de atualização (ms):").pack(side=LEFT, padx=(0, 8))
+    ttk.Spinbox(refresh_row, from_=200, to=60000, increment=200, textvariable=refresh_var,
+                width=8).pack(side=LEFT, padx=(0, 8))
+    ttk.Label(refresh_row, text="(mín. 200 ms, máx. 60000 ms)", bootstyle=SECONDARY).pack(side=LEFT)
+
+    info = ttk.Labelframe(body, text="Ambiente", padding=10)
+    info.pack(fill=X, pady=(0, 8))
+    _add_info(info, "JobStore", Path(app.jobstore.path).resolve())
+    _add_info(info, "Scripts", Path(app.cfg.scripts_dir).resolve())
+    _add_info(info, "PREMIS log", Path(app.cfg.premis_log).resolve())
+
+    counts_frame = ttk.Labelframe(body, text="Contagem por status", padding=10)
+    counts_frame.pack(fill=X, pady=(0, 8))
+    for column, (status, var) in enumerate(counts_vars.items()):
+        _add_count_cell(counts_frame, 0, column, STATUS_LABELS[status], var)
+    ttk.Button(body, text="Fechar", bootstyle=DANGER, command=win.destroy).pack(side=RIGHT)
+
+    environment.update(window=win, state_label=state_label)
+    center_window(win, page)
+    win.deiconify()
+    return win
 
 
 def _add_info(parent, label, value):
     row = ttk.Frame(parent)
     row.pack(fill=X, pady=2)
     ttk.Label(row, text=f"{label}:", width=14, anchor="e").pack(side=LEFT, padx=(0, 8))
-    ttk.Label(row, text=str(value), anchor="w").pack(side=LEFT)
+    ttk.Label(row, text=str(value), anchor="w", wraplength=680).pack(side=LEFT)
 
 
 def _add_count_row(parent, name, var):
@@ -317,7 +290,7 @@ def _add_count_row(parent, name, var):
 
 def _add_count_cell(parent, row, col, name, var):
     """Adiciona um contador (label + valor) em uma célula da grid."""
-    ttk.Label(parent, text=f"{name}:", width=10, anchor="e").grid(row=row * 2, column=col, padx=4, pady=(0, 2))
+    ttk.Label(parent, text=f"{name}:", width=12, anchor="e").grid(row=row * 2, column=col, padx=4, pady=(0, 2))
     ttk.Entry(parent, textvariable=var, width=6, state="readonly", justify="center").grid(
         row=row * 2 + 1, column=col, padx=4
     )
@@ -327,7 +300,7 @@ def _add_count_cell(parent, row, col, name, var):
 def _refresh_jobs(app, tree, status_filter):
     selected = tree.selection()
     tree.delete(*tree.get_children())
-    status = None if status_filter == "todos" else status_filter
+    status = None if status_filter in ("Todos", "todos") else STATUS_FILTERS.get(status_filter, status_filter)
     jobs = app.worker.list_jobs(status=status)
     for j in jobs:
         jid = j.get("_id", "")

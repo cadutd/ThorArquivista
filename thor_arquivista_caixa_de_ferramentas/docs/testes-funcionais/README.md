@@ -1,0 +1,76 @@
+# Catálogo dos testes funcionais
+
+Documentação dos **210 testes em 14 arquivos**, revisada em 20/12/2026. Inclui testes funcionais com arquivos e processos reais e os testes unitários e de componentes que sustentam esses fluxos. A contagem é de métodos `test_*`; subtestes e combinações de parâmetros não são contados como métodos adicionais.
+
+Cada caso informa identificador, objetivo, preparação específica, procedimento, condições de saída, referência ao código e comando individual. A preparação comum de cada módulo complementa as condições individuais. A documentação descreve o que as asserções existentes verificam, sem transformar o nome do método em garantia adicional.
+
+## Organização
+
+| Módulo funcional | Arquivo de testes | Casos |
+|---|---|---:|
+| [Montagem das telas de backup](test_backup_gui.md) | `test_backup_gui.py` | 3 |
+| [Editor de planos JSON](test_backup_plan_editor.md) | `test_backup_plan_editor.py` | 17 |
+| [Backup: recuperação e ciclo de vida](test_backup_worker_lifecycle.md) | `test_backup_worker_lifecycle.py` | 19 |
+| [Profiles BagIt na interface](test_bag_profile_ui.md) | `test_bag_profile_ui.py` | 9 |
+| [Geração de pacotes BagIt](test_build_bag_lifecycle.md) | `test_build_bag_lifecycle.py` | 22 |
+| [Cópia validada](test_copy_lifecycle.md) | `test_copy_lifecycle.py` | 22 |
+| [Fixidez: checkpoint e controles](test_fixity_lifecycle.md) | `test_fixity_lifecycle.py` | 18 |
+| [Geração de manifestos](test_hash_manifest.md) | `test_hash_manifest.py` | 20 |
+| [Persistência e limite de logs](test_jobstore.md) | `test_jobstore.py` | 2 |
+| [Layout e relatórios do backup](test_preservation_backup_layout.md) | `test_preservation_backup_layout.py` | 11 |
+| [Integração entre scripts de preservação](test_preservation_backup_scripts.md) | `test_preservation_backup_scripts.py` | 16 |
+| [Validação de pacotes BagIt](test_validate_bag_lifecycle.md) | `test_validate_bag_lifecycle.py` | 23 |
+| [Fixidez: acesso, rede e caminhos Windows](test_verify_fixity.md) | `test_verify_fixity.py` | 8 |
+| [Controle do Worker e processos filhos](test_worker_control.md) | `test_worker_control.py` | 20 |
+
+## Preparação do ambiente
+
+Executar os comandos na pasta `thor_arquivista_caixa_de_ferramentas`, com o Python e as dependências de `requirements.txt` disponíveis. A suíte usa `unittest`, sem exigir pytest. SQLite e Tkinter dependem da distribuição Python utilizada. Não há exigência de Docker nem serviços externos para estes casos.
+
+```powershell
+python -B -m unittest discover -s tests -v
+python -B tests/run_backup_tests_html.py
+```
+
+O segundo comando executa a suíte e grava [o relatório HTML](../../tests/reports/backup_tests_report.html). Ele inclui os campos do catálogo, status, duração e detalhes de falhas. O relatório é um artefato de execução, não a especificação estática dos testes.
+
+## Como interpretar resultados e códigos
+
+- **PASS / ok:** todas as asserções passaram. Em testes negativos, uma exceção esperada ou um script com retorno diferente de zero é justamente a saída correta.
+- **FAIL:** uma asserção não foi satisfeita; **ERROR:** ocorreu exceção não esperada; **SKIP:** o cenário não foi executado por uma condição expressa no teste.
+- Na suíte documentada, a geração de manifesto espera `0` para sucesso e `1` para os cenários negativos exercitados. Fixidez distingue `1` para divergência/erro de leitura e `2` nos erros de entrada/publicação testados. Validação BagIt usa `2` para pacote inválido e `3` para erro operacional exercitado. Backup usa `75` para pausa cooperativa e `2` para falha nos casos que os verificam. Consulte cada caso: estes números não são um contrato universal de todos os scripts.
+- Fila (`pending/running/paused/stopped/canceled/done/error`) e checkpoint (`RUNNING/PAUSED/STOPPED/CANCELED/COMPLETED/FAILED/...`) são estados diferentes, verificados separadamente quando o teste contém asserções para ambos.
+- A fixidez com divergência pode concluir o job como `done` com aviso; a validação BagIt inválida é verificada como job `error` nos seus testes de ciclo de vida.
+
+## Isolamento e limpeza
+
+Os testes que gravam dados usam `TemporaryDirectory`, com arquivos, planos, fila e logs isolados. Fakes não acessam os exemplos de caminhos D:/E: do editor. Os testes de Worker encerram o Worker no teardown, aguardam até 8 segundos e verificam que a thread terminou. Wrappers temporários executam lógica real de produção, acrescentando barreiras e contadores para controlar o momento da pausa/falha; isso não equivale a simular toda a operação.
+
+As janelas Tk são ocultas, destruídas no cleanup/finally; os testes também limpam o singleton de estilo e assinantes do ttkbootstrap. Os dados temporários são removidos ao final; para diagnóstico posterior, preserve stdout/stderr e o HTML. Não é necessário fornecer acervos de produção, editar jobs_db.json ou executar o app.py para rodar a suíte.
+
+## Restrições e condições de SKIP
+
+- Testes de Tk real são ignorados se não conseguirem inicializar a janela; importar uma dependência ausente pode gerar ERROR antes dessa condição.
+- O teste real de caminho longo só roda no Windows. Ele usa disco local; os testes UNC e de rede restantes usam strings e falhas simuladas.
+- O cenário de symlink é ignorado se `os.symlink` não for permitido. Hardlinks de BagIt usam `os.link` real no teste específico, sem uma condição própria de SKIP.
+- As barreiras são liberadas por arquivos como release/finish; tempos de espera são limites para detectar travamentos. Uma máquina lenta pode exigir investigação do timeout; não se deve tratar timeout como PASS.
+- Não execute várias instâncias da suíte simultaneamente no mesmo interpretador: alguns casos substituem sys.argv, funções globais e componentes Tk. A suíte usa isolamento por teste e execução sequencial do unittest.
+
+## Evidência de execução
+
+Na validação da tela do Worker em 20/12/2026, a suíte executou 210 testes em 94,979 s: 209 passaram, zero falhas, zero erros e um SKIP (symlink indisponível). Testes Tk e caminho longo Windows passaram naquela execução. Uma edição desta documentação não constitui nova execução; consulte a data e o resultado do HTML para evidência atual.
+
+## Limites de cobertura
+
+Este catálogo cobre todos os métodos automatizados encontrados, não todas as funcionalidades desejáveis. Não foram identificados testes diretos para análise/tratamento/exclusão de duplicatas, conversor PREMIS e painel de eventos PREMIS. Não atribua cobertura a esses fluxos a partir de testes de hashes ou eventos emitidos pelo backup. Veja a [análise de cobertura](../analise-cobertura-funcional.md).
+
+## Manutenção
+
+A fonte das descrições é [tests/functional_test_catalog.json](../../tests/functional_test_catalog.json), indexada pelo ID completo do unittest. O gerador lê a AST dos testes, sem importá-los, confere campos obrigatórios e correspondência exata dos IDs e produz este índice e um arquivo por módulo.
+
+```powershell
+python -B tools/generate_functional_test_docs.py
+python -B tools/generate_functional_test_docs.py --check
+```
+
+Ao adicionar, remover ou renomear um teste, atualize o catálogo e a configuração de módulo no gerador se necessário. Ao mudar dados, etapas ou asserções, revise a descrição; a checagem automática detecta IDs e arquivos desatualizados, mas não substitui revisão semântica. O mesmo catálogo alimenta os metadados do relatório HTML.

@@ -38,6 +38,7 @@ class HtmlResult(unittest.TextTestResult):
                 "detail": detail,
                 "purpose": meta.get("purpose", ""),
                 "preconditions": meta.get("preconditions", ""),
+                "procedure": meta.get("procedure", ""),
                 "postconditions": meta.get("postconditions", ""),
             }
         )
@@ -105,6 +106,7 @@ def write_report(result: HtmlResult, elapsed: float) -> None:
             f"        <td>{html.escape(record['test'])}</td>\n"
             f"        <td>{html.escape(record['purpose'])}</td>\n"
             f"        <td>{html.escape(record['preconditions'])}</td>\n"
+            f"        <td>{html.escape(record['procedure'])}</td>\n"
             f"        <td>{html.escape(record['postconditions'])}</td>\n"
             f"        <td class=\"{status_class(record['status'])}\">{html.escape(record['status'])}</td>\n"
             f"        <td>{record['duration']:.3f}s</td>\n"
@@ -134,11 +136,12 @@ pre { white-space: pre-wrap; margin: 0; font-size: 12px; }
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <title>Relatório de Testes - Backup Preservacional</title>
+  <title>Relatório de Testes - Thor Arquivista</title>
   <style>{css}</style>
 </head>
 <body>
-  <h1>Relatório de Testes - Backup Preservacional</h1>
+  <h1>Relatório de Testes - Thor Arquivista</h1>
+  <p><a href="../../docs/testes-funcionais/README.md">Catálogo completo: preparação, procedimentos e limites dos testes</a></p>
   <div>Gerado em {html.escape(generated)}</div>
   <div class="{'status-ok' if ok else 'status-bad'}">Resultado: {'OK' if ok else 'FALHOU'}</div>
   <div class="summary">
@@ -161,6 +164,7 @@ pre { white-space: pre-wrap; margin: 0; font-size: 12px; }
         <th>Teste</th>
         <th>Finalidade</th>
         <th>Pré-condições</th>
+        <th>Como é feito</th>
         <th>Pós-condições</th>
         <th>Status</th>
         <th>Duração</th>

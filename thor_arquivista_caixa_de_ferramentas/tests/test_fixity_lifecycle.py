@@ -333,18 +333,16 @@ raise SystemExit(verify_fixity.main())
             tree.selection_set(self.jid)
             def enabled(label):
                 window.update()
-                return str(buttons[label + " selecionado"].cget("state")) == "normal"
+                return str(buttons[label].cget("state")) == "normal"
             self.wait_for(lambda: enabled("Pausar"))
-            buttons["Pausar selecionado"].invoke()
+            buttons["Pausar"].invoke()
             self.assertEqual(self.store.get_job_status(self.jid), "paused")
             self.wait_for(lambda: enabled("Retomar"))
-            buttons["Retomar selecionado"].invoke()
-            buttons["Parar selecionado"].invoke()
+            buttons["Retomar"].invoke()
+            buttons["Parar"].invoke()
             self.assertEqual(self.store.get_job_status(self.jid), "stopped")
-            self.wait_for(lambda: enabled("Retomar"))
-            buttons["Retomar selecionado"].invoke()
             self.wait_for(lambda: enabled("Reiniciar"))
-            buttons["Reiniciar selecionado"].invoke()
+            buttons["Reiniciar"].invoke()
             self.finish()
         finally:
             window.destroy()

@@ -414,6 +414,8 @@ O script retorna `0` quando o pacote é válido e `2` quando encontra inconsist�
 
 ## `incremental_backup_from_fixity.py`
 
+**Legado: descontinuado na interface em 20/12/2026.** O script foi preservado para compatibilidade com comandos e jobs existentes. Para backups gerenciados pelo Thor, use **Backup Preservacional**; este script não oferece a mesma conferência de hashes, publicação transacional e versionamento.
+
 Aplica um backup incremental usando o relatório TXT estruturado emitido por `verify_fixity.py`.
 Nos relatórios novos, registros `OK` são omitidos da seção TSV para reduzir o tamanho do arquivo. O script continua aceitando relatórios antigos que tenham linhas `OK`, ignorando-as.
 

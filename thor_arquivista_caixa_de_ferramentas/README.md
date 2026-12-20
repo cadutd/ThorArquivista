@@ -20,7 +20,6 @@ O aplicativo usa Tkinter com `ttkbootstrap`, executa tarefas em fila local e gra
 - [Tarefas > Validar Pacote BagIt](#tarefas--validar-pacote-bagit)
 - [Tarefas > Copiar](#tarefas--copiar)
 - [Tarefas > Backup Preservacional](#tarefas--backup-preservacional)
-- [Tarefas > Backup Incremental por Fixidez](#tarefas--backup-incremental-por-fixidez)
 - [Tarefas > Editar Plano de Backup](#tarefas--editar-plano-de-backup)
 - [Tarefas > Duplicatas > Análise de Duplicatas](#tarefas--duplicatas--análise-de-duplicatas)
 - [Tarefas > Duplicatas > Tratamento de Duplicatas](#tarefas--duplicatas--tratamento-de-duplicatas)
@@ -164,14 +163,7 @@ Exemplo por linha de comando:
 python scripts/hash_files.py --raiz "D:/acervo" --saida "D:/acervo/manifest-sha256.txt" --algo sha256 --ignore-hidden --progress
 ```
 
-Somente a tela **Visualização > Controle do Worker** oferece a gestão dos jobs.
-Na lista dessa tela, selecione um job de Gerar Manifesto e use **Pausar selecionado**,
-**Parar selecionado**, **Retomar selecionado** ou **Reiniciar selecionado**.
-A tela Gerar Manifesto apenas configura e enfileira novas gerações.
-Pausar suspende o processo; Retomar continua o mesmo
-processo se ele estiver pausado, ou usa o checkpoint se estiver parado, cancelado
-ou com erro. Reiniciar recalcula todos os arquivos. Os controles atuam no job
-selecionado, preservando os demais jobs da fila.
+A tela Gerar Manifesto apenas configura e enfileira novas gerações. Os botões do topo de **Visualização > Controle do Worker** controlam o Worker e sua fila: Pausar suspende a execução, Retomar continua o processo pausado e Parar encerra o processamento. Reiniciar reenfileira os jobs recuperáveis e recalcula os arquivos. Não há controles individuais no rodapé; retomadas por checkpoint continuam disponíveis pela CLI com `--resume`.
 
 O checkpoint `<saida>.checkpoint.sqlite3` guarda os hashes concluídos. Ao retomar,
 arquivos novos ou alterados são calculados novamente e arquivos removidos deixam
@@ -200,11 +192,7 @@ Campos principais:
 - **Itens por lista no log**: limita quantos caminhos aparecem em cada lista no log do Worker; use `0` para listar tudo.
 - **Relatório completo**: caminho opcional para gravar o TXT completo. Se ficar vazio, usa `<nome-do-manifesto>.fixity-report.txt` ao lado do manifesto (sem a extensão `.txt` do manifesto no nome base).
 
-A tela Verificar Fixidez apenas configura e enfileira a verificação. Para pausar,
-parar, retomar ou reiniciar, selecione o job na tela **Controle do Worker**.
-Pausar suspende o processo; Retomar continua a execução suspensa ou reutiliza os
-resultados válidos de uma execução parada, com erro ou cancelada. Reiniciar
-verifica todos os arquivos novamente.
+A tela Verificar Fixidez apenas configura e enfileira a verificação. Use os controles globais do topo de **Controle do Worker** para pausar, retomar o processo pausado, parar ou reiniciar. Reiniciar verifica os arquivos novamente. Para reutilizar checkpoint de uma execução parada, use `--resume` na CLI.
 
 O checkpoint `<relatório>.checkpoint.sqlite3` é salvo por arquivo. Ao retomar,
 arquivos alterados são verificados novamente; ausências e erros de leitura nunca
@@ -234,7 +222,7 @@ Se a busca por extras falhar após as tentativas aplicáveis, o relatório indic
 
 As contagens e seções são exibidas mesmo quando o valor é `0`; listas vazias aparecem como `Nenhum`.
 
-Para evitar travamentos e excesso de escrita em disco, listas grandes são compactadas no log do Worker. A execução grava um relatório TXT completo e informa o caminho no log. Esse TXT inclui uma seção estruturada em TSV, com `status`, `path`, `expected_hash`, `actual_hash` e `detail`, usada pelo backup incremental por fixidez.
+Para evitar travamentos e excesso de escrita em disco, listas grandes são compactadas no log do Worker. A execução grava um relatório TXT completo e informa o caminho no log. Esse TXT inclui uma seção estruturada em TSV, com `status`, `path`, `expected_hash`, `actual_hash` e `detail`, mantida por compatibilidade com o script legado de reposição por relatório de fixidez, retirado da interface.
 
 Quando a execução encontra divergências de fixidez, o Worker registra **Concluído com divergências de fixidez** em vez de tratar o caso como falha operacional do script.
 
@@ -314,11 +302,7 @@ python scripts/build_bag.py "D:/acervo/fonte" "D:/bags/bag_001" --algo sha256 --
 
 Durante a transferência e a geração do manifesto do payload, o progresso é registrado em marcos de 5%.
 
-A tela Gerar Pacote BagIt apenas configura e enfileira a construção. Na tela
-**Controle do Worker**, selecione o job para pausar, parar, retomar pelo checkpoint
-ou reiniciar. Pausar mantém o mesmo processo; Retomar reaproveita transferências
-confirmadas e refaz as que tenham origem ou cópia alterada. Reiniciar cria uma
-nova área de trabalho e refaz a construção.
+A tela Gerar Pacote BagIt apenas configura e enfileira a construção. Os controles globais do topo de **Controle do Worker** permitem pausar, retomar o processo pausado, parar e reiniciar. Reiniciar cria uma nova área de trabalho e refaz a construção. Na CLI, `--resume` reaproveita transferências confirmadas e refaz as que tenham origem ou cópia alterada.
 
 O pacote é montado em uma pasta temporária ao lado do destino e só é publicado
 depois de conferir payload, manifestos e tags. O checkpoint fica em
@@ -348,11 +332,7 @@ Campos principais:
 - **Mostrar progresso**: registra andamento no log do job em marcos de 5%, com quantidade verificada e restante.
 - **Relatório completo**: arquivo TXT fora do pacote. Se omitido, usa `<caminho-do-pacote>.validation-report.txt`.
 
-A tela Validar Pacote BagIt apenas configura e enfileira a validação. Para pausar,
-parar, retomar ou reiniciar, selecione o job no **Controle do Worker**. Pausar
-suspende o processo; Retomar continua o processo pausado ou reaproveita hashes
-confirmados do checkpoint de uma execução interrompida. Reiniciar valida todos
-os arquivos novamente.
+A tela Validar Pacote BagIt apenas configura e enfileira a validação. Use os controles globais do topo de **Controle do Worker** para pausar, retomar o processo pausado, parar ou reiniciar. Reiniciar valida todos os arquivos novamente. A CLI aceita `--resume` para reutilizar hashes confirmados de uma execução interrompida.
 
 A validação não modifica o pacote. O checkpoint fica ao lado do relatório, com
 o sufixo `.checkpoint.sqlite3`, e a trava usa `.lock`. A estrutura e a busca de
@@ -393,12 +373,7 @@ python scripts/replicate_storage.py --fonte "D:/acervo" --destino "E:/backup_1" 
 
 O progresso da cópia e da verificação é registrado em marcos de 5%.
 
-A tela Copiar apenas configura e enfileira a operação. Para pausar, parar,
-retomar ou reiniciar, selecione o job no **Controle do Worker**. Pausar mantém o
-mesmo processo; Retomar reaproveita cópias confirmadas de arquivos inalterados e
-refaz as cópias modificadas. Reiniciar refaz a operação sem aproveitar o cache.
-Cada destino tem seu próprio checkpoint, permitindo retomar mesmo após uma
-falha em apenas um dos destinos.
+A tela Copiar apenas configura e enfileira a operação. Use os controles globais do topo de **Controle do Worker** para pausar, retomar o processo pausado, parar ou reiniciar. Reiniciar refaz a operação sem aproveitar o cache. Na CLI, `--resume` reaproveita cópias confirmadas e reavalia arquivos modificados. Cada destino tem seu próprio checkpoint.
 
 Os auxiliares ficam na pasta irmã `<destino>.thor-copy/`: `copy.checkpoint.sqlite3`,
 `copy.lock`, `manifest-sha256.txt` e `copy-report.txt`. Isso evita substituir um
@@ -482,7 +457,7 @@ E:/Backup/
 
 `thor-backup` é um nome reservado. Nomes de origem que colidam após normalização, inclusive diferenças apenas de maiúsculas e minúsculas, são recusados. Origem e destino não podem estar contidos um no outro. Destinos da estrutura anterior não são convertidos automaticamente: escolha um novo destino para iniciar nesse formato, mantendo o backup existente preservado.
 
-A gestão de `BACKUP_PLAN` e `BACKUP_VERIFY` ocorre somente no **Controle do Worker**. Pausar suspende a árvore de processos; Parar encerra os processos e preserva os checkpoints; Retomar continua a mesma execução lógica; Reiniciar começa uma nova execução e descarta o cache de hashes, preservando arquivos e versões anteriores. O ID do job permanece o mesmo.
+A gestão de `BACKUP_PLAN` e `BACKUP_VERIFY` ocorre pelos controles globais do topo de **Controle do Worker**. Pausar suspende a árvore de processos; Retomar continua o Worker pausado; Parar encerra o processamento e preserva checkpoints; Reiniciar reenfileira jobs recuperáveis e começa nova execução, preservando arquivos e versões anteriores. Retomadas por checkpoint após parada continuam disponíveis pela CLI com `--resume`.
 
 O plano é fixado ao enfileirar, incluindo destino e origens. Editar seu JSON depois não muda o job. A tela de backup apenas valida, enfileira e consulta o histórico; destino e nome refletem o plano. Uma trava por repositório impede backup e verificação simultâneos. O diário em `thor-backup/checkpoints/operations/` permite recuperar publicações interrompidas sem tratar cópias parciais como versões válidas.
 
@@ -558,54 +533,11 @@ As listas completas ficam no TXT, sem ampliar o log do Worker com todos os arqui
 
 Veja o [exemplo completo do relatório e as opções dos scripts](scripts/README.md#backup_planpy). Os relatórios CSV de execuções anteriores continuam disponíveis no histórico; novas execuções geram o TXT.
 
-### Tarefas > Backup Incremental por Fixidez
-
-Script usado: `scripts/incremental_backup_from_fixity.py`
-
-![Painel Backup Incremental por Fixidez](docs/images/panel-incremental-backup-fixity.png)
-
-Aplica um backup incremental usando como entrada o relatório TXT estruturado gerado por **Verificar Fixidez**. A rotina copia da origem para o destino apenas os registros com status `MISSING`, `CORRUPT` ou `ERROR`.
-Registros `OK` não são gravados nos relatórios novos de fixidez para reduzir o tamanho do arquivo; relatórios antigos que ainda contenham `OK` continuam sendo aceitos e esses registros são ignorados.
-
-Campos principais:
-
-- **Relatório de fixidez**: TXT emitido por `verify_fixity.py`, contendo a seção `Dados estruturados para backup incremental`.
-- **Pasta origem do backup**: pasta com os arquivos íntegros que serão usados para recompor o destino.
-- **Pasta destino**: pasta que será atualizada.
-- **Relatório da aplicação**: TXT opcional com o resultado do incremental.
-- **Simular sem copiar**: executa a análise e gera relatório sem alterar o destino.
-- **Mostrar progresso**: registra andamento em marcos de 5%.
-
-Regras por status:
-
-- `OK`: ignorado.
-- `MISSING`: copia da origem para o destino.
-- `CORRUPT`: substitui no destino pelo arquivo da origem.
-- `ERROR`: tenta copiar novamente da origem.
-- `EXTRA`: reportado, mas não excluído automaticamente.
-- `SCAN_ERROR`: falha na enumeração de diretórios; ignorado pelo incremental, pois não representa um arquivo a copiar. Corrija o acesso e execute novamente a verificação para obter a relação completa de extras.
-
-Exemplo por linha de comando:
-
-```bash
-python scripts/incremental_backup_from_fixity.py --relatorio-fixidez "D:/acervo/verify_fixity_report.txt" --origem "D:/origem" --destino "E:/backup" --progress
-```
-
-Exemplo de saída:
-
-```text
-=== Backup incremental por relatório de fixidez ===
-Registros lidos: 4
-Registros OK ignorados: 0
-Registros EXTRA ignorados: 1
-Arquivos candidatos a copiar: 3
-Arquivos copiados: 3
-Arquivos ausentes na origem: 0
-Caminhos inválidos no relatório: 0
-Falhas de cópia: 0
-```
+**Opção descontinuada na interface:** em 20/12/2026, Backup Incremental por Fixidez foi retirado do menu Tarefas. Use **Backup Preservacional**, que já realiza cópias incrementais e recompõe arquivos ausentes ou corrompidos do destino, com conferência de hashes, versionamento e recuperação de interrupções. O script legado e o tipo de job permanecem disponíveis para compatibilidade; consulte o [manual dos scripts](scripts/README.md#incremental_backup_from_fixitypy).
 
 ### Tarefas > Editar Plano de Backup
+
+Os popups de adicionar/editar origem, mensagens e seletores de arquivos e pastas são centralizados na área útil do monitor da janela do editor no Windows, incluindo monitores com coordenadas negativas.
 
 Tela separada para criar e editar o arquivo JSON usado pelo backup preservacional.
 
@@ -768,15 +700,18 @@ Script direto: nenhum. O painel controla o `Worker` e o `JobStore`.
 Uso:
 
 - iniciar, parar, pausar, retomar e reiniciar o worker;
-- ver contadores por status;
-- listar jobs por status; o filtro inicial é **todos**;
-- selecionar um job de Gerar Manifesto, Verificar Fixidez, Gerar Pacote BagIt, Validar Pacote BagIt, Copiar, Backup Preservacional ou Verificar integridade do backup para pausar, parar, retomar pelo checkpoint ou reiniciar;
+- abrir **Ambiente**, no canto superior direito, para consultar Estado, Intervalo de atualização (ms), caminhos de JobStore/Scripts/PREMIS e Contagem por status;
+- listar jobs por status; o filtro inicial é **Todos**;
 - cancelar jobs pendentes;
 - executar ações em lote por seletor, como reenfileirar jobs com erro, reenfileirar todos e limpar jobs por status;
 - limpar jobs pendentes, em execução, concluídos, com erro ou cancelados;
 - abrir logs detalhados de cada job;
 - copiar logs para a área de transferência;
 - exportar o conteúdo atual da janela de logs para um arquivo `.txt`.
+
+Os cinco botões do topo controlam o Worker e a fila, sem depender da seleção na grade. Retomar continua o Worker pausado; após Parar, Reiniciar reenfileira os jobs recuperáveis. Os controles do rodapé foram removidos. O botão **Fechar aba** fica no topo e fecha a tela e seu popup Ambiente, mantendo o Worker em funcionamento.
+
+O popup Ambiente é centralizado no monitor da janela principal, pode permanecer aberto enquanto os controles são usados e atualiza os valores automaticamente. As contagens são **Pendentes, Em execução, Pausados, Parados, Concluídos, Com erro e Cancelados**. O combo **Filtrar** usa esses mesmos rótulos e a opção **Todos**; o botão **Ambiente** tem a mesma cor de **Reiniciar**. O intervalo configurado continua válido ao fechar e reabrir o popup.
 
 A janela de logs faz auto-refresh incremental e usa intervalo mínimo de 5 segundos para reduzir leitura de disco e evitar travamentos em execuções longas.
 
@@ -796,7 +731,6 @@ A interface gráfica usa estes scripts:
 | Validar Pacote BagIt | `scripts/validate_bag.py` |
 | Copiar | `scripts/replicate_storage.py` |
 | Backup Preservacional | `scripts/backup_plan.py` |
-| Backup Incremental por Fixidez | `scripts/incremental_backup_from_fixity.py` |
 | Backup Preservacional > Verificar integridade | `scripts/backup_verify.py` |
 | Editar Plano de Backup | nenhum script direto; cria/edita JSON |
 | Análise de Duplicatas | `scripts/duplicate_finder.py` |
@@ -831,6 +765,8 @@ Use `--sem-atalho` quando quiser gerar apenas o `.bat`. Sem o atalho, o arquivo 
 
 ## Testes
 
+Consulte o [catálogo completo dos testes](docs/testes-funcionais/README.md) para a descrição individual de cada cenário, com condições de entrada, procedimento, resultados esperados e comandos de execução.
+
 A suíte de testes cobre:
 
 - criação e edição do plano JSON de backup;
@@ -857,7 +793,7 @@ Saída principal:
 tests/reports/backup_tests_report.html
 ```
 
-O relatório lista cada teste executado com finalidade, pré-condições, pós-condições, status, duração e detalhes.
+O relatório lista cada teste executado com finalidade, pré-condições, procedimento, pós-condições, status, duração e detalhes.
 
 Para executar apenas os testes de caminhos longos e falhas de acesso da verificação de fixidez:
 

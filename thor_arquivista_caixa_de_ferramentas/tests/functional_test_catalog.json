@@ -1,0 +1,1262 @@
+{
+  "test_hash_manifest.HashManifestTests.test_all_algorithms_and_sorted_relative_paths": {
+    "purpose": "Gerar hashes corretos e caminhos relativos ordenados em todos os algoritmos da tela.",
+    "preconditions": "Origem com z.txt=b'z', a.bin=b'a' e sub/ação com espaços.txt=b'acao'.",
+    "procedure": "Para cada valor de panel.ALGOS, executar a CLI real com dois workers e progresso; ler as linhas do manifesto e recalcular os hashes de referência.",
+    "postconditions": "Retorno 0; exatamente três entradas, em ordem alfabética, com digest igual ao conteúdo de cada arquivo."
+  },
+  "test_hash_manifest.HashManifestTests.test_empty_directory_and_output_artifacts_are_excluded": {
+    "purpose": "Excluir os próprios auxiliares da geração e aceitar origem vazia.",
+    "preconditions": "Pasta de origem vazia; caminho do manifesto dentro dela.",
+    "procedure": "Executar a CLI; criar <saída>.partial contendo texto e executar novamente com --resume.",
+    "postconditions": "Ambas as execuções retornam 0 e o manifesto permanece vazio; o parcial não aparece como dado."
+  },
+  "test_hash_manifest.HashManifestTests.test_hidden_extension_size_and_pattern_filters": {
+    "purpose": "Aplicar filtros combinados de extensão, ocultos, tamanho e padrão.",
+    "preconditions": "sub contém TXT de 1, 4 e 8 bytes e JPG de 4 bytes; .hidden contém TXT de 4 bytes.",
+    "procedure": "Executar com include-ext=txt, ignore-hidden, min-size=2, max-size=6 e pattern=sub/*; repetir com exclude-ext=txt e ignore-hidden.",
+    "postconditions": "Primeiro manifesto contém somente sub/a.txt; segundo contém somente sub/photo.jpg; retorno 0."
+  },
+  "test_hash_manifest.HashManifestTests.test_resume_reuses_only_unchanged_files_and_drops_removed_paths": {
+    "purpose": "Reutilizar apenas hashes válidos ao retomar e retirar arquivos removidos.",
+    "preconditions": "Manifesto inicial de same.txt, change.txt e remove.txt.",
+    "procedure": "Gerar; trocar old por new em change.txt, criar new.txt, excluir remove.txt e executar --resume.",
+    "postconditions": "Log informa um hash reutilizado; três entradas same/change/new; hash de change corresponde a new; removido não consta."
+  },
+  "test_hash_manifest.HashManifestTests.test_restart_recalculates_every_file": {
+    "purpose": "Forçar recálculo completo por reinício explícito.",
+    "preconditions": "Origem com a.txt e geração anterior concluída.",
+    "procedure": "Executar geração, --resume e --restart em sequência.",
+    "postconditions": "Retomada informa um hash reutilizado; reinício informa zero; todas as chamadas retornam 0."
+  },
+  "test_hash_manifest.HashManifestTests.test_changed_configuration_invalidates_checkpoint": {
+    "purpose": "Invalidar o checkpoint ao trocar a configuração de algoritmo.",
+    "preconditions": "Geração anterior SHA-256 de a.txt.",
+    "procedure": "Executar --resume com --algo sha512.",
+    "postconditions": "Retorno 0; zero hashes reutilizados; digest de a.txt tem 128 caracteres."
+  },
+  "test_hash_manifest.HashManifestTests.test_hash_failure_preserves_previous_manifest_and_returns_error": {
+    "purpose": "Preservar manifesto anterior diante de erro de leitura.",
+    "preconditions": "a.txt existente e saída contendo manifesto anterior.",
+    "procedure": "Chamar main com sys.argv controlado e hash_file simulando PermissionError.",
+    "postconditions": "main retorna 1; texto anterior permanece intacto."
+  },
+  "test_hash_manifest.HashManifestTests.test_source_change_during_hash_fails_without_publishing": {
+    "purpose": "Rejeitar origem alterada durante o cálculo do hash.",
+    "preconditions": "a.txt=old e saída contendo anterior.",
+    "procedure": "Substituir hash_file por função que calcula o digest real e depois grava changed na origem; chamar main.",
+    "postconditions": "Retorno 1; saída anterior preservada; arquivo de origem contém changed, confirmando a mutação injetada."
+  },
+  "test_hash_manifest.HashManifestTests.test_invalid_source_preserves_output": {
+    "purpose": "Rejeitar origem inexistente sem destruir a saída.",
+    "preconditions": "Manifesto anterior existente; caminho de origem missing inexistente.",
+    "procedure": "Executar o script em subprocesso com a raiz inválida.",
+    "postconditions": "Código diferente de zero e saída ainda contém anterior."
+  },
+  "test_hash_manifest.HashManifestTests.test_scan_failure_does_not_publish_incomplete_manifest": {
+    "purpose": "Não publicar manifesto parcial quando a enumeração falha.",
+    "preconditions": "Saída anterior existente.",
+    "procedure": "Chamar main com iter_files simulando PermissionError.",
+    "postconditions": "Retorno 1; manifesto anterior preservado."
+  },
+  "test_hash_manifest.HashManifestTests.test_failure_publishing_preserves_previous_manifest_and_checkpoint": {
+    "purpose": "Preservar saída e reutilizar checkpoint após falha de publicação.",
+    "preconditions": "a.txt existente e manifesto anterior.",
+    "procedure": "Simular OSError em os.fsync na chamada de main; retirar a simulação e executar CLI --resume.",
+    "postconditions": "Falha inicial retorna 1 e preserva anterior; retomada tem retorno 0 e reutiliza um hash."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_manifest_pause_and_resume_same_process": {
+    "purpose": "Pausar e continuar a geração no processo em execução.",
+    "preconditions": "Fixture de ciclo de vida: a.txt concluído no SQLite, b.txt bloqueado pela barreira e manifesto anterior.",
+    "procedure": "Iniciar job, guardar objeto do processo, pausar, liberar barreira e aguardar 0,2 s; retomar e finalizar.",
+    "postconditions": "Enquanto pausado há um hash salvo, estado paused e saída anterior; ao final job done, manifesto correto e processo original termina com código 0."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_manifest_stop_and_resume_checkpoint_in_new_process": {
+    "purpose": "Retomar geração parada usando o checkpoint.",
+    "preconditions": "Job bloqueado em b.txt, com hash de a.txt persistido.",
+    "procedure": "Parar o job, aguardar liberação do ativo, verificar estado e saída; retomar e liberar barreira.",
+    "postconditions": "Estado intermediário stopped, um hash salvo e manifesto anterior; conclusão done; a.txt tem uma tentativa e b.txt duas."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_manifest_restart_discards_checkpoint": {
+    "purpose": "Descartar o checkpoint ao reiniciar job pausado.",
+    "preconditions": "Job com a.txt salvo e b.txt bloqueado.",
+    "procedure": "Pausar, solicitar restart e liberar a barreira.",
+    "postconditions": "Job done e manifesto correto; contador mostra duas leituras de a.txt."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_manifest_stop_does_not_stop_other_jobs": {
+    "purpose": "Parar um manifesto sem interromper outros jobs da fila.",
+    "preconditions": "Primeiro job bloqueado; segundo manifesto pendente, em outra raiz com c.txt.",
+    "procedure": "Parar apenas o primeiro e aguardar o segundo concluir.",
+    "postconditions": "Segundo done, primeiro stopped e thread do Worker permanece ativa."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_duplicate_output_is_rejected_by_ui_and_script_lock": {
+    "purpose": "Bloquear duas gerações para a mesma saída.",
+    "preconditions": "Primeiro job detém a trava e está bloqueado em b.txt.",
+    "procedure": "Tentar enfileirar o mesmo payload e executar simultaneamente a CLI direta; depois liberar o primeiro.",
+    "postconditions": "Painel lança ValueError contendo ativo; CLI retorna 1; manifesto anterior permanece até a conclusão válida do primeiro job."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_panel_validates_required_fields": {
+    "purpose": "Validar campos do painel de manifesto.",
+    "preconditions": "Payload vazio; saída vazia; ou algoritmo bad com raiz e saída preenchidas.",
+    "procedure": "Chamar _enqueue_manifest para cada payload dentro de assertRaises.",
+    "postconditions": "Todos os casos lançam ValueError; este método não contém asserção explícita de fila vazia."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_manifest_resume_error_and_canceled_from_checkpoint": {
+    "purpose": "Retomar jobs com erro e cancelados sem recalcular hashes já confirmados.",
+    "preconditions": "Geração parada com checkpoint de a.txt.",
+    "procedure": "Para error e canceled, definir estado, retomar, aguardar running e parar; depois retomar definitivamente.",
+    "postconditions": "Conclusão done e manifesto correto; a.txt foi lido apenas uma vez em todo o ciclo."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_global_worker_restart_recalculates_resumed_manifest": {
+    "purpose": "Recalcular após reinício global de uma geração retomada.",
+    "preconditions": "Job parado e retomado; segunda tentativa de b.txt já iniciada.",
+    "procedure": "Chamar worker.restart, liberar barreira e aguardar conclusão.",
+    "postconditions": "Job done, manifesto correto e a.txt calculado duas vezes."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_actual_manifest_panel_buttons": {
+    "purpose": "Operar os botões reais com gestão exclusiva no Controle do Worker.",
+    "preconditions": "Tk inicializável, fila temporária e fixture bloqueada de geração.",
+    "procedure": "Montar painel, preencher raiz/saída e invocar Executar; selecionar job na grade do Worker e acionar Pausar, Retomar, Parar e Reiniciar. Os controles acionados são os cinco botões globais do topo; após Parar usa Reiniciar, pois Retomar se aplica ao Worker pausado.",
+    "postconditions": "Painel de manifesto não oferece botões de gestão; estados paused/running/stopped conferidos; job termina done com manifesto correto e sem diálogo de erro. SKIP se Tk não inicializar."
+  },
+  "test_fixity_lifecycle.FixityFunctionalTests.test_resume_reuses_only_unchanged_files_and_rescans_extras": {
+    "purpose": "Reutilizar verificações válidas e refazer a busca de extras na retomada.",
+    "preconditions": "Dois arquivos íntegros e manifesto SHA-256 da fixture funcional.",
+    "procedure": "Verificar e retomar; alterar a.txt para c e criar extra.txt; retomar, excluir extra e retomar novamente.",
+    "postconditions": "Primeira retomada reutiliza dois resultados; após mutação reutiliza um e retorna 1; relatório contém CORRUPT e EXTRA, exclui o próprio report.txt; extra removido desaparece no relatório seguinte."
+  },
+  "test_fixity_lifecycle.FixityFunctionalTests.test_restart_rechecks_all_files": {
+    "purpose": "Reverificar todos os arquivos no reinício.",
+    "preconditions": "Verificação inicial dos dois arquivos concluída.",
+    "procedure": "Executar --resume e --restart.",
+    "postconditions": "Retorno 0; retomada reutiliza dois resultados e reinício reutiliza zero."
+  },
+  "test_fixity_lifecycle.FixityFunctionalTests.test_changed_manifest_invalidates_checkpoint": {
+    "purpose": "Invalidar o cache quando o manifesto muda.",
+    "preconditions": "Verificação concluída; manifesto original de a.txt e arquivo Unicode.",
+    "procedure": "Trocar no manifesto o hash esperado de a por hash de c; executar --resume.",
+    "postconditions": "Retorno 1, zero resultados reutilizados e registro CORRUPT para a.txt."
+  },
+  "test_fixity_lifecycle.FixityFunctionalTests.test_missing_and_access_errors_are_retried_after_resume": {
+    "purpose": "Reavaliar ausências e erros de acesso ao retomar.",
+    "preconditions": "a.txt com PermissionError simulado; segundo arquivo removido.",
+    "procedure": "Chamar main com um worker e sleep simulado; restaurar o arquivo ausente, retirar falha e executar --resume.",
+    "postconditions": "Primeira execução retorna 1; retomada retorna 0, reutiliza zero resultados e reporta dois íntegros."
+  },
+  "test_fixity_lifecycle.FixityFunctionalTests.test_report_publish_failure_preserves_existing_report_and_checkpoint": {
+    "purpose": "Preservar relatório e checkpoint diante de falha de gravação.",
+    "preconditions": "Relatório anterior existente e dois arquivos íntegros.",
+    "procedure": "Simular OSError em os.fsync durante main; depois executar --resume sem a falha.",
+    "postconditions": "Primeira chamada retorna 2, mantém anterior; retomada retorna 0 e reutiliza dois resultados."
+  },
+  "test_fixity_lifecycle.FixityFunctionalTests.test_default_report_and_generation_artifacts_are_not_extras": {
+    "purpose": "Excluir relatório padrão e auxiliares da geração da lista de extras.",
+    "preconditions": "Manifesto produzido pelo hash_files dentro da própria raiz de dados.",
+    "procedure": "Gerar manifesto real; executar verificador real sem report-file em --restart e --resume.",
+    "postconditions": "Geração e verificações retornam 0; relatório padrão informa zero arquivos ausentes no manifesto."
+  },
+  "test_fixity_lifecycle.FixityFunctionalTests.test_malformed_and_nonrelative_manifest_preserve_report": {
+    "purpose": "Rejeitar manifesto malformado, caminhos inválidos e repetição.",
+    "preconditions": "Relatório anterior existente.",
+    "procedure": "Repetir CLI com linha invalid, caminho ../outside, C:/outside, /outside e duas entradas a.txt.",
+    "postconditions": "Cada subprocesso retorna 2 e mantém o relatório anterior intacto."
+  },
+  "test_fixity_lifecycle.FixityFunctionalTests.test_report_cannot_overwrite_manifest_or_source": {
+    "purpose": "Impedir que o relatório sobrescreva manifesto ou arquivo de origem.",
+    "preconditions": "Manifesto e a.txt existentes; conteúdo de cada alvo capturado antes da execução.",
+    "procedure": "Usar cada alvo como --report-file em subprocesso.",
+    "postconditions": "Ambos retornam 2 e os bytes dos alvos permanecem iguais aos capturados."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_pause_and_resume_same_process": {
+    "purpose": "Pausar e retomar o processo de fixidez.",
+    "preconditions": "Dois arquivos a/b íntegros, um hash salvo, b bloqueado e relatório anterior.",
+    "procedure": "Iniciar, guardar processo, pausar e liberar barreira; aguardar 0,2 s; retomar e finalizar.",
+    "postconditions": "Durante pausa há um hash salvo e estado paused; final done, dois íntegros, zero corrompidos e processo original com retorno 0."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_stop_and_resume_reuses_completed_checks": {
+    "purpose": "Retomar após parada sem reler arquivo concluído.",
+    "preconditions": "Verificação bloqueada após persistir a.txt.",
+    "procedure": "Parar, conferir relatório anterior; retomar e liberar barreira.",
+    "postconditions": "Estado stopped intermediário e saída anterior preservada; final done; a.txt tem uma tentativa e b.txt duas."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_restart_paused_job_rechecks_all_files": {
+    "purpose": "Reverificar desde o início ao reiniciar job pausado.",
+    "preconditions": "Job bloqueado com resultado de a.txt salvo.",
+    "procedure": "Pausar, restart e liberar barreira.",
+    "postconditions": "done, dois íntegros e duas tentativas de a.txt."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_file_changed_while_paused_is_checked_again": {
+    "purpose": "Detectar arquivo alterado enquanto o processo está pausado.",
+    "preconditions": "Job bloqueado após verificar a.txt=a.",
+    "procedure": "Pausar, gravar c em a.txt, retomar e liberar barreira.",
+    "postconditions": "done com divergência; um íntegro e um corrompido; a.txt verificado duas vezes."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_resume_stopped_job_rechecks_changed_file": {
+    "purpose": "Reavaliar arquivo alterado entre parada e retomada.",
+    "preconditions": "Verificação parada com relatório anterior preservado.",
+    "procedure": "Alterar a.txt de a para c; retomar e liberar barreira.",
+    "postconditions": "done com um íntegro e um corrompido; a.txt lido duas vezes."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_resume_error_and_canceled_job": {
+    "purpose": "Retomar verificações em error e canceled.",
+    "preconditions": "Job interrompido com a.txt salvo no checkpoint.",
+    "procedure": "Definir cada estado, retomar até running e parar; fazer retomada final.",
+    "postconditions": "done, dois íntegros e apenas uma tentativa de a.txt."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_global_restart_rechecks_resumed_job": {
+    "purpose": "Descartar reutilização após reinício global.",
+    "preconditions": "Verificação parada e retomada até a segunda tentativa de b.txt.",
+    "procedure": "Executar worker.restart e liberar barreira.",
+    "postconditions": "done e duas tentativas de a.txt."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_duplicate_report_rejected_by_ui_and_script": {
+    "purpose": "Impedir verificações concorrentes para o mesmo relatório.",
+    "preconditions": "Job ativo detém a trava de relatório.",
+    "procedure": "Reenfileirar pelo painel e invocar CLI direta; liberar o primeiro.",
+    "postconditions": "ValueError contendo ativo no painel; CLI retorna 2; relatório anterior preservado até conclusão do job original."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_panel_validates_inputs_without_enqueuing": {
+    "purpose": "Bloquear entradas inválidas antes de enfileirar.",
+    "preconditions": "Payload vazio, limite de lista -1 ou relatório apontando para o manifesto.",
+    "procedure": "Chamar _enqueue_verification para cada payload.",
+    "postconditions": "Todos lançam ValueError e lista de jobs continua vazia."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_only_worker_screen_manages_verification_job": {
+    "purpose": "Centralizar os controles reais de fixidez na tela Worker.",
+    "preconditions": "Tk disponível, raiz/manifesto/relatório preenchidos e fila temporária.",
+    "procedure": "Invocar Executar no painel; selecionar job no Worker; acionar Pausar, Retomar, Parar e Reiniciar aguardando habilitação dos botões. Os controles acionados são os cinco botões globais do topo; após Parar usa Reiniciar, pois Retomar se aplica ao Worker pausado.",
+    "postconditions": "Painel de fixidez sem botões de gestão, sem erro ao enfileirar; estados paused e stopped conferidos; done com dois íntegros ao final. SKIP se Tk falhar."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_copy_link_move_algorithms_and_tagmanifest": {
+    "purpose": "Construir pacotes válidos nos modos e algoritmos suportados pelo cenário.",
+    "preconditions": "Origem a.txt=a e b.txt=b; destinos separados por combinação.",
+    "procedure": "Para copy/link/move e sha256/sha512/md5, executar CLI com tagmanifest; validar pacote e ler manifesto.",
+    "postconditions": "Nove combinações com retorno 0, pacote válido e digest correto de a.txt; origem a.txt existe em copy/link e é removida em move."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_profile_metadata_and_named_destination": {
+    "purpose": "Aplicar metadados de profile e nome do destino.",
+    "preconditions": "Profile com organization, transfer_id e dst como placeholders; dois arquivos da fixture.",
+    "procedure": "Construir via CLI com organization=Arquivo e transfer_id=TR1; validar e inspecionar bag-info; montar argv com dst pai e bag_name.",
+    "postconditions": "Pacote válido; Identifier=TR1, Destination correto e Payload-Oxum=2.2; argv aponta para pai/bag."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_hidden_folders_and_glob_selection": {
+    "purpose": "Filtrar conteúdo por glob e ignorar pasta oculta.",
+    "preconditions": "a/b TXT, .hidden/secret.txt e photo.jpg.",
+    "procedure": "Construir pela CLI com --pattern **/*.txt e validar pacote.",
+    "postconditions": "Retorno 0, a/b preservados; data/.hidden e data/photo.jpg inexistentes."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_unowned_destination_is_preserved": {
+    "purpose": "Preservar destino não pertencente a uma execução recuperável.",
+    "preconditions": "Destino não vazio com important.txt=preserve; origem a/b.",
+    "procedure": "Executar CLI --restart sobre o destino ocupado.",
+    "postconditions": "Retorno 2; sentinel intacto e a.txt da origem inalterado."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_overlapping_source_and_destination_are_rejected": {
+    "purpose": "Rejeitar sobreposição entre origem e destino.",
+    "preconditions": "Destino igual à origem, descendente nested ou ancestral base.",
+    "procedure": "Executar CLI para cada destino.",
+    "postconditions": "Todos retornam 2 e a.txt da origem continua com bytes a."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_copy_failure_does_not_publish_or_remove_move_sources": {
+    "purpose": "Não publicar cópia incorreta nem remover origem no modo move.",
+    "preconditions": "Origem a/b e destino inexistente.",
+    "procedure": "Simular shutil.copyfile gravando bad; chamar build em move; depois retomar pela CLI real sem simulação.",
+    "postconditions": "RuntimeError contendo integridade, pacote não publicado e a.txt ainda na origem; retomada retorna 0 e produz pacote válido."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_failure_writing_tags_resumes_transferred_payload": {
+    "purpose": "Reutilizar transferências depois de falha na escrita das tags.",
+    "preconditions": "Dois arquivos da origem e pacote não publicado.",
+    "procedure": "Simular OSError em builder.write_text; chamar build; retirar falha e executar --resume.",
+    "postconditions": "Exceção inicial e destino inexistente; retomada reutiliza duas transferências e gera pacote válido."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_move_cleanup_interruption_resumes_and_restart_preserves_data": {
+    "purpose": "Recuperar limpeza interrompida da origem e reinício de move.",
+    "preconditions": "Origem a/b; falha simulada ao excluir b.txt.",
+    "procedure": "Construir move com Path.unlink falhando em b; validar pacote; retomar move e depois reiniciar move.",
+    "postconditions": "Pacote válido mesmo após exceção; a removido e b preservado até retomada; após resume b removido; restart preserva um pacote anterior com a.txt=a."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_restart_preserves_old_package_and_recovers_interrupted_publication": {
+    "purpose": "Recuperar publicação interrompida preservando pacote anterior.",
+    "preconditions": "Pacote inicial válido; origem b.txt alterada para new.",
+    "procedure": "Simular falha de rename da área de trabalho para destino durante restart; inspecionar versão anterior; executar --resume.",
+    "postconditions": "Exceção inicial; backup anterior contém b; retomada publica pacote válido com b.txt=new."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_recovery_after_rename_before_published_checkpoint": {
+    "purpose": "Recuperar rename concluído antes de salvar fase published.",
+    "preconditions": "Build em move e origem a/b.",
+    "procedure": "Simular falha de BagSession.save quando fase é published; validar pacote existente; executar --resume em move.",
+    "postconditions": "Exceção inicial, pacote válido e origem a ainda existe; retomada remove a e mantém pacote válido."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_changed_move_source_after_publication_is_preserved": {
+    "purpose": "Preservar origem que muda após a publicação do pacote move.",
+    "preconditions": "Construção move da origem a/b.",
+    "procedure": "Interceptar BagSession.finish para gravar new data em b antes da limpeza; chamar função original.",
+    "postconditions": "RuntimeError contendo preservado; origem b contém new data e cópia publicada conserva b original."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_move_restart_recovers_after_previous_package_was_renamed": {
+    "purpose": "Recuperar restart de move quando o pacote anterior já foi renomeado.",
+    "preconditions": "Pacote criado em move, com dados originais já removidos da origem.",
+    "procedure": "Simular OSError no rename da área de trabalho ao reiniciar; executar move --resume.",
+    "postconditions": "Exceção da tentativa inicial; retomada retorna 0 e pacote é válido com a/b originais."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_hardlink_fallback_to_copy": {
+    "purpose": "Usar cópia quando hardlink não pode ser criado.",
+    "preconditions": "Origem a/b; os.link simulando erro other volume.",
+    "procedure": "Construir em mode=link com a falha simulada.",
+    "postconditions": "Pacote válido e conteúdo original de a.txt preservado na origem."
+  },
+  "test_build_bag_lifecycle.BagFunctionalTests.test_source_files_sharing_inode_can_be_packaged_with_hardlinks": {
+    "purpose": "Aceitar arquivos de origem que compartilham inode.",
+    "preconditions": "b.txt substituído por hardlink de a.txt usando os.link real.",
+    "procedure": "Executar CLI em modo link e validar o pacote.",
+    "postconditions": "Retorno 0, pacote válido e data/b.txt contém a. Requer suporte real a hardlinks; não há SKIP específico neste método."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_pause_and_resume_same_process": {
+    "purpose": "Pausar build e continuar no mesmo processo.",
+    "preconditions": "Fixture de Worker com transferência a salva e b bloqueado; destino final ainda ausente.",
+    "procedure": "Guardar processo, pausar, liberar barreira, aguardar 0,2 s; retomar e finalizar.",
+    "postconditions": "Enquanto pausado há uma entrada em bag_files e destino final ausente; done, pacote válido e processo original retorna 0."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_stop_and_resume_move_preserves_source_until_completion": {
+    "purpose": "Retomar move interrompido sem remover prematuramente a origem.",
+    "preconditions": "Job move bloqueado após confirmar a.",
+    "procedure": "Parar, conferir a na origem; retomar e liberar barreira.",
+    "postconditions": "stopped e destino final ausente durante parada; done com pacote válido, origem a removida e uma única tentativa de a."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_restart_paused_job_rebuilds": {
+    "purpose": "Reiniciar build pausado refazendo conteúdo.",
+    "preconditions": "Job com a salvo e b bloqueado.",
+    "procedure": "Pausar, solicitar restart e liberar barreira.",
+    "postconditions": "Job done, pacote válido e duas tentativas de a.txt."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_resume_rebuilds_changed_or_damaged_file": {
+    "purpose": "Reparar arquivo danificado na área temporária durante retomada.",
+    "preconditions": "Job parado e área .bag.bagit-work-* existente.",
+    "procedure": "Gravar damaged em stage/data/a.txt; retomar e liberar barreira.",
+    "postconditions": "Pacote válido, done e duas tentativas de a.txt."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_error_and_canceled_jobs_resume": {
+    "purpose": "Retomar build em error e canceled usando conteúdo confirmado.",
+    "preconditions": "Job parado com a confirmado.",
+    "procedure": "Alternar para error/canceled, retomar até running e parar; fazer retomada final.",
+    "postconditions": "done, pacote válido e a.txt lido uma vez."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_duplicate_destination_rejected_by_ui_and_script": {
+    "purpose": "Bloquear builds concorrentes no mesmo destino.",
+    "preconditions": "Build ativo detém a trava do pacote.",
+    "procedure": "Reenfileirar payload pelo painel e executar CLI --restart paralela; concluir primeiro.",
+    "postconditions": "Painel lança ValueError contendo ativo; CLI retorna 2; job original conclui com pacote válido."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_global_restart_rebuilds_resumed_bag": {
+    "purpose": "Recomeçar build por reinício global após retomada.",
+    "preconditions": "Job parado e retomado até a segunda tentativa de b.txt.",
+    "procedure": "Chamar worker.restart, liberar barreira e finalizar.",
+    "postconditions": "done, pacote válido e a.txt tem duas tentativas."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_actual_bag_screen_only_enqueues_and_worker_controls_job": {
+    "purpose": "Enfileirar BagIt pela tela e gerir no Worker usando widgets reais.",
+    "preconditions": "Tk inicializável, origem/destino/nome preenchidos e descoberta de profiles simulada vazia.",
+    "procedure": "Invocar Executar; selecionar job no Worker; acionar Pausar, Retomar, Parar e Reiniciar. Os controles acionados são os cinco botões globais do topo; após Parar usa Reiniciar, pois Retomar se aplica ao Worker pausado.",
+    "postconditions": "Painel BagIt sem botões de gestão, sem erro ao enfileirar; estado paused conferido e conclusão done com pacote válido. SKIP se Tk falhar."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_multiple_destinations_unicode_hidden_and_empty_directories": {
+    "purpose": "Copiar vários destinos incluindo Unicode, ocultos e diretórios vazios.",
+    "preconditions": "Dois destinos; a/b, sub/ação com espaços.txt, .hidden e pasta empty na origem.",
+    "procedure": "Executar CLI real, comparar bytes e conferir hashes do manifesto de controle em cada destino.",
+    "postconditions": "Retorno 0; arquivos iguais à origem, diretório vazio presente e relatórios com Resultado: CONCLUÍDO em ambos."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_resume_reuses_files_and_restart_copies_again": {
+    "purpose": "Reutilizar arquivos na retomada e recopiá-los no reinício.",
+    "preconditions": "Cópia inicial concluída em dois destinos; inode de a.txt capturado.",
+    "procedure": "Executar --resume e depois --restart.",
+    "postconditions": "Resume informa duas cópias reutilizadas em cada destino e preserva inode; restart informa zero reutilizações em cada destino."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_resume_rechecks_source_and_repairs_changed_destination": {
+    "purpose": "Reparar destino e atualizar origem alterados ao retomar.",
+    "preconditions": "Cópia inicial; a.txt da origem alterado e b.txt do segundo destino danificado.",
+    "procedure": "Executar --resume e comparar todas as cópias e hashes.",
+    "postconditions": "Retorno 0; log contém reutilizações 1 e 0; bytes e manifestos corretos nos dois destinos."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_existing_manifest_in_source_is_copied_without_collision": {
+    "purpose": "Copiar manifesto já pertencente à origem sem colisão de controle.",
+    "preconditions": "Origem também contém manifest-sha256.txt=source manifest.",
+    "procedure": "Executar CLI; conferir cópias e manifesto de controle separado.",
+    "postconditions": "Retorno 0; manifesto original copiado com bytes intactos para ambos os destinos."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_extra_destination_files_and_deleted_source_files_are_preserved": {
+    "purpose": "Preservar extras do destino e arquivos removidos da origem.",
+    "preconditions": "Cópia concluída; b removido da origem e important.txt=keep adicionado a cada destino.",
+    "procedure": "Executar --resume e inspecionar destinos e relatórios.",
+    "postconditions": "b original e important preservados; cada relatório informa dois extras preservados."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_overlap_and_invalid_source_are_rejected_before_creating_destinations": {
+    "purpose": "Rejeitar caminhos sobrepostos e origem inexistente antes de criar destinos.",
+    "preconditions": "Destinos dentro da origem, ancestral da origem ou aninhados entre si; cenário adicional de origem missing.",
+    "procedure": "Chamar replicate para cada conjunto inválido.",
+    "postconditions": "ValueError em todos; inside, same e primeiro destino do cenário missing não são criados."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_duplicate_destinations_are_deduplicated": {
+    "purpose": "Eliminar destinos repetidos da execução.",
+    "preconditions": "Lista de destinos contém primeiro destino duas vezes.",
+    "procedure": "Executar CLI e contar ocorrências de Destino: no stdout.",
+    "postconditions": "Retorno 0 e apenas duas ocorrências, correspondentes aos dois destinos distintos."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_partial_copy_failure_preserves_old_file_and_resume_cleans_temporary": {
+    "purpose": "Preservar arquivo anterior após cópia parcial e limpar temporário na retomada.",
+    "preconditions": "Primeiro destino contém a.txt=old.",
+    "procedure": "Simular copyfileobj gravando partial e lançando OSError; depois executar CLI --resume sem a falha.",
+    "postconditions": "Exceção inicial, a.txt permanece old e parcial existe; retomada corrige cópias e hashes e remove temporários .thor-copy-*.partial."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_wrong_bytes_fail_hash_check_without_replacing_old_file": {
+    "purpose": "Rejeitar bytes incorretos antes de substituir arquivo anterior.",
+    "preconditions": "Primeiro destino contém a.txt=old.",
+    "procedure": "Simular copyfileobj que grava wrong bytes sem lançar erro; chamar replicate.",
+    "postconditions": "RuntimeError contendo integridade; arquivo anterior mantém old."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_checkpoint_is_independent_for_each_destination": {
+    "purpose": "Manter checkpoints independentes por destino.",
+    "preconditions": "Dois destinos; CopyCheckpoint.copy falha somente no segundo.",
+    "procedure": "Executar replicate com falha; capturar inode de a no primeiro; retomar pela CLI.",
+    "postconditions": "Falha inicial levanta OSError; retomada preserva inode do primeiro destino e conclui cópias e hashes corretos nos dois."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_manifest_and_report_are_preserved_if_source_changes_mid_copy": {
+    "purpose": "Preservar relatório anterior se a origem muda durante a cópia.",
+    "preconditions": "Cópias concluídas e bytes dos relatórios capturados.",
+    "procedure": "Interceptar CopyCheckpoint.copy para adicionar new.txt na origem após copiar; repetir replicate com resume=True.",
+    "postconditions": "RuntimeError contendo origem mudou; bytes dos relatórios anteriores preservados. O método não compara diretamente os bytes dos manifestos apesar do nome."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_unrecognized_control_directory_is_preserved": {
+    "purpose": "Não reutilizar diretório de controle desconhecido.",
+    "preconditions": "Diretório de controle do primeiro destino já existe com important=keep.",
+    "procedure": "Executar CLI sobre esse destino.",
+    "postconditions": "Retorno 2; sentinel intacto e destino de dados não criado."
+  },
+  "test_copy_lifecycle.CopyFunctionalTests.test_readonly_files_can_be_copied_restarted_and_recovered": {
+    "purpose": "Copiar e recuperar arquivos somente leitura.",
+    "preconditions": "a.txt da origem sem bit de escrita.",
+    "procedure": "Executar cópia e restart; depois simular erro em Path.replace antes de publicar e retomar pela CLI.",
+    "postconditions": "Cópias e hashes corretos, atributo de origem permanece somente leitura após restart; falha levanta OSError e retomada repara as cópias."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_pause_resume_same_process": {
+    "purpose": "Pausar e retomar processo real de cópia.",
+    "preconditions": "a confirmado nos dois checkpoints; b bloqueado na leitura de origem.",
+    "procedure": "Guardar processo, pausar, liberar barreira e aguardar 0,2 s; retomar e finalizar.",
+    "postconditions": "Estado paused e b ainda inexistente no primeiro destino durante pausa; done, cópias corretas e processo original termina com 0."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_stop_and_resume_reuses_confirmed_copies": {
+    "purpose": "Reutilizar cópia confirmada após parada.",
+    "preconditions": "Job bloqueado e inode de a no primeiro destino capturado.",
+    "procedure": "Parar, retomar e liberar barreira.",
+    "postconditions": "stopped intermediário; done final, inode de a preservado e uma tentativa de leitura de a."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_restart_paused_job_copies_again": {
+    "purpose": "Recopiar arquivos ao reiniciar job pausado.",
+    "preconditions": "Cópia bloqueada após confirmar a.",
+    "procedure": "Pausar, restart e liberar barreira.",
+    "postconditions": "done, cópias corretas e duas tentativas de leitura de a."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_resume_detects_modified_source_and_destination": {
+    "purpose": "Revalidar origem e destino modificados antes da retomada.",
+    "preconditions": "Cópia parada; a na origem passa a changed e a no segundo destino a damaged.",
+    "procedure": "Retomar e liberar barreira.",
+    "postconditions": "done; ambos os destinos e manifestos correspondem ao conteúdo atual da origem."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_error_and_canceled_jobs_resume": {
+    "purpose": "Retomar jobs error e canceled preservando cópias confirmadas.",
+    "preconditions": "Job parado com a confirmado em dois destinos.",
+    "procedure": "Definir error/canceled, retomar até running e parar para cada estado; retomar definitivamente.",
+    "postconditions": "done, cópias corretas e apenas uma leitura de a ao longo do cenário."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_global_restart_restarts_resumed_copy": {
+    "purpose": "Recomeçar cópia por reinício global.",
+    "preconditions": "Job parado e retomado até segunda leitura de b.",
+    "procedure": "Chamar worker.restart e liberar barreira.",
+    "postconditions": "done, cópias corretas e a lido duas vezes."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_duplicate_paths_rejected_by_ui_and_script_lock": {
+    "purpose": "Impedir concorrência para os mesmos destinos.",
+    "preconditions": "Cópia ativa bloqueada detém as travas.",
+    "procedure": "Reenfileirar pelo painel e invocar CLI --resume em paralelo; depois concluir job original.",
+    "postconditions": "ValueError contendo ativo e CLI com retorno 2; execução original finaliza com cópias corretas."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_invalid_form_does_not_enqueue": {
+    "purpose": "Rejeitar formulário inválido sem criar jobs.",
+    "preconditions": "Payload vazio, destinos vazios ou destino dentro da origem.",
+    "procedure": "Chamar _enqueue_copy para cada caso.",
+    "postconditions": "Todos geram ValueError e fila permanece vazia."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_actual_copy_screen_only_enqueues_and_worker_controls": {
+    "purpose": "Usar tela Copiar para enfileirar e botões reais do Worker para gerir.",
+    "preconditions": "Tk disponível; origem preenchida e dois destinos no Text do painel.",
+    "procedure": "Executar; selecionar job na tela Worker; acionar Pausar, Retomar, Parar e Reiniciar. Os controles acionados são os cinco botões globais do topo; após Parar usa Reiniciar, pois Retomar se aplica ao Worker pausado.",
+    "postconditions": "Painel Copiar sem botões de gestão; sem erro ao enfileirar; estado paused conferido e conclusão done com cópias e hashes corretos. SKIP se Tk falhar."
+  },
+  "test_validate_bag_lifecycle.BagValidationFunctionalTests.test_valid_package_report_and_read_only_validation": {
+    "purpose": "Validar pacote íntegro sem modificar seus dados.",
+    "preconditions": "BagIt real com a/b e tagmanifest; snapshot dos arquivos do pacote.",
+    "procedure": "Executar CLI, inspecionar stdout e comparar snapshot final.",
+    "postconditions": "Retorno 0, VÁLIDO, dois payloads e três tags íntegros, relatório criado fora do pacote e bytes do pacote inalterados."
+  },
+  "test_validate_bag_lifecycle.BagValidationFunctionalTests.test_resume_reuses_all_completed_hashes_and_restart_rechecks": {
+    "purpose": "Reutilizar cinco verificações na retomada e nenhuma no reinício.",
+    "preconditions": "Pacote da fixture e validação inicial concluída.",
+    "procedure": "Executar --resume e --restart e ler stdout.",
+    "postconditions": "Retorno 0; cinco verificações reutilizadas em resume e zero em restart."
+  },
+  "test_validate_bag_lifecycle.BagValidationFunctionalTests.test_payload_and_tag_corruption_and_missing_are_reported": {
+    "purpose": "Identificar corrupção e ausência em payload e tags.",
+    "preconditions": "Snapshot do pacote válido.",
+    "procedure": "Em subtestes, corromper a, remover b, corromper bag-info e remover bag-info; validar com --resume e restaurar snapshot após cada caso.",
+    "postconditions": "Todas as validações retornam 2; relatório contém MISMATCH do alvo corrompido ou contagem de um payload/tag ausente."
+  },
+  "test_validate_bag_lifecycle.BagValidationFunctionalTests.test_structure_and_extras_are_always_rechecked": {
+    "purpose": "Refazer conferência de estrutura e extras mesmo com checkpoint.",
+    "preconditions": "Validação concluída, conteúdo de bagit.txt guardado.",
+    "procedure": "Adicionar data/extra.txt, remover bagit.txt e retomar; depois reparar ambos e retomar novamente.",
+    "postconditions": "Primeira retomada retorna 2 e lista bagit.txt ausente e extra; após reparo retorna 0."
+  },
+  "test_validate_bag_lifecycle.BagValidationFunctionalTests.test_manifest_changes_invalidate_checkpoint": {
+    "purpose": "Invalidar hashes em cache após alteração do manifesto.",
+    "preconditions": "Validação inicial concluída.",
+    "procedure": "Trocar no manifesto hash de a por hash de z; executar --resume.",
+    "postconditions": "Retorno 2, zero verificações reutilizadas e MISMATCH de data/a.txt."
+  },
+  "test_validate_bag_lifecycle.BagValidationFunctionalTests.test_missing_and_access_error_are_not_reused": {
+    "purpose": "Não reutilizar resultados de ausência ou acesso negado.",
+    "preconditions": "data/b removido; digest de a simula PermissionError.",
+    "procedure": "Chamar main, retirar simulação, restaurar b e executar --resume.",
+    "postconditions": "Primeira chamada retorna 2; retomada retorna 0 e reutiliza apenas três resultados de tags, reavaliando os dois payloads."
+  },
+  "test_validate_bag_lifecycle.BagValidationFunctionalTests.test_report_failure_preserves_previous_report_and_cache": {
+    "purpose": "Preservar relatório e cache quando a publicação falha.",
+    "preconditions": "Relatório contendo previous e pacote válido.",
+    "procedure": "Simular OSError em os.fsync durante main; depois executar CLI --resume.",
+    "postconditions": "Falha inicial retorna 3 e mantém previous; retomada retorna 0 e reutiliza cinco verificações."
+  },
+  "test_validate_bag_lifecycle.BagValidationFunctionalTests.test_report_inside_package_is_rejected_without_modifying_package": {
+    "purpose": "Rejeitar relatório dentro do próprio pacote.",
+    "preconditions": "Pacote válido e snapshot de bytes inicial.",
+    "procedure": "Executar CLI com --report-file apontando para data/report.txt.",
+    "postconditions": "Retorno 3 e snapshot final idêntico ao inicial."
+  },
+  "test_validate_bag_lifecycle.BagValidationFunctionalTests.test_incomplete_extra_scan_invalidates_result": {
+    "purpose": "Invalidar resultado quando não é possível completar a busca de extras.",
+    "preconditions": "Pacote válido; enumeração iter_data_files simula PermissionError.",
+    "procedure": "Chamar main capturando stdout.",
+    "postconditions": "Retorno 2 e texto Busca de extras incompleta."
+  },
+  "test_validate_bag_lifecycle.BagValidationFunctionalTests.test_duplicate_manifest_entries_are_invalid": {
+    "purpose": "Rejeitar entradas duplicadas no manifesto.",
+    "preconditions": "Manifesto de payload do pacote válido.",
+    "procedure": "Acrescentar ao manifesto uma repetição da primeira linha e executar CLI.",
+    "postconditions": "Retorno 2 e mensagem caminho repetido."
+  },
+  "test_validate_bag_lifecycle.BagValidationFunctionalTests.test_algorithm_filter_and_unsupported_algorithm": {
+    "purpose": "Respeitar filtro de algoritmo e informar manifesto ausente.",
+    "preconditions": "Pacote possui manifesto SHA-256, sem manifesto SHA-512.",
+    "procedure": "Executar CLI --algo sha256 e depois --algo sha512.",
+    "postconditions": "SHA-256 retorna 0; SHA-512 retorna 2 com manifesto de payload ausente. O teste não usa algoritmo desconhecido, apesar do nome do método."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_pause_and_resume_same_process": {
+    "purpose": "Pausar e retomar validação sem modificar o pacote.",
+    "preconditions": "Snapshot do pacote; a salvo no checkpoint e b bloqueado.",
+    "procedure": "Guardar processo, pausar, liberar barreira e aguardar 0,2 s; retomar e concluir.",
+    "postconditions": "Durante pausa um hash salvo e estado paused; final done, VÁLIDO, processo original com código 0 e snapshot inalterado."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_stop_and_resume_reuses_completed_file": {
+    "purpose": "Retomar validação parada usando arquivo já verificado.",
+    "preconditions": "a salvo, b bloqueado e relatório previous.",
+    "procedure": "Parar e confirmar preservação do relatório; retomar e liberar barreira.",
+    "postconditions": "stopped intermediário; done e VÁLIDO ao final; uma tentativa de a."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_restart_paused_job_rechecks_everything": {
+    "purpose": "Reverificar tudo ao reiniciar validação pausada.",
+    "preconditions": "Job bloqueado com a salvo.",
+    "procedure": "Pausar, restart e liberar barreira.",
+    "postconditions": "done, VÁLIDO e duas tentativas de a."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_changed_file_while_paused_cannot_produce_valid_result": {
+    "purpose": "Impedir validação positiva de arquivo alterado durante pausa.",
+    "preconditions": "a já verificado no job bloqueado.",
+    "procedure": "Pausar, gravar c em data/a.txt, retomar e liberar barreira.",
+    "postconditions": "Job error, relatório INVÁLIDO e a lido duas vezes."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_structure_changed_while_paused_is_rechecked_without_tagmanifest": {
+    "purpose": "Reavaliar cabeçalho alterado durante pausa mesmo sem tagmanifest.",
+    "preconditions": "Remover tagmanifest antes de iniciar; validação bloqueada em b.",
+    "procedure": "Pausar, gravar invalid header em bagit.txt, retomar e liberar barreira.",
+    "postconditions": "Job error, relatório INVÁLIDO com bagit.txt sem BagIt-Version."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_invalid_job_can_resume_after_repair": {
+    "purpose": "Retomar validação inválida depois de reparar o pacote.",
+    "preconditions": "Job parado após a confirmado.",
+    "procedure": "Corromper a, retomar e concluir inválido; restaurar a e retomar novamente.",
+    "postconditions": "Primeira conclusão error/INVÁLIDO; segunda done/VÁLIDO."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_error_and_canceled_jobs_resume": {
+    "purpose": "Retomar validação nos estados error e canceled.",
+    "preconditions": "Job parado, com a salvo.",
+    "procedure": "Alternar cada estado, retomar até running e parar; concluir com nova retomada.",
+    "postconditions": "done/VÁLIDO e uma tentativa de a."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_global_restart_rechecks_resumed_validation": {
+    "purpose": "Refazer verificações após reinício global.",
+    "preconditions": "Job parado e retomado até segunda tentativa de b.",
+    "procedure": "Chamar worker.restart e liberar barreira.",
+    "postconditions": "done/VÁLIDO e duas tentativas de a."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_duplicate_report_rejected_by_ui_and_script": {
+    "purpose": "Bloquear relatório de validação concorrente.",
+    "preconditions": "Primeiro job ativo com trava.",
+    "procedure": "Tentar enfileirar novamente e invocar CLI --restart; depois concluir o primeiro.",
+    "postconditions": "ValueError contendo ativo no painel; CLI retorna 3; job original termina done/VÁLIDO."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_pending_job_can_be_stopped_and_resumed": {
+    "purpose": "Parar job ainda pendente e retomá-lo.",
+    "preconditions": "Job enfileirado sem Worker iniciado; relatório previous existente.",
+    "procedure": "Solicitar stop, conferir que barreira nunca foi atingida e depois resume; liberar barreira.",
+    "postconditions": "stopped e previous preservado antes da execução; final done/VÁLIDO."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_panel_rejects_invalid_inputs": {
+    "purpose": "Rejeitar parâmetros inválidos do painel sem enfileirar.",
+    "preconditions": "Payload vazio, algoritmo bad ou report_file dentro do pacote.",
+    "procedure": "Chamar _enqueue_validation para cada caso.",
+    "postconditions": "Todos lançam ValueError e fila permanece vazia."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_actual_validation_screen_only_enqueues_and_worker_manages_job": {
+    "purpose": "Enfileirar validação pela tela e gerir por botões reais do Worker.",
+    "preconditions": "Tk disponível, caminho do BagIt preenchido e fixture de Worker.",
+    "procedure": "Invocar Executar; selecionar job no Worker; acionar Pausar, Retomar, Parar e Reiniciar. Os controles acionados são os cinco botões globais do topo; após Parar usa Reiniciar, pois Retomar se aplica ao Worker pausado.",
+    "postconditions": "Painel de validação sem controles de gestão e sem erro de enfileiramento; estado paused conferido; done/VÁLIDO ao final. SKIP se Tk não inicializar."
+  },
+  "test_bag_profile_ui.BagProfileUiTests.test_switching_selection_immediately_rebuilds_fields_and_uses_new_profile": {
+    "purpose": "Atualizar campos e payload ao trocar o profile selecionado.",
+    "preconditions": "Tk real; profiles first e second, com defaults first default e B; enfileiramento simulado.",
+    "procedure": "Guardar widget do primeiro profile; selecionar second por evento da combobox, executar; selecionar first e executar novamente.",
+    "postconditions": "Widget antigo destruído, novo campo vale B; payload aponta para second e second_value=B; ao voltar usa first_value=first default."
+  },
+  "test_bag_profile_ui.BagProfileUiTests.test_manual_load_uses_selected_profile_instead_of_previous_path": {
+    "purpose": "Carregar campos a partir da seleção atual.",
+    "preconditions": "Selector ajustado para second sem emitir evento de seleção.",
+    "procedure": "Invocar Carregar campos e Executar.",
+    "postconditions": "Campo vale B e payload profile aponta para second."
+  },
+  "test_bag_profile_ui.BagProfileUiTests.test_external_profile_is_registered_and_can_switch_back_to_local": {
+    "purpose": "Registrar profile externo e permitir alternância com locais.",
+    "preconditions": "Profile external válido e dois locais disponíveis.",
+    "procedure": "Simular diálogo de abrir arquivo externo; executar; trocar para second; atualizar lista; voltar ao rótulo externo e executar.",
+    "postconditions": "Rótulo externo integra a lista, parâmetros external_value=external default, seleção local funciona e externo continua selecionável após atualização."
+  },
+  "test_bag_profile_ui.BagProfileUiTests.test_new_profile_is_discovered_with_screen_open": {
+    "purpose": "Descobrir profile novo sem reabrir a tela.",
+    "preconditions": "Tela aberta; third.json criado e adicionado à lista simulada de descoberta.",
+    "procedure": "Invocar Atualizar profiles, selecionar third e Executar.",
+    "postconditions": "third aparece na combobox e payload contém o caminho do terceiro profile."
+  },
+  "test_bag_profile_ui.BagProfileUiTests.test_opening_dropdown_refreshes_profile_list": {
+    "purpose": "Atualizar lista ao abrir o seletor.",
+    "preconditions": "Tela aberta e terceiro profile disponibilizado após a montagem.",
+    "procedure": "Invocar via Tcl o postcommand da combobox.",
+    "postconditions": "third aparece nos valores da lista. Não há envio de job neste cenário."
+  },
+  "test_bag_profile_ui.BagProfileUiTests.test_invalid_external_profile_preserves_previous_selection_and_fields": {
+    "purpose": "Preservar seleção e campos ao abrir profile externo inválido.",
+    "preconditions": "first selecionado; JSON externo com ui_options como lista.",
+    "procedure": "Simular diálogo retornando o inválido e invocar Abrir JSON….",
+    "postconditions": "Um diálogo de erro, seleção continua first e campo mantém first default."
+  },
+  "test_bag_profile_ui.BagProfileUiTests.test_invalid_selected_profile_restores_previous_selection": {
+    "purpose": "Restaurar seleção anterior se o profile selecionado estiver inválido.",
+    "preconditions": "first carregado; arquivo second sobrescrito com invalid json.",
+    "procedure": "Selecionar second emitindo evento real da combobox.",
+    "postconditions": "Um diálogo de erro; seleção retorna a first e campo mantém first default."
+  },
+  "test_bag_profile_ui.BagProfileUiTests.test_profile_edited_on_disk_can_be_reloaded": {
+    "purpose": "Recarregar profile editado no disco.",
+    "preconditions": "first já carregado; arquivo regravado com updated_value e new default.",
+    "procedure": "Invocar Carregar campos e Executar.",
+    "postconditions": "Payload contém profile_param=[updated_value=new default]."
+  },
+  "test_bag_profile_ui.BagProfileUiTests.test_external_profiles_with_same_filename_remain_distinct": {
+    "purpose": "Distinguir profiles externos com mesmo nome de arquivo.",
+    "preconditions": "Dois external.json em pastas one e two, com defaults distintos.",
+    "procedure": "Abrir ambos com diálogo simulado; guardar rótulos; selecionar e executar cada um.",
+    "postconditions": "Rótulos diferentes e payloads value=one e value=two correspondentes à seleção."
+  },
+  "test_verify_fixity.VerifyFixityTests.test_extended_windows_paths": {
+    "purpose": "Normalizar caminhos Windows locais e UNC sem duplicar prefixos.",
+    "preconditions": "Strings de caminho UNC, local C: e UNC já com prefixo estendido; windows=True.",
+    "procedure": "Chamar io_path para os três casos sem acessar compartilhamento real.",
+    "postconditions": "UNC recebe prefixo estendido UNC, local recebe prefixo estendido local e caminho já estendido permanece igual."
+  },
+  "test_verify_fixity.VerifyFixityTests.test_transient_read_failure_retries_entire_hash": {
+    "purpose": "Repetir cálculo completo após falha transitória de leitura.",
+    "preconditions": "hash_file simula OSError de I/O na primeira chamada e digest abc na segunda.",
+    "procedure": "Chamar check_entry com hash esperado abc e sleep simulado.",
+    "postconditions": "Status OK e hash_file chamado exatamente duas vezes."
+  },
+  "test_verify_fixity.VerifyFixityTests.test_missing_is_retried_and_access_errors_are_not_missing": {
+    "purpose": "Distinguir ausência de arquivo de falhas operacionais.",
+    "preconditions": "Raiz temporária acessível; hash_file simula ausência persistente, permissão negada, nome longo inválido ou I/O de rede.",
+    "procedure": "Chamar check_entry para cada erro com sleep simulado.",
+    "postconditions": "Ausência vira MISSING após três chamadas; demais erros viram ERROR e detalhe contém caracteres=."
+  },
+  "test_verify_fixity.VerifyFixityTests.test_windows_network_not_found_is_error": {
+    "purpose": "Classificar indisponibilidade de rede Windows como erro.",
+    "preconditions": "FileNotFoundError com winerror=53 retornado por hash_file.",
+    "procedure": "Chamar check_entry com sleep simulado.",
+    "postconditions": "Status ERROR, não MISSING. Não acessa uma rede real."
+  },
+  "test_verify_fixity.VerifyFixityTests.test_missing_with_unavailable_root_is_error": {
+    "purpose": "Não classificar arquivo como ausente quando a raiz está inacessível.",
+    "preconditions": "hash_file lança FileNotFoundError e os.stat da raiz lança OSError de rede.",
+    "procedure": "Chamar check_entry com simulações e sleep sem espera.",
+    "postconditions": "Status ERROR."
+  },
+  "test_verify_fixity.VerifyFixityTests.test_report_separates_corruption_missing_and_access_error": {
+    "purpose": "Separar íntegros, corrompidos, ausentes e erros no relatório.",
+    "preconditions": "good correto; bad diferente do hash esperado; denied com PermissionError; missing inexistente; manifesto com quatro entradas.",
+    "procedure": "Chamar main com um worker, sys.argv controlado e captura de saída; ler TXT gerado.",
+    "postconditions": "Retorno 1; uma ocorrência em cada categoria; TSV inclui ERROR para denied e MISSING para missing."
+  },
+  "test_verify_fixity.VerifyFixityTests.test_directory_scan_failure_is_reported_and_fails_verification": {
+    "purpose": "Registrar enumeração incompleta como SCAN_ERROR.",
+    "preconditions": "Um arquivo good íntegro; os.walk simula onerror com PermissionError.",
+    "procedure": "Executar main com captura de saída e ler relatório.",
+    "postconditions": "Retorno 1; relatório diz Busca de extras incompleta e Busca de extras: incompleta; TSV contém SCAN_ERROR para ponto e não ERROR para ponto."
+  },
+  "test_verify_fixity.VerifyFixityTests.test_actual_long_path_with_accents": {
+    "purpose": "Verificar arquivo real com caminho longo e acentos no Windows.",
+    "preconditions": "Windows; árvore ação/exposição/difusão formando caminho com mais de 260 caracteres e documento com bytes preserved.",
+    "procedure": "Criar diretórios/arquivo usando io_path, construir manifesto e chamar main de verificação.",
+    "postconditions": "Comprimento maior que 260 confirmado e verificação retorna 0. SKIP fora do Windows; não usa compartilhamento UNC real."
+  },
+  "test_backup_worker_lifecycle.BackupRecoveryTests.test_interruption_at_each_transaction_phase_recovers_without_partial_versions": {
+    "purpose": "Recuperar backup interrompido em cada fase da transação.",
+    "preconditions": "Plano temporário com origem docs/a.txt=old e destino isolado.",
+    "procedure": "Para prepared/copied/verified/versioned/published/committed, executar backup inicial, mudar origem para new e injetar OSError após marcar a fase; retirar falha e retomar.",
+    "postconditions": "Inicial retorna 0; falha retorna 2 sem conteúdo parcial no arquivo ativo (old ou new); resume retorna 0, destino e hash correspondem a new e não há *.partial nas versões."
+  },
+  "test_backup_worker_lifecycle.BackupRecoveryTests.test_wrong_copy_preserves_live_file_and_does_not_version_partial": {
+    "purpose": "Evitar publicação e versionamento de bytes parciais.",
+    "preconditions": "Backup inicial de a.txt=old; origem alterada para new.",
+    "procedure": "Simular copy_file que grava partial; executar backup; retomar sem simulação e consultar versões.",
+    "postconditions": "Falha retorna 2 e ativo continua old; resume retorna 0; única versão encontrada contém old, não partial."
+  },
+  "test_backup_worker_lifecycle.BackupRecoveryTests.test_unchanged_source_repairs_corrupt_or_missing_destination": {
+    "purpose": "Reparar destino corrompido ou ausente mesmo com origem inalterada.",
+    "preconditions": "Backup inicial de a.txt=old concluído.",
+    "procedure": "Corromper cópia, executar backup; conferir quarentena; excluir destino e executar novamente.",
+    "postconditions": "Ambas as novas execuções retornam 0 e restauram old; bytes corrupt são preservados na quarentena."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pause_resume_same_process_and_stop_resume_same_execution": {
+    "purpose": "Manter processo na pausa e execução na retomada após stop.",
+    "preconditions": "Worker com plano temporário, a copiado e b bloqueado; run_id capturado.",
+    "procedure": "Pausar, retomar conferindo mesmo objeto de processo; parar, retomar e liberar barreira.",
+    "postconditions": "Estados persistidos PAUSED/paused, RUNNING e STOPPED; final COMPLETED, mesmo run_id, uma cópia de a e linhas docs/a e docs/b no estado."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_cancel_resume_and_restart_keep_job_id": {
+    "purpose": "Cancelar, retomar e reiniciar mantendo identidade do job.",
+    "preconditions": "Backup ativo e run_id inicial capturado.",
+    "procedure": "Cancelar, conferir checkpoint, retomar até RUNNING, pedir restart e concluir.",
+    "postconditions": "Estado CANCELED na etapa intermediária; run_id final diferente e apenas um job na fila, preservando a identidade do registro."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_plan_snapshot_survives_edit_and_duplicate_destination_is_refused": {
+    "purpose": "Executar snapshot do plano e bloquear destino duplicado.",
+    "preconditions": "Plano JSON válido enfileirado antes de o Worker iniciar.",
+    "procedure": "Tentar novo enqueue do mesmo plano, excluir arquivo original, iniciar Worker e concluir.",
+    "postconditions": "Segundo enqueue lança ValueError; backup usa snapshot e copia old; arquivo .worker-plans/<job>.json permanece disponível."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_repository_lock_blocks_backup_and_verification_without_state_change": {
+    "purpose": "Bloquear backup e verificação concorrentes sem alterar o estado.",
+    "preconditions": "Backup ativo bloqueado e snapshot do estado capturado.",
+    "procedure": "Executar scripts reais backup_plan e backup_verify em subprocessos para o mesmo repositório.",
+    "postconditions": "Cada subprocesso retorna 2 e estado persistido segue idêntico; primeiro backup pode concluir."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_cooperative_pause_is_not_completed_and_scoped_stop_is_cleared_on_resume": {
+    "purpose": "Tratar STOP cooperativo como pausa e limpar sinal na retomada.",
+    "preconditions": "Job ativo bloqueado e arquivo STOP-<job> criado.",
+    "procedure": "Liberar barreira, aguardar paused, capturar run_id e retomar.",
+    "postconditions": "Estado PAUSED no checkpoint; retomada termina done no mesmo run_id, sem classificar a pausa como conclusão."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pending_stopped_before_start_can_resume": {
+    "purpose": "Retomar backup parado antes do início.",
+    "preconditions": "Job enfileirado com Worker ainda não executando.",
+    "procedure": "Solicitar stop e resume; liberar barreira de cópia.",
+    "postconditions": "Job termina done; o teste não confere explicitamente o estado intermediário."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pending_stopped_with_previous_completed_backup_can_start": {
+    "purpose": "Retomar novo incremental parado antes de iniciar com histórico anterior.",
+    "preconditions": "Backup prévio concluído; origem b alterada para new incremental; novo job pendente.",
+    "procedure": "Parar e retomar novo job; liberar barreira e concluir.",
+    "postconditions": "Backup inicial retorna 0; novo job done e destino b contém new incremental."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_global_restart_starts_new_backup_execution": {
+    "purpose": "Criar nova execução ao reiniciar globalmente backup pausado.",
+    "preconditions": "Job ativo; run_id capturado.",
+    "procedure": "Pausar Worker, chamar restart e liberar barreira.",
+    "postconditions": "Job done e run_id final diferente do inicial."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_pause_stop_resume_preserves_report_and_child_hash_checkpoint": {
+    "purpose": "Preservar execução, diretório de relatório e checkpoint filho na retomada da verificação.",
+    "preconditions": "Backup válido; BACKUP_VERIFY bloqueado em b com hash de a salvo no checkpoint filho.",
+    "procedure": "Pausar e parar verificação, conferir estados e retomar; liberar barreira.",
+    "postconditions": "PAUSED e STOPPED persistidos; final done, run_id e report_directory originais mantidos, a lido uma vez e reports não vazio."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_restart_changes_execution_and_rechecks_files": {
+    "purpose": "Reiniciar verificação criando nova execução e relendo arquivos.",
+    "preconditions": "Verificação ativa bloqueada, estado inicial capturado.",
+    "procedure": "Solicitar restart e liberar barreira.",
+    "postconditions": "done, run_id alterado e duas leituras de a."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_divergence_completes_with_warning": {
+    "purpose": "Concluir verificação com divergências sem falha operacional.",
+    "preconditions": "Backup válido e verificação bloqueada antes de ler b.",
+    "procedure": "Gravar corrupt no b do destino e liberar verificação.",
+    "postconditions": "Job done e checkpoint COMPLETED_WITH_DIVERGENCES."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_failed_backup_can_resume_and_repair_changed_source": {
+    "purpose": "Retomar backup com erro após origem mudar durante cópia.",
+    "preconditions": "Backup ativo bloqueado após copiar b.",
+    "procedure": "Alterar origem b para changed during copy, liberar e aguardar error; retomar.",
+    "postconditions": "Checkpoint FAILED na primeira conclusão; final done no mesmo run_id e destino b atualizado com o novo conteúdo."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_invalid_origin_is_operational_error_and_can_resume": {
+    "purpose": "Tratar pasta de backup ausente como erro operacional recuperável.",
+    "preconditions": "Backup válido; pasta docs renomeada para saved-docs.",
+    "procedure": "Enfileirar verificação, aguardar error/FAILED; restaurar docs e retomar.",
+    "postconditions": "Primeira execução FAILED; retomada conclui done com mesmo run_id."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_tampered_materialized_plan_is_rejected": {
+    "purpose": "Rejeitar snapshot do plano adulterado.",
+    "preconditions": "Backup ativo parado e plano materializado em .worker-plans.",
+    "procedure": "Sobrescrever snapshot com JSON vazio, retomar e aguardar erro.",
+    "postconditions": "Job error; checkpoint da operação continua STOPPED, sem avançar a execução do plano adulterado."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_actual_backup_screen_enqueues_and_worker_buttons_control": {
+    "purpose": "Enfileirar backup pela tela real e controlar exclusivamente pelo Worker.",
+    "preconditions": "Tk disponível; plano temporário inserido na tela operacional.",
+    "procedure": "Invocar Executar; selecionar job na grade do Worker e acionar Pausar, Retomar, Parar e Reiniciar; liberar barreira. Os controles acionados são os cinco botões globais do topo; após Parar usa Reiniciar, pois Retomar se aplica ao Worker pausado.",
+    "postconditions": "Dois campos readonly, ausência de controles de gestão no painel operacional, nenhum erro ao enfileirar e job done. SKIP se Tk falhar."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_actual_verify_screen_enqueues_and_worker_buttons_control": {
+    "purpose": "Enfileirar verificação pela tela real e controlar pelo Worker.",
+    "preconditions": "Tk disponível, backup inicial válido e diálogo de abrir plano simulado.",
+    "procedure": "Abrir plano por botão, invocar Verificar integridade e operar Pausar/Retomar/Parar/Reiniciar no Worker. Os controles acionados são os cinco botões globais do topo; após Parar usa Reiniciar, pois Retomar se aplica ao Worker pausado.",
+    "postconditions": "Dois campos readonly, painel operacional sem controles de gestão, nenhum erro de enfileiramento e verificação done. SKIP se Tk falhar."
+  },
+  "test_preservation_backup_layout.PreservationBackupLayoutTests.test_two_origins_have_independent_relative_manifests_and_history": {
+    "purpose": "Separar manifestos relativos e histórico de duas origens.",
+    "preconditions": "Plano acervo com documentos e imagens; cada origem tem sub/arquivo.txt com seu nome como conteúdo.",
+    "procedure": "Executar BackupRunner, ler manifestos atuais e históricos; chamar backup_verify e backup_report reais em subprocessos.",
+    "postconditions": "Backup/verificação/relatório retornam 0; diretório contém documentos/imagens/thor-backup; hashes e caminhos relativos corretos, alteracoes.json existe, sem verify* dentro da origem copiada e JSON informa dois manifestos históricos."
+  },
+  "test_preservation_backup_layout.PreservationBackupLayoutTests.test_verification_detects_all_origins_and_sha512_without_algorithm_argument": {
+    "purpose": "Detectar SHA-512 e verificar todas as origens automaticamente.",
+    "preconditions": "Plano com duas origens usando SHA-512, sem argumento algo para o verificador.",
+    "procedure": "Executar backup e verificação íntegra; corromper documentos e remover arquivo de imagens; verificar com log PREMIS; tentar --algo md5.",
+    "postconditions": "Primeiras chamadas retornam 0; divergências retornam não zero e dois eventos failure; filtro MD5 ausente retorna 2."
+  },
+  "test_preservation_backup_layout.PreservationBackupLayoutTests.test_empty_origin_has_manifest_and_can_be_verified": {
+    "purpose": "Aceitar origens vazias e reportar seções zero.",
+    "preconditions": "Plano de duas origens; arquivos removidos antes do primeiro backup.",
+    "procedure": "Executar backup, ler manifestos, verificar backup e inspecionar relatório TXT.",
+    "postconditions": "Backup e verificação retornam 0; manifestos existentes e vazios; relatório com total 0 e seções de novos/falhas exibindo Nenhum."
+  },
+  "test_preservation_backup_layout.PreservationBackupLayoutTests.test_final_report_is_readable_and_matches_incremental_results": {
+    "purpose": "Produzir relatório incremental coerente com arquivos novos, alterados, iguais e removidos.",
+    "preconditions": "Backup inicial com documentos/imagens e removido.txt; depois removido excluído, arquivo de documentos alterado e novo adicionado.",
+    "procedure": "Executar incremental; obter relatório pelo checkpoint; inspecionar TXT e evento PREMIS final.",
+    "postconditions": "Retorno 0; TXT tem quatro registros, 1 novo, 1 alterado, 1 igual, 1 removido preservado, 2 cópias conferidas, zero falhas; hashes antigos/novos e caminho de versão presentes; não há CSV; PREMIS referencia TXT."
+  },
+  "test_preservation_backup_layout.PreservationBackupLayoutTests.test_verification_fails_when_one_expected_manifest_is_missing": {
+    "purpose": "Falhar se faltar um manifesto esperado de origem.",
+    "preconditions": "Backup válido de duas origens.",
+    "procedure": "Excluir manifesto de imagens e chamar backup_verify real.",
+    "postconditions": "Código de retorno 2."
+  },
+  "test_preservation_backup_layout.PreservationBackupLayoutTests.test_stop_with_only_unchanged_files_and_resume_rechecks_changed_source": {
+    "purpose": "Respeitar STOP mesmo sem mudanças e reavaliar origem ao retomar.",
+    "preconditions": "Backup inicial concluído; STOP criado; arquivos inicialmente inalterados.",
+    "procedure": "Executar até pausa; alterar arquivo de documentos para nova versão, retirar STOP e executar com resume=True.",
+    "postconditions": "Retorno inicial 75 e PAUSED; retomada retorna 0, destino atualizado e exatamente uma versão anterior com conteúdo documentos."
+  },
+  "test_preservation_backup_layout.PreservationBackupLayoutTests.test_pause_and_resume_with_two_origins_preserves_completed_copies": {
+    "purpose": "Retomar plano de duas origens sem gerar versões indevidas.",
+    "preconditions": "Plano novo e STOP existente antes da execução.",
+    "procedure": "Executar até pausa, remover STOP, retomar e verificar por subprocesso.",
+    "postconditions": "Retorno 75/PAUSED inicialmente; resume e verificação retornam 0; nenhuma versão TXT criada. O método não conta explicitamente cópias já realizadas antes da pausa."
+  },
+  "test_preservation_backup_layout.PreservationBackupLayoutTests.test_old_destination_and_checkpoint_are_untouched": {
+    "purpose": "Preservar destino e checkpoint de layout antigo.",
+    "preconditions": "Destino com manifesto legado contendo anterior e checkpoint PAUSED que referencia esse arquivo.",
+    "procedure": "Executar backup sem e com resume, comparando os bytes originais após cada tentativa.",
+    "postconditions": "Ambas retornam 2; checkpoint e manifesto intactos e pasta documentos não é criada."
+  },
+  "test_preservation_backup_layout.PreservationBackupLayoutTests.test_reserved_and_colliding_names_are_rejected": {
+    "purpose": "Rejeitar nomes reservados e colisões após normalização.",
+    "preconditions": "Nomes thor-backup, par Docs/docs e par meus docs/meus/docs.",
+    "procedure": "Chamar normalize_sources para cada conjunto em subtestes.",
+    "postconditions": "Todos geram ValueError; cenário de validação em memória, sem cópia real."
+  },
+  "test_preservation_backup_layout.PreservationBackupLayoutTests.test_destination_inside_source_is_rejected_without_creating_backup": {
+    "purpose": "Recusar destino dentro da origem sem criar repositório.",
+    "preconditions": "Plano cuja origem é a raiz temporária e destino é Backup dentro dela.",
+    "procedure": "Executar BackupRunner.",
+    "postconditions": "Retorno 2 e destino Backup inexistente."
+  },
+  "test_preservation_backup_layout.PreservationBackupLayoutTests.test_gui_and_worker_leave_algorithm_detection_to_verifier": {
+    "purpose": "Deixar detecção de algoritmo para o verificador por padrão.",
+    "preconditions": "Variável de destino E:/Backup; teste de existência de pasta e diálogo simulados.",
+    "procedure": "Chamar _enqueue_verify; gerar argv sem algo e com algo=sha512 explícito.",
+    "postconditions": "Tipo BACKUP_VERIFY, payload e argv padrão sem algo/--algo; caso explícito inclui --algo sha512."
+  },
+  "test_worker_control.WorkerControlTests.test_start_pending_jobs_and_complete_in_order": {
+    "purpose": "Executar jobs pendentes sequencialmente e guardar logs.",
+    "preconditions": "Primeiro processo de fixture em execução e segundo job pendente.",
+    "procedure": "Aguardar 0,15 s sem finalizar primeiro; confirmar segundo não iniciado; criar finish para ambos e aguardar.",
+    "postconditions": "Segundo não começa antes da liberação; ambos done e primeiro possui logs."
+  },
+  "test_worker_control.WorkerControlTests.test_stop_terminates_running_process_and_preserves_pending": {
+    "purpose": "Encerrar processo ativo preservando pendentes ao parar Worker.",
+    "preconditions": "Job ativo com arquivo ticks crescendo e outro pendente.",
+    "procedure": "Invocar callback _stop_worker; capturar tamanho dos ticks e aguardar 0,15 s.",
+    "postconditions": "Thread encerrada, processo termina, ativo stopped, segundo pending e ticks deixam de crescer."
+  },
+  "test_worker_control.WorkerControlTests.test_pause_suspends_running_process_and_resume_continues_same_pid": {
+    "purpose": "Suspender execução e retomar mesmo processo sem iniciar pendente durante pausa.",
+    "preconditions": "Processo real ativo e contador ticks.",
+    "procedure": "Pausar; enfileirar segundo job, aguardar 0,2 s; retomar e criar finish em ambos.",
+    "postconditions": "Ticks estáveis na pausa, status paused e contagem paused=1, segundo não iniciou; mesmo objeto de processo retomado; ambos done e apenas uma inicialização do primeiro."
+  },
+  "test_worker_control.WorkerControlTests.test_stop_paused_job_and_start_pending_queue": {
+    "purpose": "Parar job pausado e executar nova fila.",
+    "preconditions": "Job ativo pausado.",
+    "procedure": "Parar Worker, criar job pendente já com finish e iniciar Worker.",
+    "postconditions": "Primeiro stopped; segundo done e Worker não fica pausado."
+  },
+  "test_worker_control.WorkerControlTests.test_start_while_paused_resumes": {
+    "purpose": "Usar Iniciar para continuar processo pausado.",
+    "preconditions": "Job ativo pausado.",
+    "procedure": "Criar finish e invocar _start_worker.",
+    "postconditions": "Job chega a done."
+  },
+  "test_worker_control.WorkerControlTests.test_start_is_idempotent": {
+    "purpose": "Evitar processos e threads duplicados ao iniciar repetidamente.",
+    "preconditions": "Job ativo; referência à thread inicial guardada.",
+    "procedure": "Invocar _start_worker cinco vezes.",
+    "postconditions": "Mesmo objeto de thread e somente uma linha em starts."
+  },
+  "test_worker_control.WorkerControlTests.test_restart_paused_job_starts_a_new_process": {
+    "purpose": "Criar processo novo ao reiniciar job pausado.",
+    "preconditions": "Job ativo pausado e processo original guardado.",
+    "procedure": "Executar helper check_restart_active com paused=True; invocar restart, aguardar segunda linha em starts e criar finish.",
+    "postconditions": "Processo antigo terminou, Worker não pausado e job done com duas inicializações."
+  },
+  "test_worker_control.WorkerControlTests.test_restart_running_job_starts_a_new_process": {
+    "purpose": "Criar processo novo ao reiniciar job em execução.",
+    "preconditions": "Job ativo sem pausa e processo original guardado.",
+    "procedure": "Executar helper check_restart_active com paused=False; restart, aguardar segunda inicialização e criar finish.",
+    "postconditions": "Processo antigo terminou, Worker não pausado e job done."
+  },
+  "test_worker_control.WorkerControlTests.test_restart_requeues_stopped_error_canceled_and_orphan_paused": {
+    "purpose": "Reenfileirar estados recuperáveis sem repetir concluídos.",
+    "preconditions": "Jobs artificiais stopped/error/canceled/paused com erro anterior e finish; job adicional done.",
+    "procedure": "Invocar restart global e aguardar os quatro jobs.",
+    "postconditions": "Quatro jobs tornam-se done; job já concluído não cria starts e error_msg de todos os registros fica None."
+  },
+  "test_worker_control.WorkerControlTests.test_restart_retries_an_actual_failed_job": {
+    "purpose": "Repetir job que falhou de verdade após retirar a causa.",
+    "preconditions": "Fixture com fail e finish, produzindo código 2.",
+    "procedure": "Iniciar até error; remover fail e reiniciar Worker.",
+    "postconditions": "Job done na segunda tentativa e starts contém duas linhas."
+  },
+  "test_worker_control.WorkerControlTests.test_cancel_running_job_is_not_overwritten_and_queue_continues": {
+    "purpose": "Manter cancelamento do ativo e continuar a fila.",
+    "preconditions": "Job ativo e segundo pendente com finish.",
+    "procedure": "Cancelar ativo e aguardar segundo concluir.",
+    "postconditions": "cancel_job retorna True, primeiro permanece canceled e segundo done."
+  },
+  "test_worker_control.WorkerControlTests.test_cancel_pending_then_restart": {
+    "purpose": "Reexecutar job cancelado enquanto pendente por restart.",
+    "preconditions": "Job pendente ainda não iniciado.",
+    "procedure": "Cancelar, criar finish e invocar restart.",
+    "postconditions": "Cancelamento retorna True e job conclui done após reinício."
+  },
+  "test_worker_control.WorkerControlTests.test_requeue_all_keeps_active_paused_job_suspended": {
+    "purpose": "Não reenfileirar job pausado que ainda possui processo ativo.",
+    "preconditions": "Job em execução pausado; tamanho de ticks capturado.",
+    "procedure": "Chamar requeue_all, aguardar 0,15 s; retomar, criar finish e aguardar.",
+    "postconditions": "requeue_all retorna 0; status paused e ticks estáveis; depois done e uma única inicialização."
+  },
+  "test_worker_control.WorkerControlTests.test_cancel_paused_job_then_restart": {
+    "purpose": "Cancelar processo pausado e reiniciar posteriormente.",
+    "preconditions": "Job ativo pausado.",
+    "procedure": "Cancelar, aguardar liberação de active_job_id, criar finish e reiniciar Worker.",
+    "postconditions": "cancel_job retorna True; canceled intermediário; done e duas inicializações ao final."
+  },
+  "test_worker_control.WorkerControlTests.test_pause_and_stop_include_child_processes": {
+    "purpose": "Aplicar pausa, retomada e parada também ao processo filho.",
+    "preconditions": "Fixture executada com child=True; filho real gravando child/ticks.",
+    "procedure": "Pausar e comparar ticks após 0,2 s; retomar até crescer; parar e repetir comparação.",
+    "postconditions": "Filho deixa de avançar em pausa, volta a avançar em resume e permanece parado após stop; Worker encerrado e job stopped."
+  },
+  "test_worker_control.WorkerControlTests.test_panel_buttons_operate_real_jobs_and_show_new_statuses": {
+    "purpose": "Validar botões reais, grade e filtros da tela do Worker.",
+    "preconditions": "Tk disponível, fila temporária e fixture real.",
+    "procedure": "Invocar Iniciar/Pausar/Retomar/Parar/Reiniciar; concluir; atualizar grade duas vezes com seleção; inspecionar filtros.",
+    "postconditions": "Estados paused/running/stopped, duas inicializações e done; seleção preservada, grade mostra done e filtros incluem Pausados/Parados. SKIP se Tk falhar."
+  },
+  "test_backup_gui.BackupGuiTests.test_preservation_backup_operational_screen_exposes_all_actions": {
+    "purpose": "Conferir controles da tela operacional de backup.",
+    "preconditions": "FakeApp, FakeTtk, FakeVar e FakeText; registro de widgets reiniciado por setUp; enqueue sem efeito.",
+    "procedure": "Substituir componentes do painel por fakes, montar create_panel e inspecionar textos de botões e rótulos registrados.",
+    "postconditions": "Página FakeWidget; Abrir, Validar plano, Executar, Verificar integridade, Histórico e Fechar aba presentes; Retomar/Pausar com STOP/Parar/Reiniciar ausentes; rótulos Plano JSON/Destino do backup/Backup presentes. Não clica nem executa backup."
+  },
+  "test_backup_gui.BackupGuiTests.test_backup_plan_editor_screen_exposes_json_editing_controls": {
+    "purpose": "Conferir controles da tela de edição do plano.",
+    "preconditions": "Widgets, variáveis e Text simulados sem display.",
+    "procedure": "Montar editor com FakeApp e inspecionar registro de botões e rótulos.",
+    "postconditions": "Página FakeWidget; botões Novo/Abrir/Salvar/Salvar como/Selecionar/Adicionar pasta/Editar/Remover/Pré-visualizar JSON/Validar plano/Fechar aba e rótulos Nome do backup/Destino/Algoritmo/Origens presentes. Não valida callbacks."
+  },
+  "test_backup_gui.BackupGuiTests.test_backup_plan_editor_builds_treeview_for_sources": {
+    "purpose": "Conferir a grade de origens criada pelo editor.",
+    "preconditions": "Mesmos fakes da montagem do editor.",
+    "procedure": "Montar painel e filtrar o registro por widgets do tipo Treeview.",
+    "postconditions": "Exatamente uma Treeview com colunas name e path."
+  },
+  "test_backup_plan_editor.BackupPlanEditorTests.test_collect_plan_covers_screen_options": {
+    "purpose": "Converter campos e opções da tela para o plano JSON.",
+    "preconditions": "Vars simuladas com nome plano, destino D:/Backup, duas origens docs/imgs; SHA-512, ignore_hidden e follow_symlinks ativos.",
+    "procedure": "Chamar _collect_plan e comparar os campos do dicionário retornado.",
+    "postconditions": "name e destination corretos; sources preserva nomes/caminhos e options contém sha512 e as duas flags True. Não acessa os caminhos D:."
+  },
+  "test_backup_plan_editor.BackupPlanEditorTests.test_apply_plan_accepts_legacy_portuguese_keys": {
+    "purpose": "Carregar chaves legadas e em português.",
+    "preconditions": "Dicionário com nome/destino/pastas/opcoes, raiz, algorithm e flags em português; variáveis e grade simuladas.",
+    "procedure": "Chamar _apply_plan com arquivo legado.json.",
+    "postconditions": "Vars recebem legado, E:/Bag e sha512; flags=1; grade contém origem e D:/Origem. Não lê um arquivo JSON real neste cenário."
+  },
+  "test_backup_plan_editor.BackupPlanEditorTests.test_validate_editor_rejects_missing_required_fields": {
+    "purpose": "Informar todos os campos obrigatórios ausentes.",
+    "preconditions": "Nome e destino vazios e grade de origens vazia.",
+    "procedure": "Chamar _validate_editor com saída simulada capturando mensagens.",
+    "postconditions": "ValueError e mensagens para nome do backup, destino e inclusão de pelo menos uma pasta."
+  },
+  "test_backup_plan_editor.BackupPlanEditorTests.test_validate_editor_rejects_duplicate_source_names": {
+    "purpose": "Bloquear origens com nomes duplicados.",
+    "preconditions": "Duas linhas com nome origem apontando para diretório temporário existente.",
+    "procedure": "Chamar _validate_editor.",
+    "postconditions": "ValueError e mensagem Nome de origem duplicado na saída."
+  },
+  "test_backup_plan_editor.BackupPlanEditorTests.test_save_plan_writes_valid_json": {
+    "purpose": "Gravar JSON válido do plano.",
+    "preconditions": "Pasta temporária source existente, destino backup e saída plan.json; campos/grade simulados.",
+    "procedure": "Chamar _save_plan com save_as=False e diálogos simulados; ler plan.json com json.loads.",
+    "postconditions": "Retorno True; JSON contém nome plano e exatamente a origem temporária cadastrada."
+  },
+  "test_jobstore.JobStoreTests.test_multiple_instances_can_append_logs_to_same_file_concurrently": {
+    "purpose": "Persistir logs escritos por instâncias concorrentes.",
+    "preconditions": "JSON temporário com job VERIFY_FIXITY; seis threads, cada qual com sua instância JobStore.",
+    "procedure": "Cada thread adiciona 25 mensagens; iniciar todas, aguardar join e ler logs com nova instância.",
+    "postconditions": "150 logs recuperados; mensagens worker=0 line=0 e worker=5 line=24 presentes. Não testa concorrência entre processos independentes."
+  },
+  "test_jobstore.JobStoreTests.test_bulk_logs_are_limited_per_job": {
+    "purpose": "Limitar histórico preservando mensagens mais recentes.",
+    "preconditions": "JobStore temporário com max_logs_per_job=100 e job vazio.",
+    "procedure": "Inserir lote de 150 mensagens INFO line=0 até line=149 e reler o arquivo.",
+    "postconditions": "Exatamente 100 logs, primeiro line=50 e último line=149."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_manifest_build_covers_prefix_hidden_and_hash_algorithm": {
+    "purpose": "Gerar manifesto com prefixo, filtro de ocultos e SHA-512.",
+    "preconditions": "Pasta temporária com visible.txt e .hidden.txt.",
+    "procedure": "Chamar build_manifest com prefix=origem, algo=sha512 e ignore_hidden=True.",
+    "postconditions": "Entrada origem/visible.txt presente, origem/.hidden.txt ausente e digest visível com 128 caracteres."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_manifest_build_follow_symlinks_when_available": {
+    "purpose": "Aplicar follow_symlinks na geração de manifesto.",
+    "preconditions": "target.txt e link simbólico link.txt criado com os.symlink real.",
+    "procedure": "Gerar manifesto com follow_symlinks=False e True.",
+    "postconditions": "Link ausente sem follow e presente com follow. SKIP quando criação de symlink lança OSError ou NotImplementedError."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_manifest_diff_covers_new_changed_same_and_removed": {
+    "purpose": "Classificar diferenças entre manifestos.",
+    "preconditions": "Origem em memória a=1,b=2,c=3; destino b=old,c=3,d=4.",
+    "procedure": "Chamar diff_manifests.",
+    "postconditions": "Listas exatas new=[a], changed=[b], same=[c] e removed=[d]. Não acessa disco."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_backup_runner_creates_source_manifests_and_premis_events": {
+    "purpose": "Criar backup inicial com manifesto por origem e eventos PREMIS.",
+    "preconditions": "Plano backup_teste, origem src/a.txt=alpha e log PREMIS temporário.",
+    "procedure": "Executar BackupRunner; inspecionar destino, manifesto e JSONL.",
+    "postconditions": "Retorno 0; origem/a.txt=alpha, manifesto inclui a; sem estrutura BagIt na raiz (bagit/bag-info/tagmanifest/data); eventos BACKUP_STARTED e BACKUP_COMPLETED presentes."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_backup_runner_incremental_versions_changed_and_preserves_removed": {
+    "purpose": "Versionar alterados e preservar removidos durante incremental.",
+    "preconditions": "Backup inicial com a.txt=alpha e remove.txt=keep old.",
+    "procedure": "Alterar a para alpha changed, excluir remove e executar novo backup.",
+    "postconditions": "Ambas as execuções retornam 0; destino a atualizado, removido preservado e listado no manifesto; exatamente uma versão de a com alpha."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_backup_runner_pause_and_resume_via_stop_checkpoint": {
+    "purpose": "Parar cooperativamente por STOP e retomar checkpoint.",
+    "preconditions": "Plano com a.txt e arquivo thor-backup/checkpoints/STOP criado antes da execução.",
+    "procedure": "Executar backup, ler estado; excluir STOP e repetir com resume=True.",
+    "postconditions": "Primeira chamada retorna 75 e PAUSED; segunda retorna 0 e checkpoint COMPLETED."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_backup_runner_options_ignore_hidden_and_sha512": {
+    "purpose": "Aplicar SHA-512 e filtro de ocultos no backup.",
+    "preconditions": "Origem com visible.txt e .hidden.txt; opções sha512, ignore_hidden=True e follow_symlinks=False.",
+    "procedure": "Executar BackupRunner e ler manifest-sha512.txt da origem.",
+    "postconditions": "Retorno 0, manifesto existente, visível listado, oculto ausente e hash com 128 caracteres."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_backup_runner_reports_failure_for_invalid_source": {
+    "purpose": "Registrar erro para origem inválida.",
+    "preconditions": "Plano aponta para pasta missing inexistente.",
+    "procedure": "Executar BackupRunner e ler estado backup_teste.state.json.",
+    "postconditions": "Retorno 2 e status FAILED."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_backup_verify_records_fixity_event": {
+    "purpose": "Emitir evento de fixidez ao verificar backup íntegro.",
+    "preconditions": "Backup válido com a.txt=alpha e caminho temporário verify.jsonl.",
+    "procedure": "Ajustar sys.argv para backup_verify e chamar main com saída capturada; ler último evento.",
+    "postconditions": "Retorno 0, eventType=FIXITY_CHECK e eventOutcome=success."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_validate_bag_accepts_package_created_by_build_bag": {
+    "purpose": "Integrar geração e validação de pacote BagIt.",
+    "preconditions": "Origem temporária com a.txt e sub/b.txt.",
+    "procedure": "Chamar build_bag com sha256 e tagmanifest=True; chamar main do validador no mesmo processo e capturar stdout.",
+    "postconditions": "Retorno 0, VÁLIDO, dois payloads e três tags íntegros e zero extras."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_validate_bag_reports_corrupt_and_extra_payload_files": {
+    "purpose": "Detectar payload corrompido e extra em pacote gerado.",
+    "preconditions": "BagIt SHA-256 inicialmente válido com a.txt.",
+    "procedure": "Alterar data/a para changed, criar data/extra e chamar main do validador capturando saída.",
+    "postconditions": "Retorno 2, INVÁLIDO, um payload corrompido e um extra; saída contém data/a.txt :: MISMATCH e data/extra.txt."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_verify_fixity_report_lists_integrity_missing_and_extra_counts": {
+    "purpose": "Listar íntegros, corrompidos, ausentes e extras na fixidez.",
+    "preconditions": "ok íntegro, bad alterado após gerar hash, extra e entrada missing no manifesto; manifesto dentro da raiz.",
+    "procedure": "Invocar main do verificador com sys.argv e --report-extras; capturar stdout.",
+    "postconditions": "Retorno 1; uma ocorrência de cada categoria, caminhos missing/bad/extra presentes e manifesto não listado como extra."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_verify_fixity_report_shows_zero_sections": {
+    "purpose": "Mostrar seções vazias e omitir registros OK no TSV.",
+    "preconditions": "Um ok.txt íntegro e manifesto; caminho explícito de relatório.",
+    "procedure": "Chamar main do verificador e ler stdout/TXT.",
+    "postconditions": "Retorno 0, um íntegro e zeros nas demais categorias; seções vazias exibem Nenhum; TXT tem cabeçalho TSV e aviso de omissão de OK, sem linha OK do arquivo."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_verify_fixity_large_lists_are_capped_in_stdout_and_written_to_file": {
+    "purpose": "Compactar listas no stdout mantendo relatório completo.",
+    "preconditions": "Manifesto com cinco arquivos missing_0 até missing_4 inexistentes e limite de lista=2.",
+    "procedure": "Chamar main com --max-list-items 2 e saída TXT explícita.",
+    "postconditions": "Retorno 1; stdout contém missing_0/1 e aviso de três omitidos, não contém missing_4 e informa caminho do TXT; TXT contém missing_4 humano e TSV MISSING."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_incremental_backup_from_fixity_copies_missing_and_corrupt_records": {
+    "purpose": "Aplicar incremental aos estados acionáveis e preservar extras.",
+    "preconditions": "Relatório sintético TSV com CORRUPT a, MISSING b, ERROR c, EXTRA extra e OK; origem com a/b/c; destino com a antigo e extra.",
+    "procedure": "Chamar main do incremental no processo do teste com relatório de saída explícito.",
+    "postconditions": "Retorno 0; a/b/c copiados com conteúdo esperado, extra permanece; relatório informa três copiados, um OK ignorado e um EXTRA ignorado. Hashes do TSV são strings sintéticas; não comprova validação pós-cópia nem integração com Worker."
+  },
+  "test_preservation_backup_scripts.PreservationBackupScriptTests.test_incremental_backup_from_fixity_dry_run_does_not_copy": {
+    "purpose": "Simular incremental sem copiar dados.",
+    "preconditions": "Relatório TSV com somente MISSING a e arquivo a existente na origem; destino vazio.",
+    "procedure": "Chamar main do incremental com --dry-run e relatório de aplicação explícito.",
+    "postconditions": "Retorno 0, a não criado no destino; relatório indica Modo simulação: sim e zero registros OK ignorados. O relatório de aplicação é gravado mesmo no dry-run."
+  },
+  "test_backup_plan_editor.BackupPlanEditorUiTests.test_save_buttons_explain_invalid_plan": {
+    "purpose": "Explicar por que Salvar e Salvar como recusam um plano inválido.",
+    "preconditions": "Tela Tk real com nome, destino e origens vazios; diálogos de erro e salvamento simulados.",
+    "procedure": "Invocar os dois botões reais em subtestes e conferir diálogo, pré-visualização e ausência de escolha de arquivo.",
+    "postconditions": "Cada botão mostra um erro com Informe o nome do backup; saída mantém Pendências; nenhum diálogo de arquivo ou confirmação de sucesso e nenhuma exceção de callback."
+  },
+  "test_backup_plan_editor.BackupPlanEditorUiTests.test_save_new_plan_asks_for_path_and_writes_json": {
+    "purpose": "Salvar plano novo pelo botão real e selecionar o JSON gravado.",
+    "preconditions": "Tela Tk preenchida com nome Unicode, destino e origem temporária válidos; caminho JSON ainda vazio.",
+    "procedure": "Simular diálogo retornando novo plano.json; invocar Salvar e ler arquivo real com json.loads.",
+    "postconditions": "JSON contém nome esperado, campo de caminho aponta para arquivo gravado, diálogo pertence à página e há confirmação sem erro ou exceção de callback."
+  },
+  "test_backup_plan_editor.BackupPlanEditorUiTests.test_save_existing_plan_updates_same_file_without_dialog": {
+    "purpose": "Salvar alterações no caminho já preenchido sem pedir novo arquivo.",
+    "preconditions": "Tela Tk válida com caminho de existente.json e bytes anteriores no arquivo.",
+    "procedure": "Invocar botão Salvar e ler JSON gravado.",
+    "postconditions": "JSON contém a origem documentos; diálogo de escolha de arquivo não é chamado; uma confirmação e nenhum erro ou exceção de callback."
+  },
+  "test_backup_plan_editor.BackupPlanEditorUiTests.test_save_as_keeps_original_and_selects_new_file": {
+    "purpose": "Gravar cópia do plano por Salvar como preservando o original.",
+    "preconditions": "Tela Tk válida com caminho de original.json contendo anterior; diálogo retorna copia.json.",
+    "procedure": "Invocar Salvar como e comparar arquivo original, nova cópia JSON e caminho exibido.",
+    "postconditions": "Original inalterado; novo JSON com nome esperado; campo aponta para cópia; diálogo com parent=page e confirmação sem erro ou exceção de callback."
+  },
+  "test_backup_plan_editor.BackupPlanEditorUiTests.test_cancel_save_dialog_keeps_current_path_and_files": {
+    "purpose": "Cancelar a escolha de arquivo sem alterar o plano atual.",
+    "preconditions": "Tela Tk válida; diálogo retorna vazio; primeiro plano sem caminho e depois original.json existente.",
+    "procedure": "Invocar Salvar no plano novo e Salvar como no existente.",
+    "postconditions": "Caminho vazio permanece vazio; caminho original e conteúdo anterior preservados; nenhum aviso de sucesso/erro ou exceção de callback."
+  },
+  "test_backup_plan_editor.BackupPlanEditorUiTests.test_failed_save_as_reports_error_and_keeps_original_path": {
+    "purpose": "Preservar seleção original se a gravação de Salvar como falhar.",
+    "preconditions": "Tela Tk válida, original.json existente e diálogo indicando sem-permissao.json.",
+    "procedure": "Invocar botão com Path.write_text simulando PermissionError; inspecionar caminho, arquivos e diálogo.",
+    "postconditions": "Campo e bytes do original intactos, destino novo inexistente, um erro com sem permissão, nenhuma confirmação de sucesso e nenhuma exceção de callback."
+  },
+  "test_backup_plan_editor.BackupPlanEditorPopupTests.test_monitor_center_supports_negative_coordinates_and_large_popups": {
+    "purpose": "Calcular centro da área útil incluindo monitores em coordenadas negativas.",
+    "preconditions": "Áreas sintéticas à esquerda e acima do monitor principal, e área menor que o popup.",
+    "procedure": "Chamar centered_position com dimensões 720x150 e 720x600.",
+    "postconditions": "Posições (-1320,485) e (2520,-615) corretas; popup maior que área fica alinhado ao início da área. Não exige segundo monitor físico."
+  },
+  "test_backup_plan_editor.BackupPlanEditorPopupTests.test_add_and_edit_source_popups_are_centered_on_owner_monitor": {
+    "purpose": "Centralizar janelas reais de inclusão e edição de origem no monitor do editor.",
+    "preconditions": "Windows, Tk real, janela principal deslocada e origem cadastrada na Treeview.",
+    "procedure": "Abrir popup de inclusão e edição; consultar GetWindowRect e área útil por MonitorFromWindow/GetMonitorInfoW; comparar centro e conferir grab modal.",
+    "postconditions": "Coordenadas observadas diferem no máximo dois pixels do centro; grab pertence ao popup; cada janela destruída no finally. SKIP fora do Windows."
+  },
+  "test_backup_plan_editor.BackupPlanEditorPopupTests.test_folder_pickers_use_editor_and_source_popup_as_owners": {
+    "purpose": "Associar seleção de destino e origem às janelas corretas.",
+    "preconditions": "Editor Tk real; askdirectory simulado para retornar cancelamento.",
+    "procedure": "Invocar Selecionar no editor e no popup real de origem; inspecionar argumento parent dos seletores.",
+    "postconditions": "Seletor de destino recebe a página; seletor de origem recebe o próprio popup; sem exceção de callback e popup destruído no finally."
+  },
+  "test_backup_plan_editor.BackupPlanEditorPopupTests.test_open_plan_picker_has_editor_owner": {
+    "purpose": "Associar abertura do JSON ao editor e preservar cancelamento.",
+    "preconditions": "Editor Tk real e askopenfilename simulado retornando vazio.",
+    "procedure": "Invocar Abrir e inspecionar parent e campo do caminho.",
+    "postconditions": "Parent é a Treeview do editor e caminho continua vazio, sem exceção de callback."
+  },
+  "test_backup_plan_editor.BackupPlanEditorPopupTests.test_real_windows_messages_and_file_pickers_are_centered": {
+    "purpose": "Validar centralização de seis tipos reais de diálogo nativo Windows.",
+    "preconditions": "Windows e subprocesso Python isolado com Tk real; janela principal deslocada da posição central.",
+    "procedure": "Abrir showinfo/showwarning/showerror, abrir arquivo, salvar arquivo e selecionar pasta; hook centraliza e teste consulta GetWindowRect, agenda WM_CLOSE e compara posição com área útil. Subprocesso limitado a 20 segundos.",
+    "postconditions": "Seis tipos abertos e fechados automaticamente; todos os retângulos observados têm coordenadas exatas do centro e subprocesso retorna zero. Não grava arquivos. SKIP fora do Windows."
+  },
+  "test_backup_plan_editor.BackupPlanEditorPopupTests.test_native_hook_is_removed_when_dialog_raises": {
+    "purpose": "Liberar hook temporário mesmo se o diálogo falhar.",
+    "preconditions": "Windows, janela Tk válida e função de diálogo que simula RuntimeError.",
+    "procedure": "Executar centered_dialog e observar chamada real de UnhookWindowsHookEx com wraps.",
+    "postconditions": "RuntimeError propagado e hook removido exatamente uma vez; sem janela nativa aberta. SKIP fora do Windows."
+  },
+  "test_worker_control.WorkerEnvironmentUiTests.test_main_panel_keeps_top_controls_and_moves_environment_out": {
+    "purpose": "Preservar cinco controles globais no topo e remover informações e botões do rodapé.",
+    "preconditions": "Tela real do Worker com fila e configuração temporárias.",
+    "procedure": "Inspecionar widgets e seus containers, lado de alinhamento do botão Ambiente e ausência de campos e controles retirados.",
+    "postconditions": "Iniciar/Parar/Pausar/Retomar/Reiniciar compartilham a barra do botão Ambiente; Ambiente alinhado à direita; sem Estado, intervalo, contagens, Spinbox, gestão por job ou Fechar na tela principal. Ambiente usa o mesmo estilo e cor de Reiniciar. Fechar aba também está na barra superior."
+  },
+  "test_worker_control.WorkerEnvironmentUiTests.test_environment_shows_paths_and_translated_counts_without_duplicates": {
+    "purpose": "Exibir ambiente e contadores em português em um único popup.",
+    "preconditions": "Fila temporária com 1 pendente, 2 running, 3 paused, 4 stopped, 5 done, 6 error e 7 canceled; sem iniciar processos.",
+    "procedure": "Abrir Ambiente pelo botão real; conferir seções, caminhos e valores associados aos rótulos; clicar Ambiente novamente. Selecionar cada opção traduzida de Filtrar e invocar Atualizar, comparando quantidade de linhas e status interno; voltar a Todos.",
+    "postconditions": "Campos Estado, intervalo, Ambiente e Contagem presentes; caminhos corretos; Pendentes/Em execução/Pausados/Parados/Concluídos/Com erro/Cancelados mostram 1 a 7; segunda abertura reutiliza a janela, sem duplicá-la. Combo oferece oito opções em português; cada filtro retorna somente o status correspondente e Todos restaura os 28 registros."
+  },
+  "test_worker_control.WorkerEnvironmentUiTests.test_environment_updates_during_real_worker_controls": {
+    "purpose": "Atualizar estado e contagens do popup durante execução real.",
+    "preconditions": "Popup aberto, fixture de processo real e job pendente em fila temporária.",
+    "procedure": "Acionar Iniciar, aguardar running com event loop ativo; Pausar, Retomar e Parar pelos botões do topo, lendo estado e contadores após cada ação.",
+    "postconditions": "Estado Em execução/Pausado/Em execução/Parado; contagem do estado ativo vale 1; job termina stopped e nenhum erro de callback."
+  },
+  "test_worker_control.WorkerEnvironmentUiTests.test_refresh_interval_survives_reopen_and_popup_closes_with_panel": {
+    "purpose": "Compartilhar intervalo do popup com a atualização da tela e encerrar popup com a aba.",
+    "preconditions": "Popup Ambiente aberto com Spinbox padrão e Worker parado.",
+    "procedure": "Definir intervalo 200, fechar e reabrir popup, inserir job e aguardar contagem automática; registrar aba no Notebook e invocar Fechar aba.",
+    "postconditions": "Variável do app e novo Spinbox preservam 200; contagem de pendentes atualiza sem ação manual; botão Fechar aba remove a aba do Notebook, destrói painel e fecha popup sem erro de callback."
+  }
+}

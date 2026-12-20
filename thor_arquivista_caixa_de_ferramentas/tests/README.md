@@ -1,6 +1,17 @@
-# Testes - Backup Preservacional
+# Testes - Thor Arquivista
 
-Esta pasta contém a suíte automatizada do módulo de Backup Preservacional com manifestos por origem e do editor de plano JSON.
+Esta pasta contém a suíte automatizada dos fluxos de manifesto, fixidez, BagIt, cópia, backup, editor de planos e controle do Worker.
+
+## Documentação de cada teste
+
+O [catálogo completo dos 210 testes](../docs/testes-funcionais/README.md) descreve objetivo, condições de entrada, procedimento, condições de saída, comando individual e referência ao código. Cada módulo informa preparação comum, uso de arquivos/processos reais ou simulações e condições de SKIP.
+
+A fonte das descrições é `functional_test_catalog.json`, compartilhada com o relatório HTML. Para regenerar ou conferir a documentação sem executar os testes:
+
+```powershell
+python -B tools/generate_functional_test_docs.py
+python -B tools/generate_functional_test_docs.py --check
+```
 
 ## Backup Preservacional: ciclo de vida no worker
 
@@ -95,6 +106,8 @@ python -B -m unittest discover -s tests -v
 ```
 
 ## Controle do worker
+
+Os cinco controles globais ficam no topo. O botão **Ambiente**, à direita, abre estado, intervalo, caminhos e contagens traduzidas. Não há controles de gestão no rodapé.
 
 ```powershell
 python -B -m unittest discover -s tests -p test_worker_control.py -v
@@ -236,7 +249,7 @@ O relatório HTML lista:
 - quantidade de sucessos, falhas, erros e ignorados;
 - duração total;
 - lista numerada dos testes executados;
-- finalidade, pré-condições e pós-condições de cada teste;
+- finalidade, pré-condições, procedimento e pós-condições de cada teste;
 - status, duração e detalhes.
 
 Um teste de symlink pode aparecer como `SKIP` quando o sistema operacional ou a política local não permite criar links simbólicos.

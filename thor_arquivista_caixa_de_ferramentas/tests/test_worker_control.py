@@ -286,13 +286,164 @@ class WorkerControlTests(unittest.TestCase):
             self.assertEqual(tree.selection(), (jid,))
             self.assertEqual(tree.item(jid, "values")[2], "done")
             filters = [w for w in widgets if isinstance(w, ttk.Combobox)]
-            self.assertTrue(any("paused" in w.cget("values") and "stopped" in w.cget("values")
+            self.assertTrue(any("Pausados" in w.cget("values") and "Parados" in w.cget("values")
                                 for w in filters))
         finally:
             window.destroy()
             ttk.Style.instance = None
             from ttkbootstrap.publisher import Publisher
             Publisher.clear_subscribers()
+
+
+class WorkerEnvironmentUiTests(unittest.TestCase):
+    wait_for = WorkerControlTests.wait_for
+    job = WorkerControlTests.job
+
+    def setUp(self):
+        import gc
+        import tkinter
+        import ttkbootstrap as ttk
+        WorkerControlTests.setUp(self)
+        self.addCleanup(WorkerControlTests.tearDown, self)
+        self.addCleanup(gc.collect)
+        try:
+            self.window = ttk.Window()
+        except tkinter.TclError as exc:
+            self.skipTest(f"Interface gráfica indisponível: {exc}")
+        self.addCleanup(self.close_window)
+        self.window.withdraw()
+        self.window.worker, self.window.jobstore, self.window.cfg = self.worker, self.store, self.worker.cfg
+        self.window._main_nb, self.window._status = ttk.Notebook(self.window), ttk.Label(self.window)
+        self.window.report_callback_exception = self.callback_error = Mock()
+        self.page = panel.create_panel(self.window, None)
+        self.buttons = {str(w.cget("text")): w for w in self.descendants(self.page) if isinstance(w, ttk.Button)}
+
+    def close_window(self):
+        import ttkbootstrap as ttk
+        from ttkbootstrap.publisher import Publisher
+        self.window.update_idletasks()
+        self.window.destroy()
+        ttk.Style.instance = None
+        Publisher.clear_subscribers()
+
+    def descendants(self, widget):
+        for child in widget.winfo_children():
+            yield child
+            yield from self.descendants(child)
+
+    def environment(self):
+        import tkinter
+        self.buttons["Ambiente"].invoke()
+        self.callback_error.assert_not_called()
+        return next(w for w in self.window.winfo_children()
+                    if isinstance(w, tkinter.Toplevel) and w.title() == "Ambiente do Worker")
+
+    def counter(self, popup, label):
+        import ttkbootstrap as ttk
+        box = next(w for w in self.descendants(popup) if isinstance(w, ttk.Labelframe)
+                   and str(w.cget("text")) == "Contagem por status")
+        caption = next(w for w in box.winfo_children() if isinstance(w, ttk.Label)
+                       and str(w.cget("text")) == label + ":")
+        return next(w for w in box.grid_slaves(row=1, column=int(caption.grid_info()["column"]))
+                    if isinstance(w, ttk.Entry)).get()
+
+    def state(self, popup):
+        import ttkbootstrap as ttk
+        label = next(w for w in self.descendants(popup) if isinstance(w, ttk.Label)
+                     and str(w.cget("textvariable")))
+        return self.window.getvar(str(label.cget("textvariable")))
+
+    def test_main_panel_keeps_top_controls_and_moves_environment_out(self):
+        import ttkbootstrap as ttk
+        expected = ("Iniciar", "Parar", "Pausar", "Retomar", "Reiniciar", "Ambiente", "Fechar aba")
+        bar = self.buttons["Ambiente"].master
+        for label in expected:
+            self.assertIs(self.buttons[label].master, bar)
+        self.assertEqual(self.buttons["Ambiente"].pack_info()["side"], "right")
+        self.assertEqual(self.buttons["Ambiente"].cget("style"), self.buttons["Reiniciar"].cget("style"))
+        widgets = list(self.descendants(self.page))
+        labels = [str(w.cget("text")) for w in widgets if isinstance(w, (ttk.Label, ttk.Labelframe))]
+        self.assertNotIn("Estado:", labels)
+        self.assertNotIn("Intervalo de atualização (ms):", labels)
+        self.assertNotIn("Contagem por status", labels)
+        self.assertNotIn("Gestão do job selecionado", labels)
+        self.assertFalse(any(isinstance(w, ttk.Spinbox) for w in widgets))
+        for label in ("Pausar selecionado", "Parar selecionado", "Retomar selecionado", "Reiniciar selecionado", "Fechar"):
+            self.assertNotIn(label, self.buttons)
+
+    def test_environment_shows_paths_and_translated_counts_without_duplicates(self):
+        import tkinter
+        import ttkbootstrap as ttk
+        for total, status in enumerate(panel.STATUS_LABELS, 1):
+            for _ in range(total):
+                jid = self.store.add_job("TEST", {})
+                self.store.set_status(jid, status)
+        popup = self.environment()
+        widgets = list(self.descendants(popup))
+        labels = [str(w.cget("text")) for w in widgets if isinstance(w, (ttk.Label, ttk.Labelframe))]
+        for title in ("Estado:", "Intervalo de atualização (ms):", "Ambiente", "Contagem por status"):
+            self.assertIn(title, labels)
+        for path in (self.store.path, self.worker.cfg.scripts_dir, self.worker.cfg.premis_log):
+            self.assertIn(str(Path(path).resolve()), labels)
+        for total, label in enumerate(("Pendentes", "Em execução", "Pausados", "Parados", "Concluídos", "Com erro", "Cancelados"), 1):
+            self.assertEqual(self.counter(popup, label), str(total))
+        filters = next(w for w in self.descendants(self.page) if isinstance(w, ttk.Combobox)
+                       and "Todos" in w.cget("values"))
+        self.assertEqual(tuple(filters.cget("values")),
+                         ("Pendentes", "Em execução", "Pausados", "Parados", "Concluídos", "Com erro", "Cancelados", "Todos"))
+        tree = next(w for w in self.descendants(self.page) if isinstance(w, ttk.Treeview))
+        for total, (status, label) in enumerate(panel.STATUS_LABELS.items(), 1):
+            filters.set(label)
+            self.buttons["Atualizar"].invoke()
+            self.assertEqual(len(tree.get_children()), total)
+            self.assertTrue(all(tree.item(item, "values")[2] == status for item in tree.get_children()))
+        filters.set("Todos")
+        self.buttons["Atualizar"].invoke()
+        self.assertEqual(len(tree.get_children()), 28)
+        self.assertIs(self.environment(), popup)
+        self.assertEqual(sum(isinstance(w, tkinter.Toplevel) for w in self.window.winfo_children()), 1)
+
+    def test_environment_updates_during_real_worker_controls(self):
+        popup = self.environment()
+        jid, root = self.job()
+        self.buttons["Iniciar"].invoke()
+        def running():
+            self.window.update()
+            return self.state(popup) == "Em execução" and self.counter(popup, "Em execução") == "1"
+        self.wait_for(running)
+        self.buttons["Pausar"].invoke()
+        self.assertEqual(self.state(popup), "Pausado")
+        self.assertEqual(self.counter(popup, "Pausados"), "1")
+        self.buttons["Retomar"].invoke()
+        self.assertEqual(self.state(popup), "Em execução")
+        self.buttons["Parar"].invoke()
+        self.assertEqual(self.state(popup), "Parado")
+        self.assertEqual(self.counter(popup, "Parados"), "1")
+        self.assertEqual(self.store.get_job_status(jid), "stopped")
+        self.callback_error.assert_not_called()
+
+    def test_refresh_interval_survives_reopen_and_popup_closes_with_panel(self):
+        import ttkbootstrap as ttk
+        popup = self.environment()
+        spin = next(w for w in self.descendants(popup) if isinstance(w, ttk.Spinbox))
+        spin.set("200")
+        self.assertEqual(self.window._worker_refresh_var.get(), 200)
+        popup.destroy()
+        popup = self.environment()
+        spin = next(w for w in self.descendants(popup) if isinstance(w, ttk.Spinbox))
+        self.assertEqual(spin.get(), "200")
+        self.store.add_job("TEST", {})
+        def updated():
+            self.window.update()
+            return self.counter(popup, "Pendentes") == "1"
+        self.wait_for(updated)
+        self.window._main_nb.add(self.page, text="Controle do Worker")
+        self.buttons["Fechar aba"].invoke()
+        self.window.update()
+        self.assertFalse(self.page.winfo_exists())
+        self.assertEqual(self.window._main_nb.tabs(), ())
+        self.assertFalse(popup.winfo_exists())
+        self.callback_error.assert_not_called()
 
 
 if __name__ == "__main__":

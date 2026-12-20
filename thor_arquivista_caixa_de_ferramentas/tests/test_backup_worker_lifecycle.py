@@ -370,10 +370,10 @@ raise SystemExit(module.main())
             tree.selection_set(jid)
             def enabled(label):
                 window.update()
-                return str(buttons[label + " selecionado"].cget("state")) == "normal"
-            for action in ("Pausar", "Retomar", "Parar", "Retomar", "Reiniciar"):
+                return str(buttons[label].cget("state")) == "normal"
+            for action in ("Pausar", "Retomar", "Parar", "Reiniciar"):
                 self.wait(lambda: enabled(action))
-                buttons[action + " selecionado"].invoke()
+                buttons[action].invoke()
             self.finish(jid)
         finally:
             window.update_idletasks()
