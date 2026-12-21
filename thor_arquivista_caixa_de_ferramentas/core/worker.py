@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import sys
+import os
 import subprocess
 import threading
 import traceback
@@ -29,7 +30,7 @@ from typing import Dict, Any, Tuple, List, Optional, Deque
 
 from core.config import AppConfig
 from core.jobstore import JobStore
-from core.worker_process import WorkerProcess
+from core.worker_process import WorkerProcess, process_identity, execution_is_active
 from core.scripts_map import get_scripts_map
 from negocio.premis import append_event, event_type_for_job, guess_object_id
 
@@ -69,6 +70,7 @@ class Worker:
         self._control = threading.RLock()
         self._process: Optional[WorkerProcess] = None
         self._active_job_id: Optional[str] = None
+        self._owner_identity = None
         self._backup_requests = {}
         self._backup_auto_resume = set()
         self._backup_paused_job = None
@@ -81,6 +83,8 @@ class Worker:
                     raise RuntimeError("Aguarde o encerramento do worker antes de iniciar.")
                 self.resume()
                 return
+            self.jobstore.reconcile_running(execution_is_active)
+            self._owner_identity = process_identity(os.getpid())
             self._stop_event.clear()
             self._pause_event.clear()
             self._thread = threading.Thread(target=self._loop, daemon=daemon)
@@ -299,7 +303,7 @@ class Worker:
             with self._control:
                 if self._stop_event.is_set() or self._pause_event.is_set():
                     continue
-                job = self.jobstore.pop_next_pending()
+                job = self.jobstore.pop_next_pending(execution={"owner": self._owner_identity, "process": None})
                 if job:
                     self._active_job_id = job["_id"]
             if not job:
@@ -480,6 +484,11 @@ class Worker:
                     **({"encoding": "utf-8", "errors": "replace"} if job_type == "ACERVO_INVENTORY" else {}),
                 )
                 proc = self._process.process
+                try:
+                    self.jobstore.register_process(job_id, process_identity(proc.pid))
+                except BaseException:
+                    self._process.stop()
+                    raise
                 if self._pause_event.is_set():
                     if job_id in self._backup_requests:
                         pass

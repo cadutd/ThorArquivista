@@ -693,6 +693,8 @@ Opção do plano para checkpoint somente em parada/pausa segura:
 }
 ```
 
+Na interface, a tela **Backup Preservacional** sempre oferece essa opção e a escolha feita ali prevalece no snapshot do job, sem editar o JSON original. Abrir o plano usa o campo como seleção inicial, mas é possível alterá-la antes de executar.
+
 O padrão é `false`. Quando `true`, não são criados JSONs por operação nem SQLite de cache/progresso. O Worker pede uma parada cooperativa e aguarda o arquivo atual; só depois o checkpoint é confirmado. Retomar após queda/encerramento forçado é recusado: use reinício e confira o repositório. Não há limpeza automática do diário de execuções anteriores. A opção faz parte do plano congelado de cada job.
 
 Scripts relacionados:

@@ -4,6 +4,81 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+from pathlib import Path
+
+
+def process_identity(pid):
+    """PID + nascimento do processo; None se terminou. Nao inicia processos."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return None
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel.WaitForSingleObject.restype = wintypes.DWORD
+        kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        handle = kernel.OpenProcess(0x00101000, False, pid)  # SYNCHRONIZE | QUERY_LIMITED_INFORMATION
+        if not handle:
+            error = ctypes.get_last_error()
+            if error == 87:  # PID inexistente
+                return None
+            raise ctypes.WinError(error)
+        try:
+            result = kernel.WaitForSingleObject(handle, 0)
+            if result == 0:
+                return None
+            if result != 258:  # WAIT_TIMEOUT = processo ainda ativo
+                raise ctypes.WinError(ctypes.get_last_error())
+            created, exited, system, user = (wintypes.FILETIME() for _ in range(4))
+            if not kernel.GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited), ctypes.byref(system), ctypes.byref(user)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            started = str((created.dwHighDateTime << 32) | created.dwLowDateTime)
+            return {"pid": pid, "started": started}
+        finally:
+            kernel.CloseHandle(handle)
+    if Path("/proc/sys/kernel/random/boot_id").exists():
+        try:
+            data = Path(f"/proc/{pid}/stat").read_text()
+        except (FileNotFoundError, ProcessLookupError):
+            return None
+        fields = data.rsplit(") ", 1)[1].split()
+        if fields[0] in ("Z", "X"):
+            return None
+        boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        return {"pid": pid, "started": boot + ":" + fields[19]}
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return None
+    return {"pid": pid, "started": None}
+
+
+def process_matches(identity):
+    """True ativo, False ausente/reutilizado, None se a verificacao e inconclusiva."""
+    if not isinstance(identity, dict) or not identity.get("pid"):
+        return False
+    try:
+        current = process_identity(identity["pid"])
+    except (OSError, ValueError, IndexError):
+        return None
+    if current is None:
+        return False
+    if not identity.get("started") or not current.get("started"):
+        return None
+    return current == identity
+
+
+def execution_is_active(execution):
+    if not isinstance(execution, dict):
+        return False  # Registro antigo, sem identificacao de processo associado.
+    if execution.get("process") is not None:
+        return process_matches(execution["process"])
+    # O Worker ainda pode estar preparando o comando, antes de criar o filho.
+    return process_matches(execution.get("owner"))
 
 
 class WorkerProcess:

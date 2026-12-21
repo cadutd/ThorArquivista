@@ -2,11 +2,11 @@
 
 [Voltar ao catálogo](README.md)
 
-Total: **11 testes**.
+Total: **14 testes**.
 
 ## Preparação e método comuns
 
-Planos, origens, destino e JobStore isolados em TemporaryDirectory. Worker e subprocessos reais; wrapper bloqueia cópia de b.txt para provar que os controles aguardam o ponto seguro. Um subprocesso encerra abruptamente sem cleanup. Editor usa Tk real com diálogos simulados e limpeza do estilo; fechamento da janela usa Worker simulado para verificar reagendamento.
+Planos, origens, destino e JobStore isolados em TemporaryDirectory. Worker e subprocessos reais; wrapper bloqueia cópia de b.txt para provar que os controles aguardam o ponto seguro. Um subprocesso encerra abruptamente sem cleanup. Editor e tela operacional usam Tk real com diálogos simulados e limpeza do estilo; fechamento da janela usa Worker simulado para verificar reagendamento.
 
 As condições específicas abaixo se somam à preparação comum. PASS exige que todas as asserções do método e dos helpers chamados sejam satisfeitas. Exceções e códigos de erro esperados fazem parte do sucesso dos testes negativos.
 
@@ -26,6 +26,9 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -v
 - [BackupGracefulModeTests.test_abrupt_exit_is_not_presented_as_safe_checkpoint](#backupgracefulmodetests-test_abrupt_exit_is_not_presented_as_safe_checkpoint)
 - [BackupGracefulModeTests.test_parameter_is_boolean_and_old_plans_keep_protection](#backupgracefulmodetests-test_parameter_is_boolean_and_old_plans_keep_protection)
 - [BackupGracefulModeTests.test_editor_checkbox_saves_loads_and_defaults_to_protection](#backupgracefulmodetests-test_editor_checkbox_saves_loads_and_defaults_to_protection)
+- [BackupGracefulModeTests.test_execution_override_disables_recovery_without_plan_option](#backupgracefulmodetests-test_execution_override_disables_recovery_without_plan_option)
+- [BackupGracefulModeTests.test_execution_override_can_restore_protection_without_editing_plan](#backupgracefulmodetests-test_execution_override_can_restore_protection_without_editing_plan)
+- [BackupGracefulModeTests.test_execution_screen_checkbox_overrides_missing_or_existing_plan_option](#backupgracefulmodetests-test_execution_screen_checkbox_overrides_missing_or_existing_plan_option)
 - [BackupGracefulModeTests.test_main_window_waits_for_safe_shutdown](#backupgracefulmodetests-test_main_window_waits_for_safe_shutdown)
 
 <a id="backupgracefulmodetests-test_disabled_mode_creates_no_operations_or_periodic_sqlite"></a>
@@ -248,13 +251,79 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_editor_checkbox_saves_loads_and_defaults_to_protection -v
 ```
 
+<a id="backupgracefulmodetests-test_execution_override_disables_recovery_without_plan_option"></a>
+
+## `BackupGracefulModeTests.test_execution_override_disables_recovery_without_plan_option`
+
+**Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_execution_override_disables_recovery_without_plan_option`.
+
+**Código:** [test_backup_graceful_mode.py, linha 242](../../tests/test_backup_graceful_mode.py#L242).
+
+**Objetivo:** Desabilitar a proteção pela execução mesmo sem opção no plano.
+
+**Condições de entrada:** Plano sem disable_abrupt_recovery; Worker e cópia bloqueada reais.
+
+**Como é feito:** Enfileirar com override true, conferir snapshot, parar com segurança, retomar e comparar plano original.
+
+**Condições de saída e aprovação:** Sem JSONs por operação; retomada sem recópias; plano original byte a byte intacto.
+
+**Executar somente este caso, a partir da raiz do projeto:**
+
+```powershell
+python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_execution_override_disables_recovery_without_plan_option -v
+```
+
+<a id="backupgracefulmodetests-test_execution_override_can_restore_protection_without_editing_plan"></a>
+
+## `BackupGracefulModeTests.test_execution_override_can_restore_protection_without_editing_plan`
+
+**Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_execution_override_can_restore_protection_without_editing_plan`.
+
+**Código:** [test_backup_graceful_mode.py, linha 260](../../tests/test_backup_graceful_mode.py#L260).
+
+**Objetivo:** Reativar a proteção pela execução mesmo quando o plano a desabilita.
+
+**Condições de entrada:** Plano com disable_abrupt_recovery=true e origens temporárias.
+
+**Como é feito:** Enfileirar com override false; conferir fingerprint do snapshot; executar Backend real com esse snapshot.
+
+**Condições de saída e aprovação:** Diário de operações criado e backup concluído; plano original preservado.
+
+**Executar somente este caso, a partir da raiz do projeto:**
+
+```powershell
+python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_execution_override_can_restore_protection_without_editing_plan -v
+```
+
+<a id="backupgracefulmodetests-test_execution_screen_checkbox_overrides_missing_or_existing_plan_option"></a>
+
+## `BackupGracefulModeTests.test_execution_screen_checkbox_overrides_missing_or_existing_plan_option`
+
+**Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_execution_screen_checkbox_overrides_missing_or_existing_plan_option`.
+
+**Código:** [test_backup_graceful_mode.py, linha 277](../../tests/test_backup_graceful_mode.py#L277).
+
+**Objetivo:** Expor a opção independente do plano na tela operacional real.
+
+**Condições de entrada:** Tk real, plano inicialmente sem campo e callback de enfileiramento simulado.
+
+**Como é feito:** Marcar checkbox e Executar; conferir snapshot true; abrir plano com flag true, desmarcar e Executar novamente.
+
+**Condições de saída e aprovação:** Checkbox disponível; escolhas true/false prevalecem no snapshot; JSON original não é alterado; nenhum erro de interface.
+
+**Executar somente este caso, a partir da raiz do projeto:**
+
+```powershell
+python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_execution_screen_checkbox_overrides_missing_or_existing_plan_option -v
+```
+
 <a id="backupgracefulmodetests-test_main_window_waits_for_safe_shutdown"></a>
 
 ## `BackupGracefulModeTests.test_main_window_waits_for_safe_shutdown`
 
 **Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_main_window_waits_for_safe_shutdown`.
 
-**Código:** [test_backup_graceful_mode.py, linha 242](../../tests/test_backup_graceful_mode.py#L242).
+**Código:** [test_backup_graceful_mode.py, linha 328](../../tests/test_backup_graceful_mode.py#L328).
 
 **Objetivo:** Aguardar o checkpoint antes de destruir a janela principal.
 

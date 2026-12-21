@@ -69,7 +69,9 @@ Falha de disco cheio é injetada; não houve ensaio de interrupção elétrica r
 
 ## Modo opcional sem proteção contra interrupção abrupta
 
-No **Editar Plano de Backup**, marque **Desabilitar proteção contra interrupção abrupta (checkpoint só em pausa/parada segura)**. Salve o plano e enfileire um **novo job**: o Worker mantém o plano congelado dos jobs já existentes.
+Na tela **Backup Preservacional**, marque ou desmarque **Desabilitar proteção contra interrupção abrupta** antes de executar. O controle sempre aparece, mesmo se o campo não existir no plano. A escolha prevalece apenas para o novo job e não modifica o JSON original; fica congelada junto com o plano efetivo, inclusive para retomada. Abrir um plano carrega seu valor como seleção inicial, que pode ser alterada antes de executar. Sem o campo, a seleção inicial mantém a proteção.
+
+O **Editar Plano de Backup** também oferece a opção para definir o valor padrão salvo no JSON. Não é necessário usar o editor nem salvar o plano para escolher o modo na execução. Jobs existentes mantêm sua configuração.
 
 No JSON, a configuração equivalente é:
 
@@ -97,6 +99,10 @@ Arquivos de operações e bancos de execuções anteriores não são apagados po
 
 A comunicação de controle usa um único arquivo de comando por job, escrito apenas ao acionar os controles, fora da pasta `operations`. Checkpoint de pausa/parada e relatórios permanecem na estrutura `thor-backup`; preserve essa estrutura inteira ao transportar o backup.
 
-Os onze testes de [test_backup_graceful_mode.py](../tests/test_backup_graceful_mode.py) cobrem ausência de arquivos por operação, pause/stop/cancel/restart reais, retomada sem recópias, pedido de retomada durante pausa pendente, checkpoint recusado após `os._exit`, opção booleana, editor Tk real e espera da janela principal. O modo protegido mantém os testes anteriores de recuperação abrupta.
+Os testes de [test_backup_graceful_mode.py](../tests/test_backup_graceful_mode.py) cobrem ausência de arquivos por operação, pause/stop/cancel/restart reais, retomada sem recópias, pedido de retomada durante pausa pendente, checkpoint recusado após `os._exit`, opção booleana, editor Tk real e espera da janela principal. O modo protegido mantém os testes anteriores de recuperação abrupta.
 
 Validação do modo opcional em 21/12/2026, Windows 11/Python 3.13.5: **266 testes em 109,069 s, 264 aprovados, zero falhas/erros e dois SKIPs**. Após serializar a preparação do arquivo de controle com os pedidos do Worker, os onze testes novos e os vinte testes de ciclo de vida foram executados novamente. O teste antigo de cancelamento/retomada passou a usar uma barreira explícita em RUNNING, sem depender de observar um estado transitório rápido.
+
+A opção independente na tela operacional acrescenta três testes: override true com campo ausente e retomada real; override false com backend protegido; checkbox Tk nos dois sentidos. O plano original é comparado antes/depois para comprovar que permanece intacto.
+
+Validação da opção independente na tela de execução, em 21/12/2026, Windows 11/Python 3.13.5: **269 testes em 121,926 s, 267 aprovados, zero falhas/erros e dois SKIPs**. O módulo de modo cooperativo passou a conter 14 testes, incluindo os três casos de override da execução.

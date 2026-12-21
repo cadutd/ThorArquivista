@@ -123,7 +123,7 @@ class JobStore:
             job["error_msg"] = (error_msg or None)
             return True
 
-    def pop_next_pending(self) -> Optional[Dict[str, Any]]:
+    def pop_next_pending(self, *, execution: dict | None = None) -> Optional[Dict[str, Any]]:
         """
         Retorna e marca como 'running' o job 'pending' mais antigo.
         Se não houver pendentes, retorna None.
@@ -135,9 +135,39 @@ class JobStore:
                 return None
             pendentes.sort(key=lambda j: j.get("created_at", ""))
             job = pendentes[0]
+            if execution is not None:
+                job["execution"] = dict(execution)
+            else:
+                job.pop("execution", None)
             job["status"] = "running"
             job["updated_at"] = _now_iso()
             return dict(job)  # cópia para o worker
+
+    def register_process(self, job_id: str, process: dict | None) -> bool:
+        with self._locked_rw(self) as db:
+            job = self._find_job(db, job_id)
+            if not job or job["status"] not in ("running", "paused"):
+                return False
+            job.setdefault("execution", {})["process"] = process
+            return True
+
+    def reconcile_running(self, is_active) -> list[str]:
+        """Corrige orfaos em uma gravacao; nao altera outros estados ou parametros."""
+        message = ("Tarefa interrompida: na inicializacao do Worker nao foi encontrado "
+                   "processo ativo associado a esta execucao. Verifique o checkpoint antes de retomar ou reiniciar.")
+        with self._lock:
+            with self._locked_ro(self) as data:
+                orphaned = [job for job in data["jobs"]
+                            if job.get("status") == "running" and is_active(job.get("execution")) is False]
+            if not orphaned:
+                return []
+            now = _now_iso()
+            for job in orphaned:
+                job.update(status="error", error_msg=message, updated_at=now)
+                data["logs"].setdefault(job["_id"], []).append({"ts": now, "level": "ERROR", "msg": message})
+            self._trim_logs(data)
+            self._atomic_write_json(Path(self.path), data)
+            return [job["_id"] for job in orphaned]
 
     def list_jobs(self, status: Optional[str] = None) -> List[Dict[str, Any]]:
         with self._locked_ro(self) as db:

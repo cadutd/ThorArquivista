@@ -180,6 +180,7 @@ class BackupGuiTests(unittest.TestCase):
         with (
             patch.object(preservation_backup, "ttk", FakeTtk),
             patch.object(preservation_backup, "StringVar", FakeVar),
+            patch.object(preservation_backup, "IntVar", FakeVar),
             patch.object(preservation_backup, "Text", FakeText),
         ):
             page = preservation_backup.create_panel(FakeApp(), lambda *_: None)

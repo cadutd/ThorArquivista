@@ -12,7 +12,7 @@ python -B -m unittest discover -s tests -p test_acervo_inventory*.py -v
 
 ## Documentação de cada teste
 
-O [catálogo completo dos 266 testes](../docs/testes-funcionais/README.md) descreve objetivo, condições de entrada, procedimento, condições de saída, comando individual e referência ao código. Cada módulo informa preparação comum, uso de arquivos/processos reais ou simulações e condições de SKIP.
+O [catálogo completo dos 277 testes](../docs/testes-funcionais/README.md) descreve objetivo, condições de entrada, procedimento, condições de saída, comando individual e referência ao código. Cada módulo informa preparação comum, uso de arquivos/processos reais ou simulações e condições de SKIP.
 
 A fonte das descrições é `functional_test_catalog.json`, compartilhada com o relatório HTML. Para regenerar ou conferir a documentação sem executar os testes:
 
@@ -267,3 +267,9 @@ Um teste de symlink pode aparecer como `SKIP` quando o sistema operacional ou a 
 `test_backup_checkpoint_io.py` mede publicações de metadados, commits em lotes, retomada de JSON antigo, falha entre manifestos de duas origens e recuperação após encerramento abrupto real. Consulte [decisões e medição antes/depois](../docs/backup-checkpoint-io.md).
 
 O modo opcional `options.disable_abrupt_recovery=true` é coberto por `test_backup_graceful_mode.py`: ausência de diário por arquivo, pausa/parada/cancelamento cooperativos, retomada, reinício, recusa de checkpoint após queda, editor real e fechamento seguro.
+
+Os testes de execução também verificam a opção de recuperação na tela de Backup Preservacional, com precedência sobre o plano, nos dois sentidos e sem modificar o JSON original.
+
+## Tarefas órfãs na inicialização
+
+`test_worker_startup_recovery.py` verifica a conversão running → error quando não há processo associado, a preservação de processos ativos e demais estados, PID reutilizado, acesso negado, início idempotente e registro real da identidade do subprocesso. Veja [contrato de inicialização](../docs/worker-startup-recovery.md).

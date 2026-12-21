@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from tkinter import END, StringVar, Text, filedialog, messagebox
+from tkinter import END, IntVar, StringVar, Text, filedialog, messagebox
 from tkinter import BOTH, LEFT, RIGHT, X, Y
 
 import ttkbootstrap as ttk
 from ttkbootstrap.constants import DANGER, INFO, PRIMARY, SECONDARY, SUCCESS, WARNING
 
 from scripts.backup_common import normalize_sources, validate_source_paths
-from scripts.backup_runtime import freeze_plan, fingerprint, job_destination
+from scripts.backup_runtime import freeze_plan, fingerprint, job_destination, graceful_only
 
 
 def create_panel(app, enqueue_cb):
@@ -23,13 +23,14 @@ def create_panel(app, enqueue_cb):
     plan_path = StringVar(value="")
     dest_path = StringVar(value="")
     backup_name = StringVar(value="")
+    disable_abrupt_recovery = IntVar(value=0)
     status = StringVar(value="Selecione um plano JSON.")
 
     r1 = ttk.Frame(page)
     r1.pack(fill=X, pady=5)
     ttk.Label(r1, text="Plano JSON").pack(side=LEFT, padx=4)
     ttk.Entry(r1, textvariable=plan_path).pack(side=LEFT, fill=X, expand=True)
-    ttk.Button(r1, text="Abrir...", command=lambda: _ask_plan(plan_path, dest_path, backup_name, status)).pack(side=LEFT, padx=6)
+    ttk.Button(r1, text="Abrir...", command=lambda: _ask_plan(plan_path, dest_path, backup_name, status, disable_abrupt_recovery=disable_abrupt_recovery)).pack(side=LEFT, padx=6)
 
     r2 = ttk.Frame(page)
     r2.pack(fill=X, pady=5)
@@ -44,10 +45,13 @@ def create_panel(app, enqueue_cb):
 
     ttk.Label(page, text="Arquivos: <destino>/<origem>/ | Manifestos: thor-backup/manifests/<origem>/manifest-<algoritmo>.txt").pack(fill=X, pady=4)
 
+    ttk.Checkbutton(page, text="Desabilitar proteção contra interrupção abrupta", variable=disable_abrupt_recovery).pack(anchor="w", pady=4)
+    ttk.Label(page, text="Esta escolha prevalece sobre o plano apenas neste job, sem alterar o JSON. Quando marcada, pausa/parada aguardam o arquivo atual; não há recuperação garantida após queda de energia.", wraplength=1050).pack(fill=X)
+
     actions = ttk.Frame(page)
     actions.pack(fill=X, pady=8)
-    ttk.Button(actions, text="Validar plano", bootstyle=INFO, command=lambda: _validate(plan_path, dest_path, backup_name, status, output)).pack(side=LEFT, padx=4)
-    ttk.Button(actions, text="Executar", bootstyle=PRIMARY, command=lambda: _enqueue_plan(enqueue_cb, plan_path, page, app)).pack(side=LEFT, padx=4)
+    ttk.Button(actions, text="Validar plano", bootstyle=INFO, command=lambda: _validate(plan_path, dest_path, backup_name, status, output, disable_abrupt_recovery=bool(disable_abrupt_recovery.get()))).pack(side=LEFT, padx=4)
+    ttk.Button(actions, text="Executar", bootstyle=PRIMARY, command=lambda: _enqueue_plan(enqueue_cb, plan_path, page, app, disable_abrupt_recovery=bool(disable_abrupt_recovery.get()))).pack(side=LEFT, padx=4)
     ttk.Button(actions, text="Verificar integridade", bootstyle=INFO, command=lambda: _enqueue_verify(enqueue_cb, dest_path, page, app)).pack(side=LEFT, padx=4)
     ttk.Button(actions, text="Histórico", bootstyle=SECONDARY, command=lambda: _show_history(dest_path, backup_name, output)).pack(side=LEFT, padx=4)
     ttk.Label(page, text="Para pausar, parar, retomar ou reiniciar jobs, use o Controle do Worker.").pack(fill=X)
@@ -86,13 +90,15 @@ def _plan_sources(data: dict) -> list:
     return data.get("sources") or data.get("pastas") or data.get("folders") or []
 
 
-def _ask_plan(plan_path, dest_path, backup_name, status):
+def _ask_plan(plan_path, dest_path, backup_name, status, disable_abrupt_recovery=None):
     p = filedialog.askopenfilename(title="Selecionar plano de backup", filetypes=[("JSON", "*.json"), ("Todos", "*.*")])
     if not p:
         return
     plan_path.set(p)
     try:
         data = _load_plan(p)
+        if disable_abrupt_recovery is not None:
+            disable_abrupt_recovery.set(int(graceful_only(data)))
         dest_path.set(_plan_dest(data))
         backup_name.set(_plan_name(data, p))
         status.set("Plano carregado.")
@@ -106,10 +112,10 @@ def _ask_dir(var):
         var.set(p)
 
 
-def _validate(plan_path, dest_path, backup_name, status, output):
+def _validate(plan_path, dest_path, backup_name, status, output, *, disable_abrupt_recovery=None):
     output.delete("1.0", END)
     try:
-        data = _load_plan(plan_path.get())
+        data = _execution_plan(_load_plan(plan_path.get()), disable_abrupt_recovery)
         sources = _plan_sources(data)
         dest = _plan_dest(data)
         if not dest:
@@ -152,8 +158,18 @@ def _check_destination_available(app, dest):
             raise ValueError("Já existe um job ativo neste repositório. Use o Controle do Worker.")
 
 
-def _enqueue_backup(app, enqueue_cb, path):
-    snapshot = freeze_plan(Path(path))
+def _execution_plan(plan, disable_abrupt_recovery):
+    if disable_abrupt_recovery is None:
+        return plan
+    if not isinstance(disable_abrupt_recovery, bool):
+        raise ValueError("disable_abrupt_recovery deve ser booleano.")
+    options = dict(plan.get("options") or plan.get("opcoes") or {})
+    options["disable_abrupt_recovery"] = disable_abrupt_recovery
+    return dict(plan, options=options)
+
+
+def _enqueue_backup(app, enqueue_cb, path, *, disable_abrupt_recovery=None):
+    snapshot = _execution_plan(freeze_plan(Path(path)), disable_abrupt_recovery)
     for source in snapshot["sources"]:
         if not Path(source["path"]).is_dir():
             raise ValueError(f"Origem inválida: {source['path']}")
@@ -165,9 +181,9 @@ def _enqueue_backup(app, enqueue_cb, path):
     return jid
 
 
-def _enqueue_plan(enqueue_cb, plan_path, page, app=None):
+def _enqueue_plan(enqueue_cb, plan_path, page, app=None, *, disable_abrupt_recovery=None):
     try:
-        jid = _enqueue_backup(app, enqueue_cb, plan_path.get().strip())
+        jid = _enqueue_backup(app, enqueue_cb, plan_path.get().strip(), disable_abrupt_recovery=disable_abrupt_recovery)
         messagebox.showinfo("Backup preservacional", f"Job enviado para a fila: {jid}", parent=page)
     except Exception as exc:
         messagebox.showerror("Backup preservacional", str(exc), parent=page)

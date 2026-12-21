@@ -1594,5 +1594,71 @@
     "preconditions": "Worker simulado ativo com controle cooperativo pendente.",
     "procedure": "Executar MainApp.destroy e observar reagendamento e solicitação de stop.",
     "postconditions": "Stop solicitado uma vez; fechamento reagendado por after(200), sem abandonar a espera pelo checkpoint."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_execution_override_disables_recovery_without_plan_option": {
+    "purpose": "Desabilitar a proteção pela execução mesmo sem opção no plano.",
+    "preconditions": "Plano sem disable_abrupt_recovery; Worker e cópia bloqueada reais.",
+    "procedure": "Enfileirar com override true, conferir snapshot, parar com segurança, retomar e comparar plano original.",
+    "postconditions": "Sem JSONs por operação; retomada sem recópias; plano original byte a byte intacto."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_execution_override_can_restore_protection_without_editing_plan": {
+    "purpose": "Reativar a proteção pela execução mesmo quando o plano a desabilita.",
+    "preconditions": "Plano com disable_abrupt_recovery=true e origens temporárias.",
+    "procedure": "Enfileirar com override false; conferir fingerprint do snapshot; executar Backend real com esse snapshot.",
+    "postconditions": "Diário de operações criado e backup concluído; plano original preservado."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_execution_screen_checkbox_overrides_missing_or_existing_plan_option": {
+    "purpose": "Expor a opção independente do plano na tela operacional real.",
+    "preconditions": "Tk real, plano inicialmente sem campo e callback de enfileiramento simulado.",
+    "procedure": "Marcar checkbox e Executar; conferir snapshot true; abrir plano com flag true, desmarcar e Executar novamente.",
+    "postconditions": "Checkbox disponível; escolhas true/false prevalecem no snapshot; JSON original não é alterado; nenhum erro de interface."
+  },
+  "test_worker_startup_recovery.WorkerStartupRecoveryTests.test_startup_changes_legacy_running_to_error_and_preserves_other_states": {
+    "purpose": "Corrigir tarefas running sem processo registrado, preservando os demais estados.",
+    "preconditions": "JobStore temporário com tarefas em todos os estados, parâmetros e log anterior.",
+    "procedure": "Iniciar Worker com loop de consumo isolado; reabrir JobStore e comparar estados, parâmetros, data de criação e logs.",
+    "postconditions": "Somente running passa a error; mensagem registra interrupção na inicialização; dados e log anterior preservados."
+  },
+  "test_worker_startup_recovery.WorkerStartupRecoveryTests.test_dead_child_becomes_error_even_if_owner_process_is_alive": {
+    "purpose": "Detectar subprocesso encerrado com identidade persistida.",
+    "preconditions": "Processo real, identidade registrada e controlador ainda vivo.",
+    "procedure": "Encerrar o subprocesso, confirmar ausência e iniciar Worker.",
+    "postconditions": "Tarefa passa a error mesmo com o controlador vivo."
+  },
+  "test_worker_startup_recovery.WorkerStartupRecoveryTests.test_alive_child_is_preserved_and_not_terminated_or_reenqueued": {
+    "purpose": "Preservar uma tarefa cujo subprocesso continua ativo.",
+    "preconditions": "Processo real em espera, associado a tarefa running.",
+    "procedure": "Iniciar Worker de verificação e conferir tarefa, logs e processo.",
+    "postconditions": "Status running e processo vivo; nenhum log de erro nem reenfileiramento."
+  },
+  "test_worker_startup_recovery.WorkerStartupRecoveryTests.test_reused_pid_identity_does_not_protect_stale_job": {
+    "purpose": "Evitar confundir PID reutilizado com a execução original.",
+    "preconditions": "PID de processo real ativo, mas identificação de início persistida deliberadamente diferente.",
+    "procedure": "Inicializar Worker e comparar status da tarefa e estado do processo.",
+    "postconditions": "Tarefa obsoleta vira error; processo alheio não é encerrado."
+  },
+  "test_worker_startup_recovery.WorkerStartupRecoveryTests.test_owner_preserves_job_while_child_is_still_being_prepared": {
+    "purpose": "Preservar a janela entre retirar a tarefa da fila e criar o subprocesso.",
+    "preconditions": "Tarefa running com controlador real identificado e processo filho ainda ausente.",
+    "procedure": "Iniciar a verificação.",
+    "postconditions": "Tarefa permanece running, sem falsa classificação de interrupção."
+  },
+  "test_worker_startup_recovery.WorkerStartupRecoveryTests.test_access_denied_is_inconclusive_and_does_not_mark_error": {
+    "purpose": "Evitar falso erro quando não é possível inspecionar o processo.",
+    "preconditions": "Tarefa com processo real; consulta de identidade simula PermissionError.",
+    "procedure": "Iniciar Worker com consulta de processo bloqueada por mock.",
+    "postconditions": "Status permanece running e processo não é encerrado."
+  },
+  "test_worker_startup_recovery.WorkerStartupRecoveryTests.test_repeated_startup_is_idempotent_and_does_not_duplicate_error_log": {
+    "purpose": "Não repetir alterações/logs após corrigir uma tarefa órfã.",
+    "preconditions": "Tarefa running sem processo associado.",
+    "procedure": "Iniciar duas verificações e comparar o conteúdo JSON completo.",
+    "postconditions": "Segundo início não altera o arquivo lógico nem duplica o único log de erro."
+  },
+  "test_worker_startup_recovery.WorkerStartupRecoveryTests.test_real_worker_records_identity_and_second_start_preserves_live_job": {
+    "purpose": "Integrar identificação de processos com execução real e início idempotente.",
+    "preconditions": "Worker real executa fixture que espera um marcador finish.",
+    "procedure": "Aguardar identidade persistida, conferir PID e início, iniciar o mesmo Worker e outro verificador; liberar finish.",
+    "postconditions": "Identidade corresponde ao subprocesso; início repetido preserva thread/tarefa; execução termina como done."
   }
 }

@@ -427,11 +427,11 @@ A cópia é incremental por arquivo. Uma nova execução recalcula os hashes; a 
 
 #### Checkpoint somente em pausa ou parada segura
 
-No editor do plano, marque **Desabilitar proteção contra interrupção abrupta** para não criar JSONs por operação em `checkpoints/operations`. A opção fica em `options.disable_abrupt_recovery: true`; o padrão é `false`, mantendo a proteção atual.
+Na própria tela **Backup Preservacional**, marque **Desabilitar proteção contra interrupção abrupta** para não criar JSONs por operação em `checkpoints/operations`. A opção está sempre disponível, mesmo quando não existe no plano. A escolha da tela prevalece apenas no job enfileirado, sem alterar o arquivo JSON. Ao abrir um plano, o valor existente é usado como seleção inicial; desmarcar permite reativar a proteção para aquela execução. O editor do plano também permite definir esse valor padrão em `options.disable_abrupt_recovery`; sem o campo, a proteção fica ativa por padrão.
 
 Nesse modo, o Worker aguarda a cópia e a verificação do arquivo atual antes de confirmar pausa/parada e gravar um checkpoint para retomada. Não há checkpoints periódicos por arquivo nem cache SQLite de origem/progresso. O JSON de estado continua informando a execução; apenas uma pausa/parada segura o torna retomável. Queda de energia ou encerramento forçado exige reiniciar e conferir o repositório, sem garantia de recuperação automática. O fechamento normal do Thor também aguarda o ponto seguro.
 
-Salve o plano e enfileire **um novo job** para aplicar a opção: jobs existentes mantêm a cópia imutável do plano. Arquivos de operações anteriores permanecem preservados. Veja [detalhes e parâmetros](docs/backup-checkpoint-io.md#modo-opcional-sem-proteção-contra-interrupção-abrupta).
+Escolha a opção na tela e enfileire **um novo job**, sem necessidade de editar/salvar o plano. A escolha fica registrada na cópia imutável do job e é mantida na retomada; jobs já existentes preservam sua configuração. Arquivos de operações anteriores permanecem preservados. Veja [detalhes e parâmetros](docs/backup-checkpoint-io.md#modo-opcional-sem-proteção-contra-interrupção-abrupta).
 
 #### Atualização dos manifestos
 
@@ -713,6 +713,8 @@ Uso:
 - exportar eventos para CSV.
 
 ### Visualização > Controle do Worker
+
+Ao iniciar, o Worker verifica tarefas marcadas como **Em execução**. As que não têm processo ativo identificado passam para **Com erro**, com motivo no log, preservando parâmetros e checkpoints. Não há reenfileiramento automático. Novas execuções registram PID e identificação de início; processos ativos identificados são preservados. [Detalhes da verificação inicial](docs/worker-startup-recovery.md).
 
 Script direto: nenhum. O painel controla o `Worker` e o `JobStore`.
 
