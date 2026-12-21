@@ -40,6 +40,7 @@ def create_panel(app, enqueue_cb):
     algo = StringVar(value="sha256")
     show_progress = IntVar(value=1)
     ignore_hidden = IntVar(value=0)
+    disable_abrupt_recovery = IntVar(value=0)
     status_text = StringVar(value="")
 
     # Pasta raiz
@@ -70,6 +71,9 @@ def create_panel(app, enqueue_cb):
     ttk.Checkbutton(r3, text="Ignorar arquivos ocultos", variable=ignore_hidden,
                     bootstyle="round-toggle").pack(side=LEFT, padx=10)
 
+    ttk.Checkbutton(page, text="Desabilitar proteção contra interrupção abrupta", variable=disable_abrupt_recovery).pack(anchor="w", padx=4, pady=4)
+    ttk.Label(page, text="Marcada: não grava checkpoint por arquivo. Pausa no mesmo processo pode ser retomada; após parada ou queda, use Reiniciar.", wraplength=1000).pack(fill=X)
+
     # Botão Executar
     def _exec():
         params = {
@@ -78,6 +82,7 @@ def create_panel(app, enqueue_cb):
             "algo": algo.get().strip() or "sha256",
             "progress": bool(show_progress.get()),
             "ignore_hidden": bool(ignore_hidden.get()),
+            "disable_abrupt_recovery": bool(disable_abrupt_recovery.get()),
         }
         try:
             jid = _enqueue_manifest(app, enqueue_cb, params)

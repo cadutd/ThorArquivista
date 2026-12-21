@@ -36,6 +36,7 @@ class InventoryPanel:
         self.current_summary, self.cursor, self.previous_cursors = None, None, []
         self.bank = tk.StringVar(master=self.page)
         self.status = tk.StringVar(master=self.page, value="Crie ou abra um inventario SQLite. Abertura e consulta nao acessam o storage.")
+        self.disable_abrupt_recovery = tk.BooleanVar(master=self.page, value=False)
         self.mode = tk.StringVar(master=self.page, value="incremental")
         self.limit = tk.StringVar(master=self.page, value=str(getattr(app.cfg, "inventory_read_limit_mib_s", 0)))
         self.block = tk.StringVar(master=self.page, value=str(getattr(app.cfg, "inventory_block_mib", 1)))
@@ -70,6 +71,8 @@ class InventoryPanel:
         for title, var in (("Limite MiB/s (0=sem limite)", self.limit), ("Bloco MiB", self.block), ("Lote", self.batch), ("Novas tentativas", self.retries)):
             ttk.Label(settings, text=title).pack(side="left", padx=4)
             ttk.Entry(settings, textvariable=var, width=7).pack(side="left")
+        ttk.Checkbutton(collect, text="Desabilitar proteção contra interrupção abrupta", variable=self.disable_abrupt_recovery).pack(anchor="w")
+        ttk.Label(collect, text="Marcada: progresso em memória, com maior uso de RAM. Após parada ou queda, execute um novo inventário. O banco publicado continua protegido.", wraplength=1000).pack(anchor="w")
         ttk.Button(collect, text="Executar inventario", bootstyle="primary", command=self.execute).pack(anchor="w", pady=6)
         ttk.Button(collect, text="Detalhar resumo e cobertura", command=lambda: self.text_popup("Resumo por raiz", self.current_summary)).pack(anchor="w")
         ttk.Label(collect, text="Selecione as raizes na lista. A primeira coleta/remapeamento exige modo completo.\nOrigem somente leitura; banco e saidas fora das raizes. Raizes em aliases nao detectaveis exigem conferencia do operador.", wraplength=1000).pack(anchor="w")
@@ -269,7 +272,7 @@ class InventoryPanel:
         try:
             params = {"acao": "executar", "banco": self.bank.get(), "ids_raizes": selected, "id_operacao": identifier(),
                       "modo": self.mode.get(), "bloco_mib": int(self.block.get()), "lote": int(self.batch.get()),
-                      "tentativas": int(self.retries.get()), "limite_mib_s": float(self.limit.get()), "mostrar_progresso": True}
+                      "tentativas": int(self.retries.get()), "limite_mib_s": float(self.limit.get()), "mostrar_progresso": True, "disable_abrupt_recovery": bool(self.disable_abrupt_recovery.get())}
             self.enqueue_inventory(params)
         except Exception as exc:
             centered_dialog(messagebox.showerror, "Inventario", str(exc), parent=self.page)
@@ -356,7 +359,7 @@ class InventoryPanel:
 
     def update_resume(self, event=None):
         row = self.selected_execution()
-        recoverable = row and not row["publicado_em"] and not json.loads(row["parametros_json"]).get("descartada")
+        recoverable = row and not row["publicado_em"] and not json.loads(row["parametros_json"]).get("descartada") and not json.loads(row["parametros_json"]).get("disable_abrupt_recovery")
         if recoverable:
             recoverable = not any(job["job_type"] == "ACERVO_INVENTORY" and job["params"].get("id_operacao") == row["id_operacao"]
                                   and job["status"] in ("pending", "running", "paused") for job in self.app.worker.list_jobs())
@@ -365,6 +368,9 @@ class InventoryPanel:
     def resume(self):
         row = self.selected_execution()
         if row and not row["publicado_em"]:
+            if json.loads(row["parametros_json"]).get("disable_abrupt_recovery"):
+                self.status.set("Execução sem checkpoint. Use Executar inventario para iniciar nova operação.")
+                return
             try:
                 self.enqueue_inventory({"acao": "retomar", "banco": self.bank.get(), "id_operacao": row["id_operacao"], "mostrar_progresso": True})
             except Exception as exc:

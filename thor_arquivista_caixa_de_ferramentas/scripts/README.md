@@ -41,7 +41,7 @@ Quando uma opção de progresso está disponível, os scripts usam logs econômi
 
 Gera manifesto BagIt de uma pasta.
 
-Cada hash concluído é salvo em `<saida>.checkpoint.sqlite3`. Use `--resume` para
+Por padrão, cada hash concluído é salvo em `<saida>.checkpoint.sqlite3`. Use `--resume` para
 reutilizar hashes de arquivos inalterados ou `--restart` para recalcular todos
 (também é o comportamento padrão). Os dois modos são mutuamente exclusivos.
 Mudanças de raiz, algoritmo ou filtros invalidam o reaproveitamento anterior.
@@ -51,6 +51,14 @@ Somente a tela Controle do Worker oferece a gestão dos jobs: pausa e retomada d
 processo, parada com preservação do checkpoint e reinício. Gerar Manifesto apenas
 configura e enfileira a geração. A retomada após parada pode recalcular o arquivo que
 estava em processamento, preservando os hashes já confirmados.
+
+Para gerar sem proteção contra interrupção abrupta:
+
+```bash
+python scripts/hash_files.py --raiz "D:/acervo" --saida "D:/acervo/manifest-sha256.txt" --disable-abrupt-recovery --restart
+```
+
+Esse modo não cria nem atualiza SQLite e ignora checkpoints anteriores, preservando seus arquivos. Mantém cálculo completo, validação da origem, trava `.lock` e publicação final via `.partial`. Pausa no mesmo processo é retomável; após parada ou queda, reinicie o cálculo. `--resume` com essa opção retorna `1`. O checkbox equivalente está em **Gerar Manifesto** e vem desmarcado por padrão. As outras funções mantêm suas políticas de checkpoint.
 
 Formato de saída:
 
@@ -107,6 +115,15 @@ f2ca1bb6c7e907d06dafe4687e579fce  documento.pdf
 
 ## `verify_fixity.py`
 
+A proteção é ativada por padrão. Para executar sem checkpoint por arquivo:
+
+```bash
+python scripts/verify_fixity.py --raiz "D:/acervo" --manifesto "D:/acervo/manifest-sha256.txt" --disable-abrupt-recovery --restart
+```
+
+O checkbox **Desabilitar proteção contra interrupção abrupta**, na tela Verificar Fixidez, encaminha essa opção ao job. Não cria nem altera SQLite, não reutiliza resultados anteriores e mantém cálculo, detecção de divergências/extras, trava e relatório final. Pausa no mesmo processo é retomável; após parada ou queda, use Reiniciar. `--resume` com proteção desabilitada retorna `2`, preservando o relatório anterior. O modo do backup preservacional não é alterado por essa escolha.
+
+
 Verifica fixidez comparando uma pasta com um manifesto BagIt.
 
 Pausar, parar, retomar e reiniciar um job pela interface são ações exclusivas da
@@ -116,7 +133,7 @@ tela Controle do Worker. O painel Verificar Fixidez apenas enfileira a execuçã
 Arquivos ausentes ou com erro de leitura são sempre tentados novamente. A busca
 de extras é refeita, e mudanças no manifesto, raiz ou algoritmo invalidam o cache.
 
-O checkpoint fica em `<relatório>.checkpoint.sqlite3`, e a trava de execução em
+No modo protegido, o checkpoint fica em `<relatório>.checkpoint.sqlite3`, e a trava de execução em
 `<relatório>.lock`. O TXT é gravado primeiro em `<relatório>.partial` e só então
 substitui a saída anterior. Uma parada pode exigir a releitura do arquivo que
 estava em processamento; resultados já confirmados permanecem no checkpoint.
@@ -153,6 +170,7 @@ Parâmetros:
 | `--report-extras` | Compatibilidade. O relatório final sempre lista arquivos extras. |
 | `--max-list-items` | Máximo de itens por lista no stdout/log. Padrão: `200`; use `0` para listar tudo. |
 | `--report-file` | Caminho do relatório completo. Padrão: `<nome-do-manifesto>.fixity-report.txt` ao lado do manifesto, usando o nome base sem `.txt`. |
+| `--disable-abrupt-recovery` | Desabilita checkpoint SQLite por arquivo. Após parada/queda, exige reinício. Incompatível com `--resume`. |
 | `--resume` | Retoma verificações concluídas e válidas do checkpoint. |
 | `--restart` | Verifica todos os arquivos novamente, sem reaproveitar resultados. Padrão. |
 
@@ -272,6 +290,17 @@ SCAN_ERROR	.			Busca de extras incompleta: erro de acesso ao diretório
 
 ## `build_bag.py`
 
+A proteção contra interrupção abrupta é ativada por padrão. Para construir sem checkpoint SQLite:
+
+```bash
+python scripts/build_bag.py "D:/origem" "E:/pacotes/novo-bag" --disable-abrupt-recovery --restart
+```
+
+O checkbox equivalente está na tela **Gerar Pacote BagIt**, desmarcado por padrão. Os registros de transferência ficam somente em memória; copy/link/move e validações continuam disponíveis. Pausar/retomar o mesmo processo funciona. Após parada/queda, a reconstrução usa área nova, sem reaproveitar as transferências do parcial; `--resume` com essa opção retorna `2`.
+
+O destino deve estar vazio ou ausente. Pacotes publicados e áreas parciais anteriores são preservados. Se a falha ocorreu após publicar o pacote, escolha outro destino/nome ou confira o pacote existente; ele não será sobrescrito por inferência de propriedade. Em move, pode restar parte dos originais após interrupção na limpeza; confira pacote e origem antes de outra tentativa. A remoção de originais continua ocorrendo somente após validar o pacote publicado. SQLite anterior não é consultado nem alterado no modo desabilitado.
+
+
 Cria pacote BagIt completo.
 
 Pela interface, a gestão do job ocorre exclusivamente no Controle do Worker.
@@ -284,7 +313,7 @@ checkpoint anterior é recusada. Os argumentos da retomada devem corresponder ao
 checkpoint. Cópias alteradas são refeitas; arquivos removidos da seleção ou
 alterações de configuração exigem reinício.
 
-A área `.<nome>.bagit-work-<id>` fica ao lado do destino. O checkpoint
+A área `.<nome>.bagit-work-<id>` fica ao lado do destino. No modo protegido, o checkpoint
 `<dst>.bagit.checkpoint.sqlite3` e a trava `<dst>.bagit.lock` ficam fora do BagIt.
 O pacote só aparece no destino final após validação. Pacotes anteriores são
 preservados em `<dst>.bagit-previous-<id>` no reinício; áreas de tentativas
@@ -293,7 +322,7 @@ checkpoint é recusado, sem apagar arquivos.
 
 Em `move`, a construção copia e verifica os dados antes de remover a origem.
 A remoção ocorre somente após publicar e validar o pacote; uma interrupção nessa
-fase pode ser retomada sem perder os arquivos já movimentados. A origem alterada
+fase pode ser retomada com a proteção ativada, sem perder os arquivos já movimentados. A origem alterada
 depois da publicação é preservada. O reinício também recupera os arquivos de uma
 movimentação concluída a partir do pacote registrado no checkpoint.
 
@@ -364,13 +393,13 @@ Observações:
 ## `validate_bag.py`
 
 A gestão do job pela interface é exclusiva do Controle do Worker. A tela Validar
-Pacote BagIt apenas configura e enfileira. Pela CLI, `--resume` retoma hashes
+Pacote BagIt apenas configura e enfileira. Pela CLI, com proteção ativa, `--resume` retoma hashes
 confirmados do checkpoint e `--restart` valida tudo novamente (padrão). Ausências
 e erros de leitura são sempre tentados novamente. Estrutura e extras são
 reavaliados; alterações nos manifestos ou no filtro de algoritmo invalidam o cache.
 
 `--report-file <arquivo>` escolhe o relatório TXT, obrigatoriamente fora do pacote.
-Sem essa opção, usa `<caminho-do-pacote>.validation-report.txt`. O checkpoint fica
+Sem essa opção, usa `<caminho-do-pacote>.validation-report.txt`. Por padrão, o checkpoint fica
 em `<relatório>.checkpoint.sqlite3`, com trava em `<relatório>.lock`. O novo TXT
 é escrito em `<relatório>.partial` e só substitui o anterior ao terminar a gravação.
 A validação não escreve no pacote. A função Python `validate_bag()` continua sem
@@ -393,10 +422,17 @@ Uso com progresso e algoritmo específico:
 python scripts/validate_bag.py "D:/bags/bag_001" --algo sha256 --progress
 ```
 
+`--disable-abrupt-recovery` desabilita a gravação de checkpoints SQLite por arquivo e ignora o cache anterior, preservando o banco existente. Mantém todas as validações, a trava e a publicação completa do relatório externo. Pausa e retomada no mesmo processo continuam disponíveis; após parada ou queda, use Reiniciar. Combinar com `--resume` retorna 3.
+
+```bash
+python scripts/validate_bag.py "D:/bags/bag_001" --disable-abrupt-recovery --restart
+```
+
 Parâmetros:
 
 | Parâmetro | Descrição |
 |---|---|
+| `--disable-abrupt-recovery` | Executa sem checkpoint persistente; após interrupção exige reinício completo. |
 | `bag` | Pasta raiz do pacote BagIt. Obrigatório. |
 | `--algo` | Valida apenas manifestos do algoritmo informado. Se omitido, valida todos os `manifest-*.txt` e `tagmanifest-*.txt`. |
 | `--progress` | Mostra progresso no `stderr` em marcos de 5%, com quantidade restante e resumo final. |
@@ -574,7 +610,7 @@ Fluxo:
 1. Seleciona os arquivos da origem e calcula os hashes SHA-256.
 2. Grava cada arquivo em um temporário na mesma pasta do destino, confere seu
    hash e só então substitui o arquivo final.
-3. Salva um checkpoint independente para cada destino e verifica todos os arquivos
+3. Por padrão, salva um checkpoint independente para cada destino e verifica todos os arquivos
    de destino ao final, inclusive os reaproveitados na retomada.
 4. Publica `manifest-sha256.txt` e `copy-report.txt` na pasta irmã
    `<destino>.thor-copy/`, junto a `copy.checkpoint.sqlite3`, `copy.lock` e `owner.json`.
@@ -605,10 +641,21 @@ python scripts/replicate_storage.py \
   --destino "F:/backup_2"
 ```
 
+A opção **Desabilitar proteção contra interrupção abrupta** começa desmarcada. Marcada, não cria nem atualiza SQLite por arquivo e não reutiliza checkpoints existentes; bancos e temporários de execuções anteriores são preservados. A verificação SHA-256, a sincronização da gravação, a substituição por arquivo temporário e a trava por destino permanecem ativas, assim como o manifesto e o relatório finais.
+
+A pausa e retomada do mesmo processo continuam funcionando. Após parada ou queda, use **Reiniciar** para refazer todas as cópias. Uma queda pode deixar `.thor-copy-*.partial` sem registro no destino; esses arquivos não são usados para recuperação nem apagados automaticamente e podem aparecer como extras no relatório. Após conferir a execução concluída, podem ser removidos manualmente. Erros tratados normalmente removem o temporário da transferência atual.
+
+Na CLI, use `--disable-abrupt-recovery --restart`. Combinar a opção com `--resume` retorna erro operacional (2). A pasta de controle, sua identificação, trava e resultados finais continuam sendo gravados; a opção elimina os checkpoints por arquivo.
+
+```bash
+python scripts/replicate_storage.py --fonte "D:/acervo" --destino "E:/backup" --disable-abrupt-recovery --restart
+```
+
 Parâmetros:
 
 | Parâmetro | Descrição |
 |---|---|
+| `--disable-abrupt-recovery` | Desabilita checkpoints por arquivo; após parada ou queda exige reinício completo. |
 | `--fonte` | Pasta de origem. Obrigatório. |
 | `--destino` | Pasta de destino. Obrigatório; pode repetir. |
 | `--verificar-hash` | Compatibilidade. A verificação por manifesto é sempre executada. |
@@ -1203,3 +1250,7 @@ python scripts/inventory_acervos.py resumo --banco "D:/Thor/acervo.sqlite3"
 Subcomandos: criar, adicionar-raiz, remapear-raiz, listar-raizes, executar, retomar, descartar, resumo, consultar, historico, erros, exportar e copiar. UUID de operacao e idempotente; varredura nova requer UUID novo. Retomar inicia nova passagem e revalida staging; descartar exige confirmacao e nao altera originais.
 
 Saidas: 0 sucesso, 2 publicado com erros, 1 falha fatal/parametros, 130 cancelamento. `--sobrescrever` confirma saidas existentes. CSV legado exige uma raiz; parcial exige `--aceitar-parcial`. Veja [opcoes, esquema SQL, exemplos Linux/Windows e limitacoes](../docs/inventario/README.md).
+
+### Inventário sem checkpoints periódicos
+
+`inventory_acervos.py executar --disable-abrupt-recovery` usa staging em RAM, preservando WAL/FULL e a publicação transacional da base principal. Após parada ou queda, crie uma nova operação; `retomar` não reaproveita progresso desse modo (retorno 1). Consulte [detalhes e consumo de memória](../docs/inventario/README.md#opção-sem-proteção-contra-interrupção-abrupta).

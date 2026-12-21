@@ -331,6 +331,7 @@ def parse_args(argv=None):
     ap.add_argument("bag", type=Path, help="Pasta raiz do pacote BagIt")
     ap.add_argument("--algo", default=None, help="Valida apenas manifestos deste algoritmo, ex.: sha256")
     ap.add_argument("--progress", action="store_true", help="Mostra progresso em marcos de 5%%")
+    ap.add_argument("--disable-abrupt-recovery", action="store_true", help="Nao grava checkpoint por arquivo; apos parada ou queda, reinicie a validacao.")
     execution = ap.add_mutually_exclusive_group()
     execution.add_argument("--resume", action="store_true", help="Retoma verificações concluídas do checkpoint.")
     execution.add_argument("--restart", action="store_true", help="Valida todos os arquivos novamente (padrão).")
@@ -356,6 +357,8 @@ def main(argv=None) -> int:
     bag = args.bag.resolve()
     destination = args.report_file.resolve() if args.report_file else default_report_path(bag)
     try:
+        if args.resume and args.disable_abrupt_recovery:
+            raise ValueError("Protecao desabilitada: nao existe retomada neste modo. Use --restart.")
         if _is_inside(bag, destination):
             raise ValueError("O relatório e o checkpoint devem ficar fora do pacote BagIt.")
         if not bag.is_dir():
@@ -365,10 +368,13 @@ def main(argv=None) -> int:
         snapshot = manifest_snapshot(bag, args.algo)
         config = {"operation": "VALIDATE_BAG", "bag": str(bag), "algo": args.algo,
                   "manifests": snapshot}
-        with ManifestCheckpoint(destination, config, resume=args.resume) as checkpoint:
+        with ManifestCheckpoint(destination, config, resume=args.resume, enabled=not args.disable_abrupt_recovery) as checkpoint:
+            if args.disable_abrupt_recovery:
+                print("[INFO] Protecao contra interrupcao abrupta desabilitada; resultados nao serao salvos em checkpoint.", flush=True)
             report = validate_bag(bag, algo=args.algo, progress=args.progress, checkpoint=checkpoint)
             if manifest_snapshot(bag, args.algo) != snapshot:
-                raise RuntimeError("Manifestos alterados durante a validação. Retome para validar novamente.")
+                action = "Reinicie" if args.disable_abrupt_recovery else "Retome"
+                raise RuntimeError(f"Manifestos alterados durante a validação. {action} para validar novamente.")
             text = StringIO()
             with redirect_stdout(text):
                 print_report(report)
@@ -382,7 +388,9 @@ def main(argv=None) -> int:
             print(f"Relatório completo: {destination}")
             return 0 if report.is_valid else 2
     except KeyboardInterrupt:
-        print("Validação interrompida; checkpoint preservado. Use --resume.", file=sys.stderr)
+        message = ("Validação interrompida sem checkpoint; use --restart para validar novamente."
+                   if args.disable_abrupt_recovery else "Validação interrompida; checkpoint preservado. Use --resume.")
+        print(message, file=sys.stderr)
         return 130
     except Exception as exc:
         print(f"ERRO: {exc}; relatório anterior preservado.", file=sys.stderr)

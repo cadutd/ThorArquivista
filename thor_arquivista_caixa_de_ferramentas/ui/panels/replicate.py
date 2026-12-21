@@ -19,7 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 import ttkbootstrap as ttk
 from ttkbootstrap.constants import *
-from tkinter import StringVar, Text, filedialog, messagebox, END
+from tkinter import BooleanVar, StringVar, Text, filedialog, messagebox, END
 from tkinter import X
 from scripts.copy_checkpoint import validate_paths, overlaps
 
@@ -30,6 +30,7 @@ def create_panel(app, enqueue_cb):
     ttk.Button(topbar, text="Fechar", bootstyle=DANGER, command=lambda: _close_tab(app, page)).pack(side=RIGHT)
 
     fonte = StringVar(value="")
+    disable_abrupt_recovery = BooleanVar(value=False)
     status_text = StringVar(value="")
     destinos_text = None
 
@@ -45,10 +46,13 @@ def create_panel(app, enqueue_cb):
     destinos_text.pack(side=LEFT, fill=X, expand=True)
     ttk.Button(r2, text="Adicionar…", command=lambda: _add_dest(destinos_text)).pack(side=LEFT, padx=6)
 
+    ttk.Checkbutton(page, text="Desabilitar proteção contra interrupção abrupta", variable=disable_abrupt_recovery).pack(anchor="w", pady=4)
+    ttk.Label(page, text="Marcada: não grava checkpoint por arquivo. Pausa no mesmo processo pode ser retomada; após parada ou queda, use Reiniciar.", wraplength=1000).pack(fill=X)
+
     def _exec():
         destinos = [ln.strip() for ln in destinos_text.get("1.0", END).splitlines() if ln.strip()]
         try:
-            jid = _enqueue_copy(app, enqueue_cb, {"fonte": fonte.get(), "destinos": destinos})
+            jid = _enqueue_copy(app, enqueue_cb, {"fonte": fonte.get(), "destinos": destinos, "disable_abrupt_recovery": bool(disable_abrupt_recovery.get())})
             status_text.set(f"Job enfileirado: {jid}")
         except Exception as exc:
             messagebox.showerror("Copiar", str(exc), parent=page)

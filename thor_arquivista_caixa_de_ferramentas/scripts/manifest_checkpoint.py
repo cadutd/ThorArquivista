@@ -21,7 +21,8 @@ def artifacts(output: Path) -> set[Path]:
 
 
 class ManifestCheckpoint:
-    def __init__(self, output: Path, configuration: dict, *, resume: bool, batch_size: int = 1, flush_seconds: float = 5.0):
+    def __init__(self, output: Path, configuration: dict, *, resume: bool, batch_size: int = 1, flush_seconds: float = 5.0, enabled: bool = True):
+        self.enabled = enabled
         self.output = output
         self.configuration = configuration
         self.resume = resume
@@ -52,6 +53,8 @@ class ManifestCheckpoint:
             self.lock.close()
             self.lock = None
             raise RuntimeError("Já existe uma execução ativa para este arquivo de saída.") from exc
+        if not self.enabled:
+            return self
         try:
             self.connection = sqlite3.connect(str(self.output) + ".checkpoint.sqlite3")
             self.connection.execute("PRAGMA synchronous=FULL")
@@ -70,6 +73,8 @@ class ManifestCheckpoint:
             raise
 
     def get(self, relative: str, stat: list[int]) -> str | None:
+        if not self.enabled:
+            return None
         row = self.pending.get(relative)
         if row is None:
             row = self.connection.execute("SELECT signature, digest FROM hashes WHERE path=?", (relative,)).fetchone()
@@ -78,6 +83,8 @@ class ManifestCheckpoint:
         return None
 
     def save(self, relative: str, stat: list[int], digest: str):
+        if not self.enabled:
+            return
         self.pending[relative] = (json.dumps(stat), digest)
         self.flush()
 

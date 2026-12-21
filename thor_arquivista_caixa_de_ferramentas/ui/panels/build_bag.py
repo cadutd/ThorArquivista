@@ -137,6 +137,7 @@ def create_panel(parent, enqueue_cb, close_cb=None):
     include_hidden = tk.BooleanVar(value=False)
     follow_symlinks = tk.BooleanVar(value=False)
     tagmanifest = tk.BooleanVar(value=False)
+    disable_abrupt_recovery = tk.BooleanVar(value=False)
 
     organization = tk.StringVar()
     source_organization = tk.StringVar()
@@ -192,6 +193,9 @@ def create_panel(parent, enqueue_cb, close_cb=None):
     tb.Checkbutton(fr_opts, text="Incluir ocultos", variable=include_hidden).grid(row=1, column=0, sticky="w", pady=(6, 0))
     tb.Checkbutton(fr_opts, text="Seguir symlinks", variable=follow_symlinks).grid(row=1, column=1, sticky="w", pady=(6, 0))
     tb.Checkbutton(fr_opts, text="Gerar tagmanifest", variable=tagmanifest).grid(row=1, column=2, sticky="w", pady=(6, 0))
+
+    tb.Checkbutton(fr_opts, text="Desabilitar proteção contra interrupção abrupta", variable=disable_abrupt_recovery).grid(row=2, column=0, columnspan=6, sticky="w", pady=(6, 0))
+    tb.Label(fr_opts, text="Sem checkpoint em disco. Pausa no mesmo processo é retomável; após parada/queda, reconstrua em área nova. Parciais e pacotes publicados são preservados.", wraplength=1000).grid(row=3, column=0, columnspan=6, sticky="w", pady=(4, 0))
 
     # Metadados padrão
     fr_meta = ttk.LabelFrame(page, text="Metadados padrão")
@@ -445,6 +449,7 @@ def create_panel(parent, enqueue_cb, close_cb=None):
             "include_hidden": bool(include_hidden.get()),
             "follow_symlinks": bool(follow_symlinks.get()),
             "tagmanifest": bool(tagmanifest.get()),
+            "disable_abrupt_recovery": bool(disable_abrupt_recovery.get()),
             "organization": organization.get().strip() or None,
             "source_organization": source_organization.get().strip() or None,
             "contact_name": contact_name.get().strip() or None,

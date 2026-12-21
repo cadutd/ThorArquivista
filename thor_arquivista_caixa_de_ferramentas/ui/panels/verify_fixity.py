@@ -35,6 +35,7 @@ def create_panel(app, enqueue_cb):
     manifesto = StringVar(value="")
     report_extras = IntVar(value=1)
     show_progress = IntVar(value=1)
+    disable_abrupt_recovery = IntVar(value=0)
     max_list_items = StringVar(value="200")
     report_file = StringVar(value="")
     status_text = StringVar(value="")
@@ -63,6 +64,9 @@ def create_panel(app, enqueue_cb):
     ttk.Entry(r5, textvariable=report_file).pack(side=LEFT, fill=X, expand=True)
     ttk.Button(r5, text="Salvar como...", command=lambda: _ask_save_report(report_file)).pack(side=LEFT, padx=6)
 
+    ttk.Checkbutton(page, text="Desabilitar proteção contra interrupção abrupta", variable=disable_abrupt_recovery).pack(anchor="w", padx=4, pady=4)
+    ttk.Label(page, text="Marcada: não grava checkpoint por arquivo. Pausa no mesmo processo pode ser retomada; após parada ou queda, use Reiniciar.", wraplength=1000).pack(fill=X)
+
     def _exec():
         try:
             max_items = int(max_list_items.get())
@@ -78,6 +82,7 @@ def create_panel(app, enqueue_cb):
             "manifesto": manifesto.get(),
             "report_extras": bool(report_extras.get()),
             "progress": bool(show_progress.get()),
+            "disable_abrupt_recovery": bool(disable_abrupt_recovery.get()),
             "max_list_items": max_items,
             "report_file": report_file.get().strip() or None,
         }

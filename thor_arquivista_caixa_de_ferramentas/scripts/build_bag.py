@@ -261,7 +261,12 @@ def build_bag(
     profile_params: dict | None = None,
     resume: bool = False,
     restart: bool = False,
+    disable_abrupt_recovery: bool = False,
 ) -> Path:
+    if not isinstance(disable_abrupt_recovery, bool):
+        raise ValueError("disable_abrupt_recovery deve ser booleano.")
+    if resume and disable_abrupt_recovery:
+        raise ValueError("Protecao desabilitada: nao existe retomada neste modo. Use --restart.")
     src = Path(src).resolve()
     raw_dst = Path(dst).absolute()
     if raw_dst.is_symlink():
@@ -288,7 +293,9 @@ def build_bag(
     def select():
         return [relposix(src, p) for p in iter_payload_files(src, pattern, include_hidden, follow_symlinks)]
     with BagSession(src, dst, configuration, resume=resume, restart=restart,
-                    select=select, digest=digest_file) as session:
+                    select=select, digest=digest_file, checkpoint_enabled=not disable_abrupt_recovery) as session:
+        if disable_abrupt_recovery:
+            print("[INFO] Protecao contra interrupcao abrupta desabilitada; registros de transferencia somente em memoria.", flush=True)
         if session.state["phase"] != "building":
             session.finish(validate_bag)
             return dst
@@ -450,6 +457,7 @@ def parse_args(argv=None):
     ap.add_argument("--include-hidden", action="store_true", help="Inclui arquivos ocultos")
     ap.add_argument("--follow-symlinks", action="store_true", help="Segue symlinks")
     ap.add_argument("--tagmanifest", action="store_true", help="Gera tagmanifest do(s) arquivo(s) de tag")
+    ap.add_argument("--disable-abrupt-recovery", action="store_true", help="Nao grava checkpoint SQLite; apos parada ou queda, reconstrua em area nova.")
     execution = ap.add_mutually_exclusive_group()
     execution.add_argument("--resume", action="store_true", help="Retoma o checkpoint da construção.")
     execution.add_argument("--restart", action="store_true", help="Reconstrói usando uma nova área de trabalho.")
@@ -477,6 +485,7 @@ def main(argv=None):
             src=args.src,
             resume=args.resume,
             restart=args.restart,
+            disable_abrupt_recovery=args.disable_abrupt_recovery,
             dst=args.dst,
             algo=args.algo,
             mode=args.mode,

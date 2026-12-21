@@ -110,3 +110,20 @@ python -B tools/benchmark_inventory.py --registros 1000000 --saida tests/reports
 ```
 
 Use snapshot somente leitura ou janela de baixa alteração quando disponível. O módulo não cria snapshots, não altera originais, não elimina duplicatas e não transforma o inventário em certificação arquivística.
+
+
+### Opção sem proteção contra interrupção abrupta
+
+**Desabilitar proteção contra interrupção abrupta** começa desmarcada na tela do inventário. Marcada, mantém observações e ocorrências da coleta em tabelas temporárias SQLite em memória, sem gravar staging ou contadores periódicos na base principal. O parâmetro Lote continua organizando o processamento, mas não cria pontos de recuperação nesse modo. O uso de RAM cresce com os registros e ocorrências da raiz em processamento.
+
+A base definitiva continua usando WAL, `synchronous=FULL`, trava de escritor e publicação transacional por raiz. Identificação e estado da operação ainda são gravados, assim como arquivos, histórico, ocorrências e métricas ao publicar. A opção não elimina a escrita necessária para guardar o próprio inventário. Dados da origem não são alterados; staging de outras operações é preservado.
+
+Pausar e retomar o mesmo processo continua funcionando. Após parada ou queda, o progresso em memória é perdido e a mesma operação não pode ser retomada, mesmo omitindo a opção. Use **Executar inventário** para gerar um novo UUID; o **Reiniciar** do Worker também gera novo UUID para jobs criados nesse modo. O Histórico desabilita **Retomar execução** nessas operações. Raízes já publicadas antes da interrupção permanecem válidas; as não publicadas mantêm sua publicação anterior. No incremental, hashes da última publicação válida ainda podem ser reutilizados; completo/verificação recalculam o conteúdo.
+
+Na CLI:
+
+```powershell
+python scripts/inventory_acervos.py executar --banco "D:/Thor/acervo.sqlite3" --todas-raizes --disable-abrupt-recovery
+```
+
+Retomar uma operação interrompida sem proteção retorna erro fatal (1). A política é fixada no registro da operação e só pode ser mudada em uma nova operação. WAL/FULL protege a publicação definitiva também nesse modo; desabilitar a recuperação não desliga a integridade transacional do banco.

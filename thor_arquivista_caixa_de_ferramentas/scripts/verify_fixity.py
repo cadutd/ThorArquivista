@@ -103,6 +103,7 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("--workers", type=int, default=os.cpu_count() or 4, help="Threads de verificação.")
     p.add_argument("--progress", action="store_true", default=False, help="Mostra progresso no stderr.")
+    p.add_argument("--disable-abrupt-recovery", action="store_true", help="Nao grava checkpoint por arquivo; apos parada ou queda, reinicie a verificacao.")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--resume", action="store_true", help="Retoma resultados válidos do checkpoint.")
     mode.add_argument("--restart", action="store_true", help="Verifica todos os arquivos novamente (padrão).")
@@ -253,6 +254,9 @@ def default_report_path(manifest: Path) -> Path:
 
 
 def run(args) -> int:
+    protected = not getattr(args, "disable_abrupt_recovery", False)
+    if args.resume and not protected:
+        raise ValueError("Protecao desabilitada: nao existe retomada de checkpoint neste modo. Use --restart.")
 
     # remove aspas extras se algum chamador tiver passado com "..." literal
     args.raiz = args.raiz.strip('"').strip("'")
@@ -304,7 +308,9 @@ def run(args) -> int:
         raise ValueError("O relatório não pode sobrescrever o manifesto ou os arquivos verificados.")
     config = {"operation": "VERIFY_FIXITY", "root": str(raiz), "manifest": str(mani),
               "manifest_digest": manifest_digest, "algorithm": algo}
-    with ManifestCheckpoint(Path(io_path(report_path)), config, resume=args.resume) as checkpoint:
+    with ManifestCheckpoint(Path(io_path(report_path)), config, resume=args.resume, enabled=protected) as checkpoint:
+        if not protected:
+            print("[INFO] Protecao contra interrupcao abrupta desabilitada; resultados nao serao salvos em checkpoint.", flush=True)
         return verify(args, raiz, mani, algo, entries, checkpoint, report_path, manifest_digest)
 
 
@@ -340,7 +346,8 @@ def verify(args, raiz, mani, algo, entries, checkpoint, report_path, manifest_di
     )
     with open(io_path(mani), "rb") as manifest_stream:
         if hashlib.sha256(manifest_stream.read()).hexdigest() != manifest_digest:
-            raise RuntimeError("Manifesto alterado durante a verificação. Retome para verificar novamente.")
+            action = "Reinicie" if getattr(args, "disable_abrupt_recovery", False) else "Retome"
+            raise RuntimeError(f"Manifesto alterado durante a verificação. {action} para verificar novamente.")
     for rel, status, expected_hash, actual_hash, detail in results:
         if status == "OK":
             ok += 1
@@ -456,7 +463,10 @@ def main() -> int:
     try:
         return run(args)
     except KeyboardInterrupt:
-        print("[INFO] Verificação interrompida; checkpoint preservado. Use --resume.", file=sys.stderr)
+        message = ("Verificação interrompida sem checkpoint; use --restart para verificar novamente."
+                   if getattr(args, "disable_abrupt_recovery", False)
+                   else "Verificação interrompida; checkpoint preservado. Use --resume.")
+        print("[INFO] " + message, file=sys.stderr)
         return 130
     except Exception as exc:
         print(f"[ERRO] {exc}; relatório anterior preservado.", file=sys.stderr)

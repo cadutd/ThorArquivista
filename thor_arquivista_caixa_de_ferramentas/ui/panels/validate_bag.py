@@ -43,6 +43,7 @@ def create_panel(app, enqueue_cb):
     bag = StringVar(value="")
     algo = StringVar(value="todos")
     show_progress = IntVar(value=1)
+    disable_abrupt_recovery = IntVar(value=0)
     report_file = StringVar(value="")
     status_text = StringVar(value="")
 
@@ -69,6 +70,9 @@ def create_panel(app, enqueue_cb):
         bootstyle="round-toggle",
     ).pack(side=LEFT, padx=10)
 
+    ttk.Checkbutton(page, text="Desabilitar proteção contra interrupção abrupta", variable=disable_abrupt_recovery).pack(anchor="w", padx=4, pady=4)
+    ttk.Label(page, text="Marcada: não grava checkpoint por arquivo. Pausa no mesmo processo pode ser retomada; após parada ou queda, use Reiniciar.", wraplength=1000).pack(fill=X)
+
     info = ttk.Labelframe(page, text="Validações executadas", padding=10)
     info.pack(fill=X, pady=(10, 8))
     for text in (
@@ -94,6 +98,7 @@ def create_panel(app, enqueue_cb):
             "bag": bag_path,
             "algo": None if selected_algo == "todos" else selected_algo,
             "progress": bool(show_progress.get()),
+            "disable_abrupt_recovery": bool(disable_abrupt_recovery.get()),
             "report_file": report_file.get().strip() or None,
         }
         try:

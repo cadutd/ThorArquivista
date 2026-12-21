@@ -1660,5 +1660,323 @@
     "preconditions": "Worker real executa fixture que espera um marcador finish.",
     "procedure": "Aguardar identidade persistida, conferir PID e início, iniciar o mesmo Worker e outro verificador; liberar finish.",
     "postconditions": "Identidade corresponde ao subprocesso; início repetido preserva thread/tarefa; execução termina como done."
+  },
+  "test_hash_manifest_no_checkpoint.ManifestWithoutCheckpointTests.test_cli_without_protection_creates_correct_manifest_without_sqlite": {
+    "purpose": "Gerar manifesto correto sem persistência de hashes por arquivo.",
+    "preconditions": "Dois arquivos temporários; manifesto dentro da origem.",
+    "procedure": "Executar CLI com --disable-abrupt-recovery e conferir caminhos, hashes e ausência de SQLite.",
+    "postconditions": "Duas entradas ordenadas e hashes corretos; nenhum checkpoint SQLite."
+  },
+  "test_hash_manifest_no_checkpoint.ManifestWithoutCheckpointTests.test_disabled_mode_ignores_and_preserves_existing_checkpoint": {
+    "purpose": "Não usar nem modificar um checkpoint anterior ao executar sem proteção.",
+    "preconditions": "Checkpoint protegido existente com dois hashes válidos.",
+    "procedure": "Executar modo sem proteção instrumentando hash_file; comparar bytes/mtime do banco e depois executar resume protegido.",
+    "postconditions": "Dois hashes recalculados; banco intacto; resume protegido ainda reutiliza os dois hashes."
+  },
+  "test_hash_manifest_no_checkpoint.ManifestWithoutCheckpointTests.test_resume_without_protection_is_rejected_and_preserves_previous_output": {
+    "purpose": "Recusar retomada por checkpoint quando o modo está desabilitado.",
+    "preconditions": "Manifesto anterior e CLI com --resume e --disable-abrupt-recovery.",
+    "procedure": "Executar CLI e verificar erro, saída anterior e arquivos auxiliares.",
+    "postconditions": "Retorno 1 com orientação --restart; saída intacta; nenhum SQLite criado."
+  },
+  "test_hash_manifest_no_checkpoint.ManifestWithoutCheckpointTests.test_failures_preserve_previous_output_without_creating_checkpoint": {
+    "purpose": "Manter a saída anterior em falhas de cálculo e publicação no modo sem checkpoint.",
+    "preconditions": "Manifesto anterior e dois arquivos de origem; falhas injetadas em hash_file e fsync.",
+    "procedure": "Executar ambos os cenários e conferir código, saída e ausência de banco.",
+    "postconditions": "Retorno 1; manifesto anterior preservado; nenhum checkpoint SQLite."
+  },
+  "test_hash_manifest_no_checkpoint.ManifestWithoutCheckpointTests.test_output_lock_remains_effective_between_protected_and_unprotected_modes": {
+    "purpose": "Preservar a trava contra duas gerações na mesma saída.",
+    "preconditions": "ManifestCheckpoint desabilitado mantém lock real da saída.",
+    "procedure": "Executar subprocessos com proteção padrão e desabilitada contra a mesma saída.",
+    "postconditions": "Ambos retornam 1 por execução ativa; nenhum SQLite criado pelo modo desabilitado."
+  },
+  "test_hash_manifest_no_checkpoint.ManifestWithoutCheckpointTests.test_abrupt_exit_requires_full_restart_and_preserves_previous_manifest": {
+    "purpose": "Confirmar comportamento após encerramento abrupto sem checkpoint.",
+    "preconditions": "Manifesto anterior e subprocesso encerra com os._exit(89) durante cálculo do segundo arquivo.",
+    "procedure": "Conferir saída anterior e ausência de banco; reiniciar com a opção desabilitada.",
+    "postconditions": "Manifesto anterior preservado até reinício; zero hashes reutilizados e duas entradas na nova saída."
+  },
+  "test_hash_manifest_no_checkpoint.ManifestWithoutCheckpointTests.test_worker_pauses_same_process_but_stopped_job_requires_restart": {
+    "purpose": "Distinguir pausa em memória de retomada após parar um job sem checkpoint.",
+    "preconditions": "Worker e wrapper reais, com barreira no segundo arquivo e log de tentativas.",
+    "procedure": "Pausar/retomar mesmo subprocesso; parar; tentar resume e esperar recusa; reiniciar.",
+    "postconditions": "Mesmo PID na pausa; log de parada informa ausência de checkpoint; Retomar após parada orienta Reiniciar; reinício recalcula o primeiro arquivo; nenhum SQLite."
+  },
+  "test_hash_manifest_no_checkpoint.ManifestWithoutCheckpointTests.test_real_screen_exposes_option_and_passes_flag_to_script": {
+    "purpose": "Disponibilizar a opção na tela Gerar Manifesto e propagá-la à CLI.",
+    "preconditions": "Tk real oculto e callback de enfileiramento simulado.",
+    "procedure": "Preencher origem/saída, conferir padrão desmarcado, marcar opção e executar; montar argumentos pelo builder real.",
+    "postconditions": "Job contém disable_abrupt_recovery=true e resume=false; argumentos incluem --disable-abrupt-recovery."
+  },
+  "test_fixity_no_checkpoint.FixityWithoutCheckpointTests.test_complete_verification_and_divergence_report_without_sqlite": {
+    "purpose": "Verificar arquivos e gerar relatório completo sem SQLite.",
+    "preconditions": "Dois arquivos corretos, manifesto e relatório temporários.",
+    "procedure": "Verificar com proteção desabilitada; depois remover um arquivo, corromper outro e adicionar extra; executar novamente.",
+    "postconditions": "Sucesso inicial e retorno 1 nas divergências; MISSING/CORRUPT/EXTRA corretos; manifesto intacto; nenhum SQLite."
+  },
+  "test_fixity_no_checkpoint.FixityWithoutCheckpointTests.test_disabled_mode_ignores_and_preserves_existing_checkpoint": {
+    "purpose": "Ignorar checkpoint anterior sem modificá-lo no modo desabilitado.",
+    "preconditions": "Checkpoint protegido com dois resultados válidos.",
+    "procedure": "Instrumentar hash_file durante execução sem checkpoint; comparar bytes/mtime do banco e executar resume protegido.",
+    "postconditions": "Ambos os arquivos relidos; banco intacto; resume protegido ainda reutiliza dois resultados."
+  },
+  "test_fixity_no_checkpoint.FixityWithoutCheckpointTests.test_resume_without_protection_is_operational_error": {
+    "purpose": "Recusar resume sem proteção como erro operacional.",
+    "preconditions": "Relatório anterior e flags --resume e --disable-abrupt-recovery.",
+    "procedure": "Executar CLI e inspecionar código, mensagem e saída.",
+    "postconditions": "Retorno 2 orienta --restart; relatório anterior preservado; nenhum SQLite."
+  },
+  "test_fixity_no_checkpoint.FixityWithoutCheckpointTests.test_publication_failure_preserves_previous_report_and_input_files": {
+    "purpose": "Preservar relatório anterior e originais se a publicação falhar.",
+    "preconditions": "Relatório anterior; erro simulado em fsync da nova saída.",
+    "procedure": "Executar modo sem proteção e comparar relatório, manifesto e arquivos de origem.",
+    "postconditions": "Retorno 2; relatório anterior e entradas intactos; nenhum checkpoint criado."
+  },
+  "test_fixity_no_checkpoint.FixityWithoutCheckpointTests.test_output_lock_remains_active_for_both_modes": {
+    "purpose": "Impedir verificações concorrentes para o mesmo relatório em ambos os modos.",
+    "preconditions": "Trava real mantida por ManifestCheckpoint desabilitado.",
+    "procedure": "Iniciar CLI protegida e desabilitada contra a saída bloqueada.",
+    "postconditions": "Ambas retornam 2 por execução ativa; nenhum SQLite criado."
+  },
+  "test_fixity_no_checkpoint.FixityWithoutCheckpointTests.test_abrupt_exit_preserves_report_and_requires_full_restart": {
+    "purpose": "Verificar comportamento após encerramento abrupto sem checkpoint.",
+    "preconditions": "Relatório anterior; subprocesso encerra com os._exit(89) no segundo arquivo.",
+    "procedure": "Conferir saída anterior e ausência de SQLite; reiniciar com proteção desabilitada.",
+    "postconditions": "Relatório preservado após queda; reinício reutiliza zero resultados e verifica os dois arquivos."
+  },
+  "test_fixity_no_checkpoint.FixityWithoutCheckpointTests.test_worker_pause_keeps_process_and_stop_requires_restart": {
+    "purpose": "Manter pausa em memória e exigir reinício após parada sem checkpoint.",
+    "preconditions": "Worker real e wrapper bloqueado no segundo arquivo.",
+    "procedure": "Pausar/retomar mesmo subprocesso, parar e tentar resume; conferir log e reiniciar.",
+    "postconditions": "Mesmo PID na pausa; resume após parada recusado; log sem promessa de checkpoint; reinício relê o primeiro arquivo; nenhum SQLite."
+  },
+  "test_fixity_no_checkpoint.FixityWithoutCheckpointTests.test_real_screen_sends_disabled_option_to_worker_and_cli": {
+    "purpose": "Propagar a opção da tela de Fixidez até os argumentos da CLI.",
+    "preconditions": "Janela Tk real, origens temporárias e callback de enqueue simulado.",
+    "procedure": "Conferir padrão desmarcado; preencher origem/manifesto, marcar opção e executar; montar argv pelo builder real.",
+    "postconditions": "Job contém disable_abrupt_recovery=true e resume=false; argv inclui --disable-abrupt-recovery."
+  },
+  "test_bagit_no_checkpoint.BagWithoutCheckpointTests.test_copy_link_and_move_create_valid_bags_without_sqlite": {
+    "purpose": "Criar pacotes válidos nos três modos sem SQLite de checkpoint.",
+    "preconditions": "Arquivos temporários e destinos separados para copy/link/move.",
+    "procedure": "Executar CLI com tagmanifest e proteção desabilitada; validar pacote, conteúdo e presença dos originais.",
+    "postconditions": "BagIt válido nos três modos; copy/link preservam originais, move os remove após validação; nenhum SQLite."
+  },
+  "test_bagit_no_checkpoint.BagWithoutCheckpointTests.test_failed_transfer_never_publishes_bag_or_removes_originals": {
+    "purpose": "Preservar originais e impedir publicação se a transferência falhar.",
+    "preconditions": "Modo move sem proteção; cópia simulada escreve conteúdo incompleto.",
+    "procedure": "Executar API e esperar erro de integridade; conferir destino e bytes de origem.",
+    "postconditions": "Pacote não publicado; ambos os originais intactos; nenhum SQLite."
+  },
+  "test_bagit_no_checkpoint.BagWithoutCheckpointTests.test_resume_and_occupied_destination_are_rejected_preserving_old_checkpoint": {
+    "purpose": "Recusar retomada sem proteção e sobrescrita de pacote ocupado.",
+    "preconditions": "Pacote protegido concluído com SQLite anterior e snapshot dos arquivos.",
+    "procedure": "Tentar --resume sem proteção e --restart sem proteção no destino ocupado.",
+    "postconditions": "Retorno 2 em ambos; checkpoint anterior e pacote byte a byte preservados."
+  },
+  "test_bagit_no_checkpoint.BagWithoutCheckpointTests.test_disabled_rebuild_ignores_existing_partial_checkpoint_without_updating_it": {
+    "purpose": "Reconstruir sem usar nem alterar um checkpoint parcial anterior.",
+    "preconditions": "Construção protegida interrompida depois de transferir um arquivo.",
+    "procedure": "Executar reinício sem proteção e comparar banco anterior.",
+    "postconditions": "Novo pacote válido; zero transferências reutilizadas; bytes e mtime do SQLite antigo intactos."
+  },
+  "test_bagit_no_checkpoint.BagWithoutCheckpointTests.test_lock_blocks_concurrent_builds_in_both_modes": {
+    "purpose": "Manter trava de destino nos dois modos.",
+    "preconditions": "Lock real da sessão BagIt mantido sem SQLite.",
+    "procedure": "Executar CLI protegida e desabilitada contra o mesmo destino.",
+    "postconditions": "Ambas retornam 2 por execução ativa; nenhum checkpoint SQLite criado."
+  },
+  "test_bagit_no_checkpoint.BagWithoutCheckpointTests.test_abrupt_transfer_restart_uses_fresh_work_area_and_preserves_partial": {
+    "purpose": "Reconstruir em área nova após encerramento abrupto sem checkpoint.",
+    "preconditions": "Subprocesso real encerra com os._exit(89) após primeira transferência.",
+    "procedure": "Conferir destino não publicado; reiniciar sem proteção e verificar área parcial anterior.",
+    "postconditions": "Novo pacote válido, zero transferências reutilizadas e parcial anterior preservado; nenhum SQLite."
+  },
+  "test_bagit_no_checkpoint.BagWithoutCheckpointTests.test_crash_after_publication_preserves_valid_bag_and_move_originals": {
+    "purpose": "Preservar pacote publicado e originais quando há queda antes da limpeza move.",
+    "preconditions": "Subprocesso encerra com os._exit(89) ao entrar em finish no modo move.",
+    "procedure": "Validar pacote, conferir originais e tentar reinício no mesmo destino.",
+    "postconditions": "Pacote válido e originais presentes; reinício recusa destino ocupado; nenhum SQLite."
+  },
+  "test_bagit_no_checkpoint.BagWithoutCheckpointTests.test_move_cleanup_failure_keeps_complete_valid_published_bag": {
+    "purpose": "Manter todos os conteúdos no pacote se a remoção dos originais falhar.",
+    "preconditions": "Modo move sem proteção; unlink do segundo original falha.",
+    "procedure": "Executar API e inspecionar pacote e originais restantes.",
+    "postconditions": "Pacote completo e válido; primeiro original já removido está no pacote; segundo original preservado; nenhum SQLite."
+  },
+  "test_bagit_no_checkpoint.BagWithoutCheckpointTests.test_worker_pause_same_process_and_restart_after_stop_without_checkpoint": {
+    "purpose": "Pausar o processo em memória e exigir reconstrução após parar.",
+    "preconditions": "Worker real; wrapper bloqueia hash de b.txt na transferência.",
+    "procedure": "Pausar/retomar mesmo PID, parar, tentar resume e reiniciar.",
+    "postconditions": "Resume após parada é recusado; reinício transfere novamente a.txt e publica pacote válido sem SQLite."
+  },
+  "test_bagit_no_checkpoint.BagWithoutCheckpointTests.test_real_screen_option_is_off_by_default_and_reaches_cli": {
+    "purpose": "Expor e encaminhar a opção da tela BagIt.",
+    "preconditions": "Tk real sem profiles externos e callback de enqueue simulado.",
+    "procedure": "Preencher origem/nome/destino, conferir padrão desmarcado, marcar e executar; construir argv real.",
+    "postconditions": "Job contém disable_abrupt_recovery=true e CLI recebe --disable-abrupt-recovery."
+  },
+  "test_bag_validation_no_checkpoint.BagValidationWithoutCheckpointTests.test_valid_and_invalid_bag_reports_without_sqlite_or_package_changes": {
+    "purpose": "Validar conteúdo e tags sem checkpoint.",
+    "preconditions": "Pacote válido com dois arquivos e tagmanifest.",
+    "procedure": "Validar pela CLI; corromper payload e tag, remover arquivo e adicionar extra; validar novamente e comparar snapshots.",
+    "postconditions": "Retornos 0 e 2; relatório lista divergências; pacote não é alterado pela validação e não existe SQLite."
+  },
+  "test_bag_validation_no_checkpoint.BagValidationWithoutCheckpointTests.test_disabled_mode_rechecks_and_preserves_existing_checkpoint": {
+    "purpose": "Recalcular sem reutilizar nem alterar banco anterior.",
+    "preconditions": "Validação protegida concluída com cinco hashes em cache.",
+    "procedure": "Guardar bytes e mtime do banco; executar sem proteção instrumentando digest_file; retomar no modo protegido.",
+    "postconditions": "Cinco cálculos novos; banco e mtime intactos; retomada protegida reutiliza cinco verificações."
+  },
+  "test_bag_validation_no_checkpoint.BagValidationWithoutCheckpointTests.test_resume_without_protection_returns_operational_error": {
+    "purpose": "Recusar retomada incompatível com a opção.",
+    "preconditions": "Relatório anterior existente.",
+    "procedure": "Executar CLI com --resume e --disable-abrupt-recovery.",
+    "postconditions": "Retorno 3, orientação --restart, relatório anterior intacto e nenhum SQLite."
+  },
+  "test_bag_validation_no_checkpoint.BagValidationWithoutCheckpointTests.test_report_failure_preserves_previous_report_and_package": {
+    "purpose": "Preservar resultado anterior em falha de publicação.",
+    "preconditions": "Pacote válido e relatório previous.",
+    "procedure": "Injetar OSError em fsync e executar main sem proteção; comparar pacote e relatório.",
+    "postconditions": "Retorno 3; relatório anterior e pacote intactos; nenhum SQLite."
+  },
+  "test_bag_validation_no_checkpoint.BagValidationWithoutCheckpointTests.test_report_lock_remains_active_in_both_modes": {
+    "purpose": "Manter exclusão de execuções concorrentes.",
+    "preconditions": "Trava do relatório adquirida por ManifestCheckpoint desabilitado.",
+    "procedure": "Executar CLI protegida e sem proteção enquanto a trava está ocupada.",
+    "postconditions": "Ambas retornam 3 com indicação de execução ativa; nenhum SQLite é criado."
+  },
+  "test_bag_validation_no_checkpoint.BagValidationWithoutCheckpointTests.test_report_inside_package_is_rejected_even_without_protection": {
+    "purpose": "Impedir escrita de relatório dentro do pacote.",
+    "preconditions": "Snapshot de pacote válido.",
+    "procedure": "Solicitar relatório interno pela CLI sem proteção.",
+    "postconditions": "Retorno 3 com orientação fora do pacote; snapshot intacto e nenhum SQLite."
+  },
+  "test_bag_validation_no_checkpoint.BagValidationWithoutCheckpointTests.test_abrupt_exit_preserves_report_and_restart_revalidates_all": {
+    "purpose": "Reiniciar integralmente após queda real.",
+    "preconditions": "Pacote válido e relatório previous.",
+    "procedure": "Subprocesso encerra com os._exit(89) ao calcular b.txt; executar novamente com --restart sem proteção.",
+    "postconditions": "Queda preserva relatório e não cria SQLite; reinício retorna 0, reutiliza zero hashes e preserva pacote."
+  },
+  "test_bag_validation_no_checkpoint.BagValidationWithoutCheckpointTests.test_worker_pause_same_process_and_restart_after_stop": {
+    "purpose": "Verificar controles do Worker sem recuperação persistente.",
+    "preconditions": "Fila temporária, relatório previous e wrapper bloqueado em b.txt.",
+    "procedure": "Pausar/retomar processo real; parar; tentar retomada inativa; liberar e reiniciar.",
+    "postconditions": "Pausa mantém processo; parada preserva relatório; retomada inativa exige Reiniciar; novo job conclui, recalcula a.txt e não cria SQLite nem altera pacote."
+  },
+  "test_bag_validation_no_checkpoint.BagValidationWithoutCheckpointTests.test_real_screen_option_reaches_cli_and_defaults_to_protected": {
+    "purpose": "Propagar opção da interface até argumentos do script.",
+    "preconditions": "Janela Tk oculta e enfileiramento simulado.",
+    "procedure": "Montar painel real, verificar opção inicial, marcar checkbox, executar e consultar builder VALIDATE_BAG.",
+    "postconditions": "Opção inicialmente desmarcada; payload contém booleano verdadeiro e resume falso; CLI inclui --disable-abrupt-recovery."
+  },
+  "test_copy_no_checkpoint.CopyWithoutCheckpointTests.test_multiple_destinations_without_sqlite_keep_manifest_and_extras": {
+    "purpose": "Copiar e validar múltiplos destinos sem SQLite.",
+    "preconditions": "Dois arquivos na origem, dois destinos e um extra preexistente.",
+    "procedure": "Executar CLI sem proteção e conferir bytes, manifesto e relatório de cada destino.",
+    "postconditions": "Zero cópias reutilizadas, dados corretos, extras preservados e nenhum checkpoint SQLite."
+  },
+  "test_copy_no_checkpoint.CopyWithoutCheckpointTests.test_previous_checkpoint_is_ignored_and_preserved": {
+    "purpose": "Preservar banco anterior sem reutilizar seus resultados.",
+    "preconditions": "Cópia protegida concluída nos dois destinos.",
+    "procedure": "Guardar bytes e mtime dos bancos; copiar sem proteção; comparar bancos; executar retomada protegida.",
+    "postconditions": "Bancos intactos; cópia sem proteção substitui arquivos e a retomada posterior não reutiliza registros desatualizados."
+  },
+  "test_copy_no_checkpoint.CopyWithoutCheckpointTests.test_resume_disabled_is_rejected_without_creating_files": {
+    "purpose": "Recusar retomada sem proteção.",
+    "preconditions": "Origem válida, destinos ainda ausentes.",
+    "procedure": "Executar CLI com --resume e --disable-abrupt-recovery.",
+    "postconditions": "Retorno 2 orientando --restart, sem criar destino ou SQLite."
+  },
+  "test_copy_no_checkpoint.CopyWithoutCheckpointTests.test_lock_is_enforced_in_both_modes": {
+    "purpose": "Manter a trava por destino nos dois modos.",
+    "preconditions": "CopyCheckpoint sem persistência mantém a trava do primeiro destino.",
+    "procedure": "Executar CLI protegida e sem proteção com trava ocupada.",
+    "postconditions": "Ambas retornam 2 e indicam execução ativa; nenhum SQLite criado."
+  },
+  "test_copy_no_checkpoint.CopyWithoutCheckpointTests.test_corrupt_transfer_preserves_old_file_and_cleans_own_temporary": {
+    "purpose": "Impedir publicação de uma cópia corrompida.",
+    "preconditions": "Arquivo anterior no destino e CopyCheckpoint desabilitado.",
+    "procedure": "Injetar escrita de bytes incorretos em copyfileobj e tentar copiar arquivo real.",
+    "postconditions": "Falha de integridade, arquivo anterior intacto, temporário próprio removido e nenhum SQLite."
+  },
+  "test_copy_no_checkpoint.CopyWithoutCheckpointTests.test_abrupt_exit_leaves_untracked_temporary_and_restart_copies_all": {
+    "purpose": "Reiniciar sem diário após interrupção real.",
+    "preconditions": "Origem com a/b e b anterior no destino.",
+    "procedure": "Encerrar subprocesso com os._exit(89) durante transferência de b; executar --restart sem proteção.",
+    "postconditions": "Arquivo b anterior sobrevive à queda; nenhum SQLite; reinício copia b corretamente e preserva temporário não registrado."
+  },
+  "test_copy_no_checkpoint.CopyWithoutCheckpointTests.test_worker_pause_same_process_and_restart_after_stop": {
+    "purpose": "Verificar controles do Worker sem recuperação persistente.",
+    "preconditions": "Fila temporária e wrapper bloqueado na leitura de b.txt.",
+    "procedure": "Pausar/retomar processo real; parar; solicitar retomada inativa; liberar barreira e reiniciar.",
+    "postconditions": "Pausa mantém processo; retomada inativa exige Reiniciar; cópia conclui recalculando a.txt e sem SQLite."
+  },
+  "test_copy_no_checkpoint.CopyWithoutCheckpointTests.test_real_screen_option_reaches_cli_and_defaults_to_protected": {
+    "purpose": "Propagar opção da interface para o script.",
+    "preconditions": "Tela Tk oculta, fonte/destino temporários, enfileiramento simulado.",
+    "procedure": "Montar painel, verificar checkbox inicial, marcar e executar; inspecionar payload e builder REPLICATE.",
+    "postconditions": "Checkbox inicia desmarcado; payload contém flag verdadeira e resume falso; argumentos incluem --disable-abrupt-recovery."
+  },
+  "test_inventory_no_checkpoint.InventoryWithoutCheckpointTests.test_collection_uses_memory_and_only_publishes_at_end": {
+    "purpose": "Manter progresso em RAM sem gravar staging ou contadores periódicos na base.",
+    "preconditions": "Banco e raiz temporários com dois arquivos; lote 1.",
+    "procedure": "Instrumentar SQL e consultar a base por conexão separada nas fases de coleta/publicação.",
+    "postconditions": "Sem observações persistentes ou publicação parcial; dois arquivos publicados ao fim, sem UPDATE periódico de contadores; WAL e synchronous FULL mantidos."
+  },
+  "test_inventory_no_checkpoint.InventoryWithoutCheckpointTests.test_publication_failure_rolls_back_and_requires_new_operation": {
+    "purpose": "Preservar publicação anterior e impedir reaproveitamento do progresso volátil.",
+    "preconditions": "Inventário publicado e arquivo alterado.",
+    "procedure": "Injetar OSError durante publicação; tentar reexecutar/retomar UUID interrompido; iniciar nova operação completa.",
+    "postconditions": "Falha retorna 1 e conserva publicação; UUID antigo recusado, novo conclui; staging vazio e integrity_check ok."
+  },
+  "test_inventory_no_checkpoint.InventoryWithoutCheckpointTests.test_incremental_reuses_published_inventory_not_interrupted_progress": {
+    "purpose": "Manter semântica dos modos incremental e verificação.",
+    "preconditions": "Publicação completa concluída sem checkpoint.",
+    "procedure": "Executar incremental com hash_file proibido; executar verificação normalmente.",
+    "postconditions": "Incremental reutiliza a base publicada sem releitura; verificação recalcula dois hashes; ambos retornam 0."
+  },
+  "test_inventory_no_checkpoint.InventoryWithoutCheckpointTests.test_old_protected_staging_is_preserved": {
+    "purpose": "Não alterar checkpoints de outras operações protegidas.",
+    "preconditions": "Operação protegida falhou antes da publicação e deixou dois registros de staging.",
+    "procedure": "Guardar registros persistidos; executar nova operação sem proteção.",
+    "postconditions": "Nova publicação conclui e os registros antigos permanecem idênticos."
+  },
+  "test_inventory_no_checkpoint.InventoryWithoutCheckpointTests.test_cancel_discards_memory_and_cli_refuses_resume": {
+    "purpose": "Recusar retomada de execução sem proteção após cancelamento.",
+    "preconditions": "Operação sem proteção, lote 1.",
+    "procedure": "Injetar Cancelled antes de publicar; solicitar retomar pela CLI sem passar a opção.",
+    "postconditions": "Retorno 130 na operação e 1 na CLI com mensagem sem checkpoint; nenhuma publicação ou observação persistente."
+  },
+  "test_inventory_no_checkpoint.InventoryWithoutCheckpointTests.test_real_crash_keeps_previous_publication_and_database_integrity": {
+    "purpose": "Comprovar rollback após encerramento abrupto real.",
+    "preconditions": "Publicação existente e conteúdo alterado.",
+    "procedure": "Subprocesso termina com os._exit(89) durante publicação; consultar integridade, tentar retomar e iniciar nova operação.",
+    "postconditions": "Publicação anterior intacta; integrity_check ok e staging vazio; retomada recusada; nova varredura conclui."
+  },
+  "test_inventory_no_checkpoint.InventoryWithoutCheckpointTests.test_multiple_roots_publish_occurrences_without_staging_leak": {
+    "purpose": "Publicar ocorrências definitivas de várias raízes sem persistir staging.",
+    "preconditions": "Duas raízes com quatro arquivos ao todo.",
+    "procedure": "Injetar falhas de leitura e ocorrências em hash_file; executar com lote 1 sem proteção.",
+    "postconditions": "Retorno 2, quatro ocorrências de permissão e duas execuções registradas; nenhuma observação persistente."
+  },
+  "test_inventory_no_checkpoint.InventoryWithoutCheckpointTests.test_worker_pause_then_restart_creates_new_operation": {
+    "purpose": "Manter pausa cooperativa e reiniciar com novo UUID.",
+    "preconditions": "Worker e subprocesso reais; arquivo de 4 MiB e limite de 4 MiB/s.",
+    "procedure": "Pausar após leitura começar, conferir estabilidade do contador, retomar mesmo processo, parar e reiniciar worker.",
+    "postconditions": "Pausa mantém processo e cessa leitura; reinício troca UUID, recalcula a.bin e publica dois arquivos."
+  },
+  "test_inventory_no_checkpoint.InventoryWithoutCheckpointTests.test_real_ui_flag_and_history_block_disabled_resume": {
+    "purpose": "Propagar checkbox e bloquear retomada pelo histórico.",
+    "preconditions": "Aba Tk real, banco temporário e enqueue simulado.",
+    "procedure": "Conferir padrão, marcar opção, executar, inspecionar builder e selecionar registro sem proteção no histórico.",
+    "postconditions": "Padrão desmarcado; flag no payload/CLI; botão Retomar desabilitado e callback não enfileira retomada."
+  },
+  "test_inventory_no_checkpoint.InventoryWithoutCheckpointTests.test_cli_flag_and_writer_lock_remain_effective": {
+    "purpose": "Exercitar flag real da CLI e trava de escritor.",
+    "preconditions": "Banco com dois arquivos e WriterLock adquirido.",
+    "procedure": "Executar CLI sem proteção com trava ocupada; liberar e repetir.",
+    "postconditions": "Primeira retorna 1 indicando escritor ativo; segunda retorna 0 e publica dois arquivos com política registrada."
   }
 }

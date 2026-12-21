@@ -75,15 +75,22 @@ def progress(done, total, previous, label):
     return max(mark, previous)
 
 
-def replicate(source, destinations, *, resume=False, quiet=False):
+def replicate(source, destinations, *, resume=False, quiet=False, disable_abrupt_recovery=False):
+    if not isinstance(disable_abrupt_recovery, bool):
+        raise ValueError("disable_abrupt_recovery deve ser booleano.")
+    if resume and disable_abrupt_recovery:
+        raise ValueError("Protecao desabilitada: use --restart para copiar novamente.")
     source, destinations = validate_paths(source, destinations)
     files, folders = scan(source)
     signatures = {relative: signature(source / relative) for relative in files}
     expected = {}
+    action = "Reinicie" if disable_abrupt_recovery else "Retome"
     started = time.perf_counter()
     with ExitStack() as stack:
-        sessions = [stack.enter_context(CopyCheckpoint(source, destination, resume=resume))
+        sessions = [stack.enter_context(CopyCheckpoint(source, destination, resume=resume, checkpoint_enabled=not disable_abrupt_recovery))
                     for destination in sorted(destinations)]
+        if disable_abrupt_recovery:
+            print("[INFO] Protecao contra interrupcao abrupta desabilitada; sem checkpoint por arquivo.", flush=True)
         reused = {session.destination: 0 for session in sessions}
         for session in sessions:
             for folder in folders:
@@ -121,11 +128,11 @@ def replicate(source, destinations, *, resume=False, quiet=False):
                 if not quiet:
                     mark = progress(done, total, mark, "Verificação")
         if scan(source) != (files, folders) or any(signature(source / relative) != signatures[relative] for relative in files):
-            raise RuntimeError("A origem mudou durante a cópia. Retome para atualizar os arquivos.")
+            raise RuntimeError(f"A origem mudou durante a cópia. {action} para atualizar os arquivos.")
         for session in sessions:
             extra_files, _ = scan(session.destination)
             if any(signature(session.target(relative)) != verified_signatures[session.target(relative)] for relative in files):
-                raise RuntimeError("O destino mudou durante a verificação. Retome a cópia.")
+                raise RuntimeError(f"O destino mudou durante a verificação. {action} a cópia.")
             extras = sorted(set(extra_files) - set(files))
             manifest = "".join(f"{expected[relative]}  {relative}\n" for relative in files)
             atomic_text(session.directory / MANIFEST_NAME, manifest)
@@ -146,6 +153,7 @@ def parse_args(argv=None):
     parser.add_argument("--fonte", required=True)
     parser.add_argument("--destino", required=True, action="append")
     parser.add_argument("--verificar-hash", action="store_true", help="Compatibilidade: hashes são sempre verificados.")
+    parser.add_argument("--disable-abrupt-recovery", action="store_true", help="Nao grava checkpoints por arquivo; apos parada ou queda, use --restart.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--resume", action="store_true")
     mode.add_argument("--restart", action="store_true")
@@ -157,12 +165,15 @@ def main(argv=None):
     args = parse_args(argv)
     try:
         load_config(args.config)
-        return replicate(Path(args.fonte), args.destino, resume=args.resume, quiet=args.quiet)
+        return replicate(Path(args.fonte), args.destino, resume=args.resume, quiet=args.quiet, disable_abrupt_recovery=args.disable_abrupt_recovery)
     except KeyboardInterrupt:
-        print("Cópia interrompida; checkpoint preservado. Use --resume.", file=sys.stderr)
+        message = ("Cópia interrompida sem checkpoint. Use --restart." if args.disable_abrupt_recovery
+                   else "Cópia interrompida; checkpoint preservado. Use --resume.")
+        print(message, file=sys.stderr)
         return 130
     except Exception as exc:
-        print(f"[ERRO] {exc}; checkpoint e cópias confirmadas preservados.", file=sys.stderr)
+        detail = ("sem checkpoint; use --restart" if args.disable_abrupt_recovery else "checkpoint e cópias confirmadas preservados")
+        print(f"[ERRO] {exc}; {detail}.", file=sys.stderr)
         return 2
 
 

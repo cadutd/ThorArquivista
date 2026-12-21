@@ -26,20 +26,26 @@ def validate_paths(src, dst):
 
 
 class BagSession:
-    def __init__(self, src, dst, configuration, *, resume, restart, select, digest):
+    def __init__(self, src, dst, configuration, *, resume, restart, select, digest, checkpoint_enabled=True):
+        if resume and not checkpoint_enabled:
+            raise ValueError("Construcao sem checkpoint: use --restart em vez de --resume.")
+        self.checkpoint_enabled = checkpoint_enabled
+        self.records = {}
         self.src, self.dst, self.config = src, dst, configuration
         self.resume, self.restart = resume, restart
         self.select, self.digest = select, digest
-        self.store = ManifestCheckpoint(Path(str(dst) + ".bagit"), {"operation": "BUILD_BAG"}, resume=True)
+        self.store = ManifestCheckpoint(Path(str(dst) + ".bagit"), {"operation": "BUILD_BAG"}, resume=True, enabled=checkpoint_enabled)
 
     def __enter__(self):
         try:
             self.store.__enter__()
             self.db = self.store.connection
-            self.db.execute("CREATE TABLE IF NOT EXISTS bag_state (value TEXT)")
-            self.db.execute("CREATE TABLE IF NOT EXISTS bag_files (path TEXT PRIMARY KEY, value TEXT)")
-            previous = self.db.execute("SELECT value FROM bag_state").fetchone()
-            previous = json.loads(previous[0]) if previous else None
+            previous = None
+            if self.checkpoint_enabled:
+                self.db.execute("CREATE TABLE IF NOT EXISTS bag_state (value TEXT)")
+                self.db.execute("CREATE TABLE IF NOT EXISTS bag_files (path TEXT PRIMARY KEY, value TEXT)")
+                previous = self.db.execute("SELECT value FROM bag_state").fetchone()
+                previous = json.loads(previous[0]) if previous else None
             if previous:
                 self._check_stage(previous)
                 if previous["phase"] == "publishing":
@@ -74,6 +80,8 @@ class BagSession:
                         known = previous and previous["src"] == str(self.src) and identity(self.dst) in (
                             previous.get("published_identity"), previous.get("base_identity"))
                         if not known:
+                            if not self.checkpoint_enabled:
+                                raise RuntimeError("Sem checkpoint: o destino deve estar vazio. Escolha outro nome; o pacote existente foi preservado.")
                             raise RuntimeError("Destino não vazio não pertence a este checkpoint; preservado.")
                     base_identity = identity(self.dst)
                 fallback = {}
@@ -95,7 +103,8 @@ class BagSession:
                               "config": self.config, "stage": str(self.work), "stage_identity": identity(self.work),
                               "phase": "building", "inventory": inventory, "fallback": fallback,
                               "base_identity": base_identity}
-                self.db.execute("DELETE FROM bag_files")
+                if self.checkpoint_enabled:
+                    self.db.execute("DELETE FROM bag_files")
                 self.save()
             return self
         except BaseException:
@@ -115,11 +124,15 @@ class BagSession:
                 raise RuntimeError("Caminho inválido no checkpoint; dados preservados.")
 
     def save(self):
+        if not self.checkpoint_enabled:
+            return
         self.db.execute("DELETE FROM bag_state")
         self.db.execute("INSERT INTO bag_state VALUES (?)", (json.dumps(self.state, ensure_ascii=False),))
         self.db.commit()
 
     def record(self, relative):
+        if not self.checkpoint_enabled:
+            return self.records.get(relative)
         row = self.db.execute("SELECT value FROM bag_files WHERE path=?", (relative,)).fetchone()
         return json.loads(row[0]) if row else None
 
@@ -171,8 +184,11 @@ class BagSession:
         record = {"source_signature": after, "data_signature": signature(target),
                   "digest": actual, "size": target.stat().st_size,
                   "original_signature": after if source == self.src / relative else None}
-        self.db.execute("INSERT OR REPLACE INTO bag_files VALUES (?, ?)", (relative, json.dumps(record)))
-        self.db.commit()
+        if self.checkpoint_enabled:
+            self.db.execute("INSERT OR REPLACE INTO bag_files VALUES (?, ?)", (relative, json.dumps(record)))
+            self.db.commit()
+        else:
+            self.records[relative] = record
         return target, False
 
     def check_stable(self):
@@ -194,7 +210,8 @@ class BagSession:
                         and self.digest(source, self.config["algo"]) == record["digest"]
                         and self.digest(target, self.config["algo"]) == record["digest"]):
                     continue
-                raise RuntimeError(f"Arquivo alterado durante a construção: {relative}. Retome para atualizar.")
+                action = "Retome" if self.checkpoint_enabled else "Reinicie"
+                raise RuntimeError(f"Arquivo alterado durante a construção: {relative}. {action} para atualizar.")
 
     def _recover_publication(self):
         stage = Path(self.state["stage"])

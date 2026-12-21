@@ -73,6 +73,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--follow-symlinks", action="store_true", default=False, help="Segue links simbólicos.")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 4, help="Threads (padrão: núcleos da máquina).")
     p.add_argument("--progress", action="store_true", default=False, help="Mostra progresso no stderr.")
+    p.add_argument("--disable-abrupt-recovery", action="store_true", help="Nao grava checkpoint por arquivo; apos parada ou queda, reinicie o calculo.")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--resume", action="store_true", help="Reutiliza hashes válidos do checkpoint.")
     mode.add_argument("--restart", action="store_true", help="Recalcula todos os hashes (padrão).")
@@ -164,6 +165,9 @@ def hash_file(p: Path, algo: str) -> str:
 
 
 def generate(args) -> int:
+    protected = not getattr(args, "disable_abrupt_recovery", False)
+    if args.resume and not protected:
+        raise ValueError("Protecao desabilitada: nao existe retomada de checkpoint neste modo. Use --restart.")
     raiz = Path(args.raiz).resolve()
     saida = Path(args.saida).resolve()
     if not raiz.is_dir():
@@ -172,7 +176,7 @@ def generate(args) -> int:
     mod_after_ts = dt_from_yyyy_mm_dd(args.modified_after)
     mod_before_ts = dt_from_yyyy_mm_dd(args.modified_before)
     config = {key: value for key, value in vars(args).items()
-              if key not in ("resume", "restart", "workers", "progress", "saida")}
+              if key not in ("resume", "restart", "workers", "progress", "saida", "disable_abrupt_recovery")}
     config["raiz"] = str(raiz)
 
     def scan():
@@ -188,7 +192,9 @@ def generate(args) -> int:
                 paths.append(path)
         return sorted(paths, key=lambda path: path.relative_to(raiz).as_posix())
 
-    with ManifestCheckpoint(saida, config, resume=args.resume) as checkpoint:
+    with ManifestCheckpoint(saida, config, resume=args.resume, enabled=protected) as checkpoint:
+        if not protected:
+            print("[INFO] Protecao contra interrupcao abrupta desabilitada; hashes nao serao salvos em checkpoint.", flush=True)
         candidates = scan()
         total = len(candidates)
         signatures = {path: signature(path) for path in candidates}
@@ -236,7 +242,8 @@ def generate(args) -> int:
                 fill()
         # A resume must discard deleted entries and rehash changed/new files.
         if scan() != candidates or any(signature(path) != signatures[path] for path in candidates):
-            raise RuntimeError("A origem mudou durante a geração. Retome para atualizar os hashes.")
+            action = "Retome" if protected else "Reinicie"
+            raise RuntimeError(f"A origem mudou durante a geração. {action} para atualizar os hashes.")
         temporary = Path(str(saida) + ".partial")
         with temporary.open("w", encoding="utf-8", newline="\n") as output:
             for path in candidates:
@@ -255,7 +262,9 @@ def main() -> int:
     try:
         return generate(args)
     except KeyboardInterrupt:
-        print("[INFO] Geração interrompida; checkpoint preservado. Use --resume.", file=sys.stderr)
+        message = ("Geração interrompida sem checkpoint; use --restart para recalcular." if getattr(args, "disable_abrupt_recovery", False)
+                   else "Geração interrompida; checkpoint preservado. Use --resume.")
+        print("[INFO] " + message, file=sys.stderr)
         return 130
     except Exception as exc:
         print(f"[ERRO] {exc}; manifesto anterior preservado.", file=sys.stderr)

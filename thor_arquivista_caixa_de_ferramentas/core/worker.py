@@ -117,6 +117,11 @@ class Worker:
             raise RuntimeError("O worker anterior ainda não encerrou; reinício interrompido.")
         with self._control:
             for job in self.list_jobs():
+                if (job["job_type"] == "ACERVO_INVENTORY" and job.get("params", {}).get("disable_abrupt_recovery")
+                        and job["status"] in ("paused", "stopped", "error", "canceled")):
+                    from scripts.inventory.storage import identifier
+                    self.jobstore.requeue_job(job["_id"], params_update={"acao": "executar", "id_operacao": identifier()})
+                    continue
                 if (job["job_type"] in ("HASH_MANIFEST", "VERIFY_FIXITY", "BUILD_BAG", "VALIDATE_BAG", "REPLICATE", "BACKUP_PLAN", "BACKUP_VERIFY")
                         and job["status"] in ("paused", "stopped", "error", "canceled")):
                     self.jobstore.requeue_job(job["_id"], params_update={"resume": False})
@@ -242,6 +247,9 @@ class Worker:
             if action not in ("pause", "stop", "resume", "restart"):
                 raise ValueError("Ação de controle inválida.")
             active = self._active_job_id == job_id
+            if (action == "resume" and not active and job["job_type"] in ("HASH_MANIFEST", "VERIFY_FIXITY", "BUILD_BAG", "VALIDATE_BAG", "REPLICATE")
+                    and job.get("params", {}).get("disable_abrupt_recovery")):
+                raise ValueError("Esta tarefa foi executada sem checkpoint. Use Reiniciar para executar desde o inicio.")
             if active and action == "pause":
                 self.pause()
                 return
@@ -258,7 +266,10 @@ class Worker:
                     self._process.stop()
                 self._backup_state("STOPPED")
                 self.jobstore.set_status(job_id, "stopped")
-                self.jobstore.add_log(job_id, "Job parado; checkpoint preservado.")
+                detail = ("Job parado sem checkpoint; use Reiniciar para executar desde o inicio."
+                          if job["job_type"] in ("HASH_MANIFEST", "VERIFY_FIXITY", "BUILD_BAG", "VALIDATE_BAG", "REPLICATE") and job["params"].get("disable_abrupt_recovery")
+                          else "Job parado; checkpoint preservado.")
+                self.jobstore.add_log(job_id, detail)
                 self._pause_event.clear()
             elif action == "stop":
                 if self._backup_paused_job == job_id:

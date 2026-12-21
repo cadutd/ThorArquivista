@@ -45,7 +45,7 @@ def _args_build_bag(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
     Payload esperado (novo padrão):
       - src (obrigatório), dst (obrigatório)
       - algo, mode, pattern
-      - include_hidden, follow_symlinks, tagmanifest (bool)
+      - include_hidden, follow_symlinks, tagmanifest, disable_abrupt_recovery (bool)
       - organization, source_organization, contact_name, contact_email, external_description
       - profile (nome lógico OU caminho)
       - profile_param (lista de 'K=V')
@@ -96,6 +96,8 @@ def _args_build_bag(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
         if isinstance(kv, str) and kv:
             args += ["--profile-param", kv]
 
+    if p.get("disable_abrupt_recovery"):
+        args.append("--disable-abrupt-recovery")
     args.append("--resume" if p.get("resume") else "--restart")
 
     return args
@@ -239,6 +241,8 @@ def _args_validate_bag(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
     args.append("--resume" if p.get("resume") else "--restart")
     if p.get("report_file"):
         args += ["--report-file", str(p["report_file"])]
+    if p.get("disable_abrupt_recovery"):
+        args.append("--disable-abrupt-recovery")
     return args
 
 
@@ -253,6 +257,8 @@ def _args_replicate(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
         args.append("--quiet")
     if p.get("verificar_hash"):
         args.append("--verificar-hash")
+    if p.get("disable_abrupt_recovery"):
+        args.append("--disable-abrupt-recovery")
     return args
 
 
@@ -272,6 +278,8 @@ def _args_verify_fixity(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
     args.append("--resume" if p.get("resume") else "--restart")
     if p.get("workers") is not None:
         args += ["--workers", str(p["workers"])]
+    if p.get("disable_abrupt_recovery"):
+        args.append("--disable-abrupt-recovery")
     return args
 
 
@@ -367,6 +375,8 @@ def _args_acervo_inventory(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
             raise ValueError("Parametros de leitura invalidos.")
         args += ["--modo", mode, "--bloco-mib", str(block), "--lote", str(batch),
                  "--tentativas", str(retries), "--limite-mib-s", str(limit)]
+    if p.get("disable_abrupt_recovery"):
+        args.append("--disable-abrupt-recovery")
     if p.get("mostrar_progresso", True):
         args.append("--mostrar-progresso")
     return args
@@ -389,6 +399,7 @@ def get_scripts_map() -> ScriptsMap:
                 *(["--ignore-hidden"] if p.get("ignore_hidden") else []),
                 *(["--resume"] if p.get("resume") else ["--restart"]),
                 *(["--workers", str(p["workers"])] if p.get("workers") is not None else []),
+                *(["--disable-abrupt-recovery"] if p.get("disable_abrupt_recovery") else []),
             ]
         ),
         "VERIFY_FIXITY": (

@@ -61,6 +61,7 @@ def parser():
         if action in ("executar", "retomar"):
             item.add_argument("--id-job", "--job-id", dest="id_job")
             item.add_argument("--mostrar-progresso", action="store_true")
+            item.add_argument("--disable-abrupt-recovery", action="store_true", help="Progresso apenas em memoria; apos interrupcao, crie nova operacao.")
         if action == "descartar":
             item.add_argument("--confirmar", action="store_true")
         if action in ("consultar", "exportar"):
@@ -114,7 +115,7 @@ def main(argv=None):
             def progress(data):
                 print("[INFO] " + json.dumps(data, ensure_ascii=False), flush=True)
             result = run_inventory(args.banco, operation_id=args.id_operacao, resume=args.action == "retomar", job_id=args.id_job,
-                                   progress=progress if args.mostrar_progresso else None, **options)
+                                   progress=progress if args.mostrar_progresso else None, disable_abrupt_recovery=args.disable_abrupt_recovery, **options)
         elif args.action == "descartar":
             discard_operation(args.banco, args.id_operacao, confirmed=args.confirmar)
             result = {"status": "staging descartado; publicacao preservada"}

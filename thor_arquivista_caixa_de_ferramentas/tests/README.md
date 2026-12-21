@@ -12,7 +12,7 @@ python -B -m unittest discover -s tests -p test_acervo_inventory*.py -v
 
 ## Documentação de cada teste
 
-O [catálogo completo dos 277 testes](../docs/testes-funcionais/README.md) descreve objetivo, condições de entrada, procedimento, condições de saída, comando individual e referência ao código. Cada módulo informa preparação comum, uso de arquivos/processos reais ou simulações e condições de SKIP.
+O [catálogo completo dos 330 testes](../docs/testes-funcionais/README.md) descreve objetivo, condições de entrada, procedimento, condições de saída, comando individual e referência ao código. Cada módulo informa preparação comum, uso de arquivos/processos reais ou simulações e condições de SKIP.
 
 A fonte das descrições é `functional_test_catalog.json`, compartilhada com o relatório HTML. Para regenerar ou conferir a documentação sem executar os testes:
 
@@ -273,3 +273,21 @@ Os testes de execução também verificam a opção de recuperação na tela de 
 ## Tarefas órfãs na inicialização
 
 `test_worker_startup_recovery.py` verifica a conversão running → error quando não há processo associado, a preservação de processos ativos e demais estados, PID reutilizado, acesso negado, início idempotente e registro real da identidade do subprocesso. Veja [contrato de inicialização](../docs/worker-startup-recovery.md).
+
+## Manifesto sem checkpoint
+
+`test_hash_manifest_no_checkpoint.py` verifica a opção `--disable-abrupt-recovery`, saída e hashes corretos sem SQLite, preservação de checkpoint anterior, trava, falhas, encerramento abrupto real, pausa no mesmo processo e reinício completo após parada, além da opção na tela Tk.
+
+## Fixidez sem checkpoint
+
+`test_fixity_no_checkpoint.py` verifica a opção sem SQLite, classificações e relatório completos, preservação do banco anterior, trava, falha de publicação, encerramento abrupto real, controles do Worker e checkbox Tk.
+
+## Construção BagIt sem checkpoint
+
+`test_bagit_no_checkpoint.py` cobre copy/link/move sem SQLite, validação e publicação, preservação dos originais, destino ocupado, checkpoint anterior intacto, trava, quedas reais de subprocesso, falha de remoção no move, Worker e opção na tela Tk.
+
+`test_bag_validation_no_checkpoint.py` cobre validação sem SQLite, divergências de payload e tags, cache anterior intacto, relatório externo e publicação segura, trava, queda real, Worker e checkbox na tela Tk.
+
+`test_copy_no_checkpoint.py` cobre múltiplos destinos sem SQLite, preservação de checkpoint anterior, trava, corrupção de transferência, queda real com temporário não registrado, controles do Worker e checkbox na tela Tk.
+
+`test_inventory_no_checkpoint.py` cobre staging em RAM, ausência de contadores periódicos persistidos, publicação transacional, queda real, política de retomada, modos incremental/verificação, staging anterior intacto, múltiplas raízes, CLI, trava, Worker e interface.

@@ -56,13 +56,15 @@ def atomic_text(path, text):
 
 
 class CopyCheckpoint:
-    def __init__(self, source, destination, *, resume):
+    def __init__(self, source, destination, *, resume, checkpoint_enabled=True):
+        if resume and not checkpoint_enabled:
+            raise ValueError("Protecao desabilitada: use --restart para copiar novamente.")
         self.destination = destination
         self.directory = control_directory(destination)
         self.source = source
         self.store = ManifestCheckpoint(self.directory / "copy", {
             "operation": "REPLICATE", "source": str(source), "destination": str(destination),
-        }, resume=resume)
+        }, resume=resume, enabled=checkpoint_enabled)
 
     def __enter__(self):
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -76,9 +78,10 @@ class CopyCheckpoint:
         try:
             self.store.__enter__()
             self.db = self.store.connection
-            self.db.execute("CREATE TABLE IF NOT EXISTS temporary_files (path TEXT PRIMARY KEY)")
-            self.db.commit()
-            self._clean_temporary_files()
+            if self.db is not None:
+                self.db.execute("CREATE TABLE IF NOT EXISTS temporary_files (path TEXT PRIMARY KEY)")
+                self.db.commit()
+                self._clean_temporary_files()
             self.destination.mkdir(parents=True, exist_ok=True)
             return self
         except BaseException:
@@ -113,31 +116,38 @@ class CopyCheckpoint:
                 return True
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_name(f".thor-copy-{uuid.uuid4().hex}.partial")
-        self.db.execute("INSERT INTO temporary_files VALUES (?)", (str(temporary),))
-        self.db.commit()
-        with source.open("rb") as original, temporary.open("xb") as output:
-            shutil.copyfileobj(original, output, length=1024 * 1024)
-            output.flush()
-            os.fsync(output.fileno())
-        shutil.copystat(source, temporary)
-        if digest(temporary) != expected or signature(source) != source_signature:
-            raise RuntimeError(f"Falha de integridade durante a cópia: {source}")
-        previous_mode = target.stat().st_mode if target.exists() else None
-        readonly = previous_mode is not None and not (previous_mode & stat.S_IWRITE)
-        if readonly:
-            if source.samefile(target):
-                raise ValueError("Origem e destino compartilham o mesmo arquivo somente leitura; preservados.")
-            target.chmod(previous_mode | stat.S_IWRITE)
+        if self.db is not None:
+            self.db.execute("INSERT INTO temporary_files VALUES (?)", (str(temporary),))
+            self.db.commit()
         try:
-            temporary.replace(target)
-        except BaseException:
-            if readonly and target.exists():
-                target.chmod(previous_mode)
-            raise
-        self.store.save("copy:" + relative, source_signature + signature(target), expected)
-        self.db.execute("DELETE FROM temporary_files WHERE path=?", (str(temporary),))
-        self.db.commit()
-        return False
+            with source.open("rb") as original, temporary.open("xb") as output:
+                shutil.copyfileobj(original, output, length=1024 * 1024)
+                output.flush()
+                os.fsync(output.fileno())
+            shutil.copystat(source, temporary)
+            if digest(temporary) != expected or signature(source) != source_signature:
+                raise RuntimeError(f"Falha de integridade durante a cópia: {source}")
+            previous_mode = target.stat().st_mode if target.exists() else None
+            readonly = previous_mode is not None and not (previous_mode & stat.S_IWRITE)
+            if readonly:
+                if source.samefile(target):
+                    raise ValueError("Origem e destino compartilham o mesmo arquivo somente leitura; preservados.")
+                target.chmod(previous_mode | stat.S_IWRITE)
+            try:
+                temporary.replace(target)
+            except BaseException:
+                if readonly and target.exists():
+                    target.chmod(previous_mode)
+                raise
+            self.store.save("copy:" + relative, source_signature + signature(target), expected)
+            if self.db is not None:
+                self.db.execute("DELETE FROM temporary_files WHERE path=?", (str(temporary),))
+                self.db.commit()
+            return False
+        finally:
+            if self.db is None and temporary.exists():
+                temporary.chmod(temporary.stat().st_mode | stat.S_IWRITE)
+                temporary.unlink()
 
     def __exit__(self, *exc):
         self.store.__exit__(*exc)

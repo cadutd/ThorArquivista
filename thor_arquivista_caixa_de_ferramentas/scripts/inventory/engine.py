@@ -86,7 +86,7 @@ class Control:
             except FileNotFoundError:
                 return
             if action in ("cancel", "stop"):
-                raise Cancelled("Inventario interrompido; staging mantido para retomada.")
+                raise Cancelled("Inventario interrompido; publicacao anterior mantida. Consulte a politica de retomada da operacao.")
             if action != "pause":
                 return
             if self.cancel is not None and self.cancel.is_set():
@@ -151,6 +151,14 @@ class Collector:
     def __init__(self, db, database, execution, control, *, progress=None, fault=None):
         self.db, self.database, self.execution, self.control = db, database, execution, control
         self.params = json.loads(execution["parametros_json"])
+        self.checkpoint_enabled = not self.params.get("disable_abrupt_recovery", False)
+        if not self.checkpoint_enabled:
+            # TEMP tables stay in RAM; published inventory retains WAL/FULL durability.
+            db.execute("PRAGMA temp_store=MEMORY")
+            for table in ("observacoes_execucao", "ocorrencias_execucao"):
+                db.execute(f"DROP TABLE IF EXISTS temp.{table}")
+                db.execute(f"CREATE TEMP TABLE {table} AS SELECT * FROM main.{table} WHERE 0")
+            db.execute("CREATE UNIQUE INDEX temp.observacoes_chave ON observacoes_execucao(id_execucao,chave_caminho)")
         self.root = Path(self.params["raiz"]["caminho_raiz"])
         self.policy = json.loads(self.params["raiz"]["politica_json"])
         self.passage = identifier()
@@ -182,7 +190,8 @@ class Collector:
         with transaction(self.db):
             self.db.executemany("INSERT INTO observacoes_execucao(id_execucao,id_passagem,chave_caminho,caminho_relativo,dados_json) VALUES (?,?,?,?,?) ON CONFLICT(id_execucao,chave_caminho) DO UPDATE SET id_passagem=excluded.id_passagem,caminho_relativo=excluded.caminho_relativo,dados_json=excluded.dados_json", self.pending)
             self.db.executemany("INSERT INTO ocorrencias_execucao(id_execucao,caminho_relativo,etapa,categoria,codigo_erro,mensagem,registrado_em,id_passagem) VALUES (?,?,?,?,?,?,?,?)", self.issues)
-            self.db.execute("UPDATE execucoes SET atualizado_em=?,contadores_json=? WHERE id=?", (now(), json.dumps(dict(self.counts)), self.execution["id"]))
+            if self.checkpoint_enabled:
+                self.db.execute("UPDATE execucoes SET atualizado_em=?,contadores_json=? WHERE id=?", (now(), json.dumps(dict(self.counts)), self.execution["id"]))
         self.pending.clear()
         self.pending_keys.clear()
         self.issues.clear()
@@ -337,6 +346,9 @@ class Collector:
         self.control.check()
         self.fault("antes_publicacao", self.execution["id"])
         with transaction(self.db):
+            if not self.checkpoint_enabled:
+                columns = "id_execucao,caminho_relativo,etapa,categoria,codigo_erro,mensagem,registrado_em,id_passagem"
+                self.db.execute(f"INSERT INTO main.ocorrencias_execucao({columns}) SELECT {columns} FROM temp.ocorrencias_execucao")
             cursor = self.db.execute("SELECT dados_json FROM observacoes_execucao WHERE id_execucao=? AND id_passagem=?", (self.execution["id"], self.passage))
             for row in cursor:
                 self.publish_row(json.loads(row[0]))
@@ -361,7 +373,12 @@ class Collector:
 
 
 def run_inventory(database, *, root_ids=None, all_roots=False, mode=None, operation_id=None, resume=False,
-                  job_id=None, block_mib=1, batch=500, retries=1, limit_mib_s=0, cancel=None, progress=None, fault=None):
+                  job_id=None, block_mib=1, batch=500, retries=1, limit_mib_s=0, cancel=None, progress=None, fault=None,
+                  disable_abrupt_recovery=False):
+    if not isinstance(disable_abrupt_recovery, bool):
+        raise ValueError("disable_abrupt_recovery deve ser booleano.")
+    if resume and disable_abrupt_recovery:
+        raise ValueError("Protecao desabilitada; use Executar inventario para criar uma nova operacao.")
     database = local_database(database)
     operation_id = identifier(operation_id)
     if not 1 <= block_mib <= 64 or not 1 <= batch <= 10000 or not 0 <= retries <= 10 or limit_mib_s < 0 or not math.isfinite(limit_mib_s):
@@ -372,6 +389,10 @@ def run_inventory(database, *, root_ids=None, all_roots=False, mode=None, operat
         previous = [dict(row) for row in db.execute("SELECT * FROM execucoes WHERE id_operacao=? ORDER BY iniciado_em,id", (operation_id,))]
         if previous:
             frozen = json.loads(previous[0]["parametros_json"])
+            if any(not row["publicado_em"] for row in previous) and frozen.get("disable_abrupt_recovery"):
+                raise ValueError("Operacao sem checkpoint; use Executar inventario para iniciar nova operacao.")
+            if not resume and bool(frozen.get("disable_abrupt_recovery")) != disable_abrupt_recovery:
+                raise ValueError("Protecao imutavel: crie uma nova operacao.")
             selected = {row["id_raiz"] for row in previous}
             if (root_ids and set(root_ids) != selected) or (all_roots and {r["id"] for r in catalog_roots} != selected):
                 raise ValueError("Selecao imutavel: crie outra operacao para mudar raizes.")
@@ -396,13 +417,15 @@ def run_inventory(database, *, root_ids=None, all_roots=False, mode=None, operat
                         effective = "completo"
                         if progress:
                             progress({"fase": "configuracao", "aviso": "Raiz inicial/remapeada exige leitura completa.", "raiz": root["id"]})
-                    params = {"raiz": root, "modo_solicitado": mode or "incremental", "bloco_mib": block_mib, "lote": batch, "tentativas": retries, "limite_mib_s": limit_mib_s, "versao": 1}
+                    params = {"raiz": root, "modo_solicitado": mode or "incremental", "bloco_mib": block_mib, "lote": batch, "tentativas": retries, "limite_mib_s": limit_mib_s, "versao": 1, "disable_abrupt_recovery": disable_abrupt_recovery}
                     db.execute("INSERT INTO execucoes(id,id_raiz,id_operacao,id_job,modo,status,parametros_json,iniciado_em,atualizado_em) VALUES (?,?,?,?,?,'pendente',?,?,?)",
                                (identifier(), root["id"], operation_id, job_id, effective, json.dumps(params, ensure_ascii=False, sort_keys=True), date, date))
             previous = [dict(row) for row in db.execute("SELECT * FROM execucoes WHERE id_operacao=? ORDER BY iniciado_em,id", (operation_id,))]
         result = 0
         fatal = False
         control = Control(database, operation_id, cancel)
+        if disable_abrupt_recovery and progress:
+            progress({"fase": "configuracao", "aviso": "Protecao contra interrupcao abrupta desabilitada; progresso em memoria. Apos parada/queda, inicie nova operacao."})
         for execution in previous:
             if execution["publicado_em"]:
                 result = max(result, 2 if execution["status"] == "concluida_com_erros" else 0)
@@ -426,7 +449,7 @@ def run_inventory(database, *, root_ids=None, all_roots=False, mode=None, operat
                 try:
                     with transaction(db):
                         db.execute("UPDATE execucoes SET status=?,atualizado_em=? WHERE id=?", (status, now(), execution["id"]))
-                        db.execute("INSERT INTO ocorrencias_execucao(id_execucao,caminho_relativo,etapa,categoria,mensagem,registrado_em,id_passagem) VALUES (?,'','execucao',?,?,?,?)",
+                        db.execute("INSERT INTO main.ocorrencias_execucao(id_execucao,caminho_relativo,etapa,categoria,mensagem,registrado_em,id_passagem) VALUES (?,'','execucao',?,?,?,?)",
                                    (execution["id"], status, str(exc), now(), collector.passage))
                 except Exception:
                     pass
