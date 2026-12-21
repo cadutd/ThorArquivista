@@ -112,6 +112,12 @@ python -B tools/benchmark_inventory.py --registros 1000000 --saida tests/reports
 Use snapshot somente leitura ou janela de baixa alteração quando disponível. O módulo não cria snapshots, não altera originais, não elimina duplicatas e não transforma o inventário em certificação arquivística.
 
 
+### Gravações de recuperação e SSDs
+
+Com proteção habilitada, as observações intermediárias, ocorrências e contadores são persistidos por lotes no SSD que armazena o banco local. Essas gravações adicionais podem contribuir para seu desgaste. A origem, acessada somente para leitura pelo coletor, não recebe esses checkpoints. Consulte [a explicação sobre TBW, amplificação de escrita e limites da estimativa](../../README.md#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
+
+Desabilitar a proteção evita a persistência periódica do progresso, usando RAM para a raiz em coleta. O banco definitivo, seu histórico e as ocorrências publicadas continuam sendo gravados com WAL/FULL; não se deve desligar essas garantias para reduzir escrita. Após parada ou queda, uma nova operação é necessária. O efeito líquido também depende de quantas execuções precisarão ser refeitas.
+
 ### Opção sem proteção contra interrupção abrupta
 
 **Desabilitar proteção contra interrupção abrupta** começa desmarcada na tela do inventário. Marcada, mantém observações e ocorrências da coleta em tabelas temporárias SQLite em memória, sem gravar staging ou contadores periódicos na base principal. O parâmetro Lote continua organizando o processamento, mas não cria pontos de recuperação nesse modo. O uso de RAM cresce com os registros e ocorrências da raiz em processamento.

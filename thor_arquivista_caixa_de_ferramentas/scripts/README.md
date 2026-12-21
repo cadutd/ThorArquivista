@@ -14,6 +14,10 @@ Quando uma opção de progresso está disponível, os scripts usam logs econômi
 
 ---
 
+## Checkpoints e SSDs
+
+Com proteção ativa, checkpoints acrescentam gravações e podem contribuir para o desgaste do SSD que os armazena. O impacto não é estimado pelo número de arquivos ou commits. Consulte [TBW, amplificação de escrita, limites de medição e diferenças entre funções](../README.md#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds). A proteção permanece ativa por padrão; desabilitá-la reduz gravações de recuperação e exige considerar o custo de uma nova execução após queda.
+
 ## Sumário
 
 - [`inventory_acervos.py`](#inventory_acervospy)
@@ -40,6 +44,8 @@ Quando uma opção de progresso está disponível, os scripts usam logs econômi
 ## `hash_files.py`
 
 Gera manifesto BagIt de uma pasta.
+
+**SSD e checkpoints:** A proteção grava o cache SQLite junto ao manifesto. Desabilitá-la evita gravar esse cache por arquivo, mantendo o manifesto final. Veja [possível desgaste e critérios para desabilitar a proteção](../README.md#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
 
 Por padrão, cada hash concluído é salvo em `<saida>.checkpoint.sqlite3`. Use `--resume` para
 reutilizar hashes de arquivos inalterados ou `--restart` para recalcular todos
@@ -116,6 +122,8 @@ f2ca1bb6c7e907d06dafe4687e579fce  documento.pdf
 ## `verify_fixity.py`
 
 A proteção é ativada por padrão. Para executar sem checkpoint por arquivo:
+
+**SSD e checkpoints:** A proteção grava resultados SQLite junto ao relatório. Desabilitá-la evita esses checkpoints, mantendo a verificação e o relatório final. Veja [possível desgaste e critérios para desabilitar a proteção](../README.md#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
 
 ```bash
 python scripts/verify_fixity.py --raiz "D:/acervo" --manifesto "D:/acervo/manifest-sha256.txt" --disable-abrupt-recovery --restart
@@ -292,6 +300,8 @@ SCAN_ERROR	.			Busca de extras incompleta: erro de acesso ao diretório
 
 A proteção contra interrupção abrupta é ativada por padrão. Para construir sem checkpoint SQLite:
 
+**SSD e checkpoints:** A proteção grava o SQLite de construção ao lado do pacote. Desabilitá-la mantém o progresso em memória e preserva as transferências e verificações do pacote. Veja [possível desgaste e critérios para desabilitar a proteção](../README.md#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
+
 ```bash
 python scripts/build_bag.py "D:/origem" "E:/pacotes/novo-bag" --disable-abrupt-recovery --restart
 ```
@@ -397,6 +407,8 @@ Pacote BagIt apenas configura e enfileira. Pela CLI, com proteção ativa, `--re
 confirmados do checkpoint e `--restart` valida tudo novamente (padrão). Ausências
 e erros de leitura são sempre tentados novamente. Estrutura e extras são
 reavaliados; alterações nos manifestos ou no filtro de algoritmo invalidam o cache.
+
+**SSD e checkpoints:** A proteção grava resultados SQLite junto ao relatório externo. Desabilitá-la evita esse cache, mantendo a validação completa e o relatório final. Veja [possível desgaste e critérios para desabilitar a proteção](../README.md#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
 
 `--report-file <arquivo>` escolhe o relatório TXT, obrigatoriamente fora do pacote.
 Sem essa opção, usa `<caminho-do-pacote>.validation-report.txt`. Por padrão, o checkpoint fica
@@ -605,6 +617,8 @@ Exemplo de linha JSONL:
 
 Replica arquivos para um ou mais destinos e valida a cópia por manifesto.
 
+**SSD e checkpoints:** A proteção grava checkpoints e registros de temporários em `<destino>.thor-copy/`. Desabilitá-la evita esses registros persistentes, mantendo a cópia, a sincronização e a conferência de integridade. Veja [possível desgaste e critérios para desabilitar a proteção](../README.md#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
+
 Fluxo:
 
 1. Seleciona os arquivos da origem e calcula os hashes SHA-256.
@@ -678,6 +692,8 @@ Proteção:
 ## `backup_plan.py`
 
 Executa backup preservacional incremental com pastas e manifestos independentes por origem. Os arquivos ficam em `<destino>/<origem>/`; o manifesto atual fica em `<destino>/thor-backup/manifests/<origem>/manifest-<algo>.txt`. Os caminhos dentro de cada manifesto são relativos à pasta da respectiva origem no destino.
+
+**SSD e checkpoints:** A proteção grava diário JSON por operação e cache/progresso SQLite no repositório. Desabilitá-la reduz essas gravações, mas mantém estado, resultados finais e checkpoint na pausa/parada segura. Veja [possível desgaste e critérios para desabilitar a proteção](../README.md#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
 
 Uso básico e retomada (remova `thor-backup/checkpoints/STOP` antes de retomar pela linha de comando):
 
@@ -1239,6 +1255,8 @@ Este projeto é licenciado sob a GNU Affero General Public License v3.0 (AGPLv3)
 ## `inventory_acervos.py`
 
 Inventario persistente SQLite, com coleta SHA-256 completa/incremental/verificacao, publicacao atomica por raiz, checkpoint recuperavel e consultas/exportacoes offline. Nao altera os originais. Banco e saidas devem permanecer locais e fora das raizes.
+
+**SSD e checkpoints:** A proteção persiste observações e contadores em lotes no banco local. Desabilitá-la usa RAM para o progresso, mantendo as gravações e transações da publicação definitiva. Veja [possível desgaste e critérios para desabilitar a proteção](../README.md#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
 
 ```powershell
 python scripts/inventory_acervos.py criar --banco "D:/Thor/acervo.sqlite3" --nome "Acervo"

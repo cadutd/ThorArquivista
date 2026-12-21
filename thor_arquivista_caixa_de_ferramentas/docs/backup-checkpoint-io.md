@@ -67,6 +67,12 @@ python -B tests/run_backup_tests_html.py
 
 Falha de disco cheio é injetada; não houve ensaio de interrupção elétrica real nem medição SMART/TBW. Nenhum acervo de produção foi usado.
 
+## Gravações adicionais e desgaste de SSDs
+
+Com a proteção habilitada, o diário JSON por operação e os bancos de cache/progresso acrescentam gravações no volume que armazena o repositório. Isso pode contribuir para acelerar o desgaste de um SSD, conforme a carga efetiva. Os lotes descritos neste documento reduzem operações de persistência, mas os números medidos não representam gravações físicas da NAND nem permitem estimar anos de vida útil. Consulte [TBW, amplificação de escrita e limites de medição](../README.md#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
+
+Desabilitar a proteção elimina o diário por operação e a persistência periódica de cache/progresso desse modo, mantendo as gravações dos próprios dados, o estado da execução, manifestos, relatórios e checkpoints em pausa/parada segura. A escolha troca recuperação de uma queda pela necessidade de reiniciar e conferir o repositório; não altera a exigência de conferir as cópias.
+
 ## Modo opcional sem proteção contra interrupção abrupta
 
 Na tela **Backup Preservacional**, marque ou desmarque **Desabilitar proteção contra interrupção abrupta** antes de executar. O controle sempre aparece, mesmo se o campo não existir no plano. A escolha prevalece apenas para o novo job e não modifica o JSON original; fica congelada junto com o plano efetivo, inclusive para retomada. Abrir um plano carrega seu valor como seleção inicial, que pode ser alterada antes de executar. Sem o campo, a seleção inicial mantém a proteção.

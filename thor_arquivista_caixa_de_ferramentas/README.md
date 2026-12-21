@@ -13,6 +13,7 @@ O aplicativo usa Tkinter com `ttkbootstrap`, executa tarefas em fila local e gra
 - [Instalação Rápida](#instalação-rápida)
 - [Estrutura Essencial](#estrutura-essencial)
 - [Como a Fila Funciona](#como-a-fila-funciona)
+- [Proteção contra interrupção abrupta e desgaste de SSDs](#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds)
 - [Manual da Interface](#manual-da-interface)
 - [Tarefas > Gerar Manifesto (Hash)](#tarefas--gerar-manifesto-hash)
 - [Tarefas > Verificar Fixidez](#tarefas--verificar-fixidez)
@@ -134,6 +135,28 @@ Para reduzir travamentos em execuções longas, o Worker agrupa linhas de log an
 
 ---
 
+## Proteção contra interrupção abrupta e desgaste de SSDs
+
+Com a proteção habilitada, o Thor grava checkpoints para recuperar progresso após uma queda. Essas gravações adicionais podem contribuir para acelerar o desgaste da memória flash do SSD que as recebe. O efeito depende dos bytes efetivamente escritos, da frequência das execuções, da amplificação de escrita e da resistência do dispositivo; ter a proteção habilitada não significa que o SSD será danificado ou terá redução perceptível de vida útil. A resistência costuma ser especificada em TBW (terabytes escritos). [Referências: guia de memória flash da Kingston](https://media.kingston.com/pdfs/MKF-283.3-Flash-Memory-Guide_US.pdf) e [FAQ de SSDs da Kingston](https://www.kingston.com/en/ssd/ssd-faq).
+
+A quantidade de arquivos, commits ou chamadas `fsync` não permite calcular diretamente desgaste ou vida útil. As sincronizações confirmam a persistência das gravações; no SQLite em WAL com `synchronous=FULL`, há sincronização adicional a cada commit. [Documentação do SQLite](https://www.sqlite.org/pragma.html#pragma_synchronous).
+
+Considere o disco onde os **checkpoints** ficam: ele pode ser diferente da origem e do destino dos dados. Os registros por arquivo e os lotes descritos abaixo são operações lógicas do Thor, não contagens de gravações físicas da NAND. As otimizações em lotes reduzem operações de persistência, mas não garantem uma redução proporcional do desgaste.
+
+| Função | Gravações de recuperação com proteção habilitada |
+|---|---|
+| Gerar Manifesto | Cache SQLite junto ao manifesto de saída. |
+| Verificar Fixidez | Resultados SQLite junto ao relatório. |
+| Gerar Pacote BagIt | Checkpoint SQLite de construção ao lado do pacote. |
+| Validar Pacote BagIt | Resultados SQLite junto ao relatório externo ao pacote. |
+| Copiar | Checkpoint e registro de temporários em `<destino>.thor-copy/`, por destino. |
+| Inventário de Acervos Digitais | Observações intermediárias e contadores persistidos no banco local, por lotes. |
+| Backup Preservacional | Diário JSON por operação e bancos de cache/progresso no repositório de backup. |
+
+Marcar **Desabilitar proteção contra interrupção abrupta** reduz essas gravações de recuperação, com as diferenças descritas em cada função. Manifestos, relatórios, dados copiados, logs e a base definitiva do inventário continuam sendo gravados conforme a operação. No inventário, o progresso passa a ocupar RAM e a publicação definitiva mantém WAL/FULL. No backup, pausa/parada segura ainda gera checkpoint; nas demais funções, depois de parada ou queda é necessário reiniciar ou criar nova operação.
+
+A proteção permanece habilitada por padrão. Antes de desabilitá-la, considere o custo de refazer a operação e a necessidade de recuperação. Para avaliar impacto real, acompanhe bytes escritos e indicadores de desgaste por SMART ou pela ferramenta do fabricante ao longo de execuções representativas. O projeto não mediu desgaste físico nem estabeleceu uma porcentagem de redução de vida útil por execução.
+
 ## Manual da Interface
 
 Os painéis disponíveis ficam nos menus **Tarefas** e **Visualização**.
@@ -141,6 +164,8 @@ Os painéis disponíveis ficam nos menus **Tarefas** e **Visualização**.
 ### Tarefas > Gerar Manifesto (Hash)
 
 Script usado: `scripts/hash_files.py`
+
+**SSD e checkpoints:** A proteção grava o cache SQLite junto ao manifesto. Desabilitá-la evita gravar esse cache por arquivo, mantendo o manifesto final. As gravações adicionais podem aumentar o desgaste de SSDs; consulte [impacto, limites e escolha da proteção](#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
 
 ![Painel Gerar Manifesto](docs/images/panel-hash-manifest.png)
 
@@ -184,6 +209,8 @@ Na CLI, use `--disable-abrupt-recovery`. Combiná-lo com `--resume` é recusado;
 ### Tarefas > Verificar Fixidez
 
 Script usado: `scripts/verify_fixity.py`
+
+**SSD e checkpoints:** A proteção grava resultados SQLite junto ao relatório. Desabilitá-la evita esses checkpoints, mantendo a verificação e o relatório final. As gravações adicionais podem aumentar o desgaste de SSDs; consulte [impacto, limites e escolha da proteção](#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
 
 ![Painel Verificar Fixidez](docs/images/panel-verify-fixity.png)
 
@@ -283,6 +310,8 @@ SCAN_ERROR	.			Busca de extras incompleta: erro de acesso ao diretório
 
 Script usado: `scripts/build_bag.py`
 
+**SSD e checkpoints:** A proteção grava o SQLite de construção ao lado do pacote. Desabilitá-la mantém o progresso em memória e preserva as transferências e verificações do pacote. As gravações adicionais podem aumentar o desgaste de SSDs; consulte [impacto, limites e escolha da proteção](#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
+
 ![Painel Gerar Pacote BagIt](docs/images/panel-build-bag.png)
 
 Cria um pacote BagIt com `bagit.txt`, `bag-info.txt`, `data/`, manifesto do payload e, opcionalmente, tagmanifest.
@@ -335,6 +364,8 @@ A trava do destino, as verificações de integridade, o manifesto/tagmanifest e 
 
 Script usado: `scripts/validate_bag.py`
 
+**SSD e checkpoints:** A proteção grava resultados SQLite junto ao relatório externo. Desabilitá-la evita esse cache, mantendo a validação completa e o relatório final. As gravações adicionais podem aumentar o desgaste de SSDs; consulte [impacto, limites e escolha da proteção](#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
+
 ![Painel Validar Pacote BagIt](docs/images/panel-validate-bag.png)
 
 Valida pacotes BagIt criados pela funcionalidade **Gerar Pacote BagIt**. A rotina confere a estrutura básica, os manifestos do payload, os arquivos em `data/` e os `tagmanifest-*` quando existirem.
@@ -368,6 +399,8 @@ Sem proteção, todas as validações de estrutura, payload, tags e extras são 
 ### Tarefas > Copiar
 
 Script usado: `scripts/replicate_storage.py`
+
+**SSD e checkpoints:** A proteção grava checkpoints e registros de temporários em `<destino>.thor-copy/`. Desabilitá-la evita esses registros persistentes, mantendo a cópia, a sincronização e a conferência de integridade. As gravações adicionais podem aumentar o desgaste de SSDs; consulte [impacto, limites e escolha da proteção](#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
 
 ![Painel Copiar](docs/images/panel-replicate.png)
 
@@ -411,6 +444,8 @@ Na CLI, use `--disable-abrupt-recovery --restart`. Combinar a opção com `--res
 
 Cria uma base SQLite persistente de metadados e SHA-256 completo, com varias raizes, coleta completa/incremental/verificacao, staging e publicacao atomica. O storage e somente leitura e o banco fica em disco local fora das raizes.
 
+**SSD e checkpoints:** A proteção persiste observações e contadores em lotes no banco local. Desabilitá-la usa RAM para o progresso, mantendo as gravações e transações da publicação definitiva. As gravações adicionais podem aumentar o desgaste de SSDs; consulte [impacto, limites e escolha da proteção](#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
+
 A consulta e paginada e funciona sem conectar a origem, assim como CSV completo/legado e copia portatil SQLite. Hashes reutilizados conservam a data real de calculo. Cobertura parcial e falhas ficam explicitas; nao ha exclusao ou tratamento de duplicatas neste modulo.
 
 Veja o [manual do inventario e contrato SQL](docs/inventario/README.md), [validacao/benchmark](docs/inventario/validacao.md) e [especificacao 1.0](docs/especificacoes/Thor_Especificacao_Inventario_Acervos_Digitais_v1.0.md).
@@ -420,6 +455,8 @@ A opção **Desabilitar proteção contra interrupção abrupta**, desmarcada po
 ### Tarefas > Backup Preservacional
 
 Script usado: `scripts/backup_plan.py`
+
+**SSD e checkpoints:** A proteção grava diário JSON por operação e cache/progresso SQLite no repositório. Desabilitá-la reduz essas gravações, mas mantém estado, resultados finais e checkpoint na pausa/parada segura. As gravações adicionais podem aumentar o desgaste de SSDs; consulte [impacto, limites e escolha da proteção](#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
 
 Executa um backup preservacional incremental com uma pasta de arquivos para cada origem e controle centralizado em `thor-backup/`. Cada origem possui seu próprio `manifest-<algoritmo>.txt`, com caminhos relativos à pasta correspondente no destino. Esses manifestos são a fonte de verdade do incremental; SQLite mantém o cache de hashes e os registros incrementais de progresso para retomada.
 
