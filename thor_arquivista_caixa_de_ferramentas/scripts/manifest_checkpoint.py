@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import time
 
 
 def signature(path: Path) -> list[int]:
@@ -20,12 +21,17 @@ def artifacts(output: Path) -> set[Path]:
 
 
 class ManifestCheckpoint:
-    def __init__(self, output: Path, configuration: dict, *, resume: bool):
+    def __init__(self, output: Path, configuration: dict, *, resume: bool, batch_size: int = 1, flush_seconds: float = 5.0):
         self.output = output
         self.configuration = configuration
         self.resume = resume
         self.connection = None
         self.lock = None
+        if batch_size < 1 or flush_seconds <= 0:
+            raise ValueError("Parametros invalidos para lote do checkpoint.")
+        self.batch_size, self.flush_seconds = batch_size, flush_seconds
+        self.pending = {}
+        self.last_flush = time.monotonic()
 
     def __enter__(self):
         self.output.parent.mkdir(parents=True, exist_ok=True)
@@ -64,18 +70,34 @@ class ManifestCheckpoint:
             raise
 
     def get(self, relative: str, stat: list[int]) -> str | None:
-        row = self.connection.execute("SELECT signature, digest FROM hashes WHERE path=?", (relative,)).fetchone()
+        row = self.pending.get(relative)
+        if row is None:
+            row = self.connection.execute("SELECT signature, digest FROM hashes WHERE path=?", (relative,)).fetchone()
         if row and json.loads(row[0]) == stat:
             return row[1]
         return None
 
     def save(self, relative: str, stat: list[int], digest: str):
-        self.connection.execute("INSERT OR REPLACE INTO hashes VALUES (?, ?, ?)",
-                                (relative, json.dumps(stat), digest))
-        self.connection.commit()
+        self.pending[relative] = (json.dumps(stat), digest)
+        self.flush()
+
+    def flush(self, *, force=False):
+        if not self.pending or (not force and len(self.pending) < self.batch_size
+                                and time.monotonic() - self.last_flush < self.flush_seconds):
+            return
+        with self.connection:
+            self.connection.executemany("INSERT OR REPLACE INTO hashes VALUES (?, ?, ?)",
+                                        ((path, *data) for path, data in self.pending.items()))
+        self.pending.clear()
+        self.last_flush = time.monotonic()
 
     def __exit__(self, *exc):
-        if self.connection is not None:
-            self.connection.close()
-        if self.lock is not None:
-            self.lock.close()  # OS releases the lock, including after process termination.
+        try:
+            if self.connection is not None:
+                try:
+                    self.flush(force=True)
+                finally:
+                    self.connection.close()
+        finally:
+            if self.lock is not None:
+                self.lock.close()  # OS releases the lock after process termination too.

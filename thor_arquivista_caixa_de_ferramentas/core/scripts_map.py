@@ -337,12 +337,48 @@ def _args_backup_report(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
         args += ["--saida", str(p["saida"])]
     return args
 
+def _args_acervo_inventory(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
+    from scripts.inventory.storage import identifier
+    action = p.get("acao", "executar")
+    if action not in ("executar", "retomar") or not p.get("banco"):
+        raise ValueError("ACERVO_INVENTORY: acao e banco invalidos.")
+    operation = identifier(p["id_operacao"]) if p.get("id_operacao") else None
+    if not operation:
+        raise ValueError("ACERVO_INVENTORY: id_operacao deve ser persistido antes da execucao.")
+    args = [action, "--banco", str(p["banco"]), "--id-operacao", operation]
+    if action == "executar":
+        selected = p.get("ids_raizes") or []
+        if bool(selected) == bool(p.get("todas_raizes")):
+            raise ValueError("Selecione ids_raizes ou todas_raizes.")
+        if not isinstance(selected, list):
+            raise ValueError("ids_raizes deve ser lista.")
+        for root_id in selected:
+            args += ["--id-raiz", identifier(root_id)]
+        if p.get("todas_raizes"):
+            args.append("--todas-raizes")
+        mode = p.get("modo", "incremental")
+        if mode not in ("completo", "incremental", "verificacao"):
+            raise ValueError("Modo de inventario invalido.")
+        block = int(p.get("bloco_mib", cfg.inventory_block_mib))
+        batch = int(p.get("lote", cfg.inventory_batch))
+        retries = int(p.get("tentativas", cfg.inventory_retries))
+        limit = float(p.get("limite_mib_s", cfg.inventory_read_limit_mib_s))
+        if not 1 <= block <= 64 or not 1 <= batch <= 10000 or not 0 <= retries <= 10 or not 0 <= limit < float("inf"):
+            raise ValueError("Parametros de leitura invalidos.")
+        args += ["--modo", mode, "--bloco-mib", str(block), "--lote", str(batch),
+                 "--tentativas", str(retries), "--limite-mib-s", str(limit)]
+    if p.get("mostrar_progresso", True):
+        args.append("--mostrar-progresso")
+    return args
+
+
 def get_scripts_map() -> ScriptsMap:
     """
     Retorna o mapeamento de jobs para scripts e seus builders de argumentos.
     Ajuste/estenda aqui conforme novas funcionalidades forem sendo adicionadas.
     """
     return {
+        "ACERVO_INVENTORY": ("inventory_acervos.py", _args_acervo_inventory),
         "HASH_MANIFEST": (
             "hash_files.py",
             lambda p, cfg: [

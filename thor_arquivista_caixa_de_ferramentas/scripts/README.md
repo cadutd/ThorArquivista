@@ -16,6 +16,7 @@ Quando uma opção de progresso está disponível, os scripts usam logs econômi
 
 ## Sumário
 
+- [`inventory_acervos.py`](#inventory_acervospy)
 - [`hash_files.py`](#hash_filespy)
 - [`verify_fixity.py`](#verify_fixitypy)
 - [`build_bag.py`](#build_bagpy)
@@ -681,6 +682,19 @@ Backup/
 
 `versoes/` recebe versões anteriores conferidas. `quarentena/` preserva conteúdo divergente do manifesto. O diário em `checkpoints/operations/` registra a cópia temporária, conferência, preservação, publicação e atualização dos manifestos. Cópias interrompidas não são publicadas como versões válidas.
 
+O checkpoint usa JSON resumido e `<nome>.progress.sqlite3` para registros incrementais. Cache de hashes e progresso são confirmados em lotes de 500 ou cinco segundos, avaliados entre arquivos; encerramento normal e pausa segura descarregam as pendências. Manifestos alterados são materializados ao terminar a cópia, em STOP seguro e na recuperação; o diário protege cada cópia até a atualização dos manifestos. Retome uma execução interrompida antes de usar seus manifestos. Preserve a pasta `thor-backup` inteira, incluindo SQLite e diário. Veja [medição e compatibilidade](../docs/backup-checkpoint-io.md).
+
+Opção do plano para checkpoint somente em parada/pausa segura:
+
+```json
+"options": {
+  "algo": "sha256",
+  "disable_abrupt_recovery": true
+}
+```
+
+O padrão é `false`. Quando `true`, não são criados JSONs por operação nem SQLite de cache/progresso. O Worker pede uma parada cooperativa e aguarda o arquivo atual; só depois o checkpoint é confirmado. Retomar após queda/encerramento forçado é recusado: use reinício e confira o repositório. Não há limpeza automática do diário de execuções anteriores. A opção faz parte do plano congelado de cada job.
+
 Scripts relacionados:
 
 ```bash
@@ -1171,3 +1185,19 @@ Opções:
 Este projeto é licenciado sob a GNU Affero General Public License v3.0 (AGPLv3).
 
 © 2025 Carlos Eduardo Carvalho Amand.
+
+
+## `inventory_acervos.py`
+
+Inventario persistente SQLite, com coleta SHA-256 completa/incremental/verificacao, publicacao atomica por raiz, checkpoint recuperavel e consultas/exportacoes offline. Nao altera os originais. Banco e saidas devem permanecer locais e fora das raizes.
+
+```powershell
+python scripts/inventory_acervos.py criar --banco "D:/Thor/acervo.sqlite3" --nome "Acervo"
+python scripts/inventory_acervos.py adicionar-raiz --banco "D:/Thor/acervo.sqlite3" --storage "STORAGE-01" --raiz "B:/Digitalizacao"
+python scripts/inventory_acervos.py executar --banco "D:/Thor/acervo.sqlite3" --todas-raizes --modo completo --mostrar-progresso
+python scripts/inventory_acervos.py resumo --banco "D:/Thor/acervo.sqlite3"
+```
+
+Subcomandos: criar, adicionar-raiz, remapear-raiz, listar-raizes, executar, retomar, descartar, resumo, consultar, historico, erros, exportar e copiar. UUID de operacao e idempotente; varredura nova requer UUID novo. Retomar inicia nova passagem e revalida staging; descartar exige confirmacao e nao altera originais.
+
+Saidas: 0 sucesso, 2 publicado com erros, 1 falha fatal/parametros, 130 cancelamento. `--sobrescrever` confirma saidas existentes. CSV legado exige uma raiz; parcial exige `--aceitar-parcial`. Veja [opcoes, esquema SQL, exemplos Linux/Windows e limitacoes](../docs/inventario/README.md).

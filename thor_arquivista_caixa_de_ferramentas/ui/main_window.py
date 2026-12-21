@@ -62,6 +62,7 @@ from ui.panels.delete_duplicates import create_panel as panel_delete_duplicates
 from ui.panels.premis_converter import create_panel as panel_premis_converter
 from ui.panels.preservation_backup import create_panel as panel_preservation_backup
 from ui.panels.backup_plan_editor import create_panel as panel_backup_plan_editor
+from ui.panels.acervo_inventory import create_panel as panel_acervo_inventory
 
 class MainApp(tb.Window):
     """Janela principal do Thor Arquivista – Caixa de Ferramentas de Preservação Digital."""
@@ -190,6 +191,7 @@ class MainApp(tb.Window):
         menu_tarefas.add_command(label="Gerar Pacote BagIt", command=lambda: _open("Gerar Pacote BagIt", panel_bag))
         menu_tarefas.add_command(label="Validar Pacote BagIt", command=lambda: _open("Validar Pacote BagIt", panel_validate_bag))
 
+        menu_tarefas.add_command(label="Inventário de Acervos Digitais", command=lambda: _open("Inventário de Acervos Digitais", panel_acervo_inventory))
         menu_tarefas.add_command(label="Copiar", command=lambda: _open("Copiar", panel_rep))
         menu_tarefas.add_command(label="Backup Preservacional", command=lambda: _open("Backup Preservacional", panel_preservation_backup))
         menu_tarefas.add_command(label="Editar Plano de Backup", command=lambda: _open("Editar Plano de Backup", panel_backup_plan_editor))
@@ -235,12 +237,16 @@ class MainApp(tb.Window):
         self.destroy()
 
     def destroy(self):
-        try:
-            if self.worker and self.worker.is_alive():
+        if self.worker and self.worker.is_alive():
+            if not getattr(self, "_waiting_safe_close", False):
                 self.worker.stop()
-                self.worker.join(timeout=2.0)
-        finally:
-            super().destroy()
+            if self.worker.graceful_backup_pending():
+                self._waiting_safe_close = True
+                self._status.configure(text="Aguardando concluir o arquivo atual e gravar checkpoint seguro antes de fechar.")
+                self.after(200, self.destroy)
+                return
+            self.worker.join(timeout=2.0)
+        super().destroy()
 
     @staticmethod
     def _format_running_job(job: Dict[str, Any]) -> str:

@@ -26,7 +26,7 @@ python -B -m unittest discover -s tests -p test_backup_gui.py -v
 
 **Identificador:** `test_backup_gui.BackupGuiTests.test_preservation_backup_operational_screen_exposes_all_actions`.
 
-**Código:** [test_backup_gui.py, linha 177](../../tests/test_backup_gui.py#L177).
+**Código:** [test_backup_gui.py, linha 179](../../tests/test_backup_gui.py#L179).
 
 **Objetivo:** Conferir controles da tela operacional de backup.
 
@@ -48,7 +48,7 @@ python -B -m unittest discover -s tests -p test_backup_gui.py -k BackupGuiTests.
 
 **Identificador:** `test_backup_gui.BackupGuiTests.test_backup_plan_editor_screen_exposes_json_editing_controls`.
 
-**Código:** [test_backup_gui.py, linha 201](../../tests/test_backup_gui.py#L201).
+**Código:** [test_backup_gui.py, linha 203](../../tests/test_backup_gui.py#L203).
 
 **Objetivo:** Conferir controles da tela de edição do plano.
 
@@ -70,7 +70,7 @@ python -B -m unittest discover -s tests -p test_backup_gui.py -k BackupGuiTests.
 
 **Identificador:** `test_backup_gui.BackupGuiTests.test_backup_plan_editor_builds_treeview_for_sources`.
 
-**Código:** [test_backup_gui.py, linha 229](../../tests/test_backup_gui.py#L229).
+**Código:** [test_backup_gui.py, linha 231](../../tests/test_backup_gui.py#L231).
 
 **Objetivo:** Conferir a grade de origens criada pelo editor.
 

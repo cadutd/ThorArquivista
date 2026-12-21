@@ -758,7 +758,7 @@
   "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_cancel_resume_and_restart_keep_job_id": {
     "purpose": "Cancelar, retomar e reiniciar mantendo identidade do job.",
     "preconditions": "Backup ativo e run_id inicial capturado.",
-    "procedure": "Cancelar, conferir checkpoint, retomar até RUNNING, pedir restart e concluir.",
+    "procedure": "Cancelar, conferir checkpoint, retomar até RUNNING, pedir restart e concluir. A retomada usa barreira explícita resume_gate/hold_resume após prepare para manter RUNNING observável, inclusive quando o diário recupera todas as cópias rapidamente.",
     "postconditions": "Estado CANCELED na etapa intermediária; run_id final diferente e apenas um job na fila, preservando a identidade do registro."
   },
   "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_plan_snapshot_survives_edit_and_duplicate_destination_is_refused": {
@@ -1258,5 +1258,341 @@
     "preconditions": "Popup Ambiente aberto com Spinbox padrão e Worker parado.",
     "procedure": "Definir intervalo 200, fechar e reabrir popup, inserir job e aguardar contagem automática; registrar aba no Notebook e invocar Fechar aba.",
     "postconditions": "Variável do app e novo Spinbox preservam 200; contagem de pendentes atualiza sem ação manual; botão Fechar aba remove a aba do Notebook, destrói painel e fecha popup sem erro de callback."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca01_recursive_binary_unicode_zero_and_large_file": {
+    "purpose": "CA-01: coletar recursivamente binarios, Unicode, arquivo vazio e arquivo maior que bloco.",
+    "preconditions": "Banco e raiz temporarios; conteudos conhecidos, incluindo 1 MiB + 17 bytes.",
+    "procedure": "Executar coleta completa, consultar registros e calcular hashes de referencia; inspecionar versao e FKs.",
+    "postconditions": "Retorno 0, hashes completos e tamanhos exatos; esquema 1 e foreign_keys habilitado."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca02_ca03_distinct_occurrences_and_sql_grouping": {
+    "purpose": "CA-02/03: manter ocorrencias distintas e agrupar conteudo igual por SQL.",
+    "preconditions": "Tres caminhos: dois com aaa e outro com bbb de mesmo tamanho.",
+    "procedure": "Coletar e agrupar exclusivamente pela view, comparando registros publicados.",
+    "postconditions": "Um grupo com duas ocorrencias; mesmo nome/tamanho nao confunde conteudos diferentes."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca04_incremental_reuses_without_reading_and_keeps_date": {
+    "purpose": "CA-04: reutilizar hash sem reabrir conteudo e conservar data real.",
+    "preconditions": "Publicacao previa de um arquivo.",
+    "procedure": "Executar incremental com open_source instrumentado para falhar se chamado; consultar dados e tamanho do historico.",
+    "postconditions": "Retorno 0, origem_hash reutilizado, data anterior mantida e somente um registro de historico substantivo."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca05_add_modify_remove_and_reappear_with_history": {
+    "purpose": "CA-05: registrar novos, alterados, removidos e reaparecimento.",
+    "preconditions": "Publicacao inicial de alterado e removido.",
+    "procedure": "Alterar bytes, remover caminho, adicionar novo; executar incremental; recriar removido e atualizar novamente.",
+    "postconditions": "Hash novo correto, removido sem hash utilizavel e historico com removido/reaparecido."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca06_partial_enumeration_clears_unobserved_hash_without_false_removal": {
+    "purpose": "CA-06: publicar cobertura parcial sem inferir ausencia falsa.",
+    "preconditions": "Publicacao com visivel e bloqueado/antigo.",
+    "procedure": "Injetar PermissionError de enumeracao em bloqueado; executar incremental e ler resumo/erros.",
+    "postconditions": "Retorno 2, antigo nao_verificado e sem hash atual, cobertura parcial e ocorrencia registrada."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca07_unavailable_or_replaced_root_keeps_publication": {
+    "purpose": "CA-07: preservar publicacao se raiz sumir ou mudar identidade.",
+    "preconditions": "Inventario publicado de a.",
+    "procedure": "Renomear raiz para simular desconexao; executar; criar outra pasta no caminho antigo e repetir.",
+    "postconditions": "Ambas falham com codigo 1 e todos os registros publicados anteriores ficam identicos."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca08_mutation_and_read_errors_never_publish_usable_hash": {
+    "purpose": "CA-08: descartar hashes instaveis e inacessiveis.",
+    "preconditions": "Arquivo muda durante hashing; outro tem leitura negada por simulacao.",
+    "procedure": "Injetar mutacao apos hash e PermissionError em open_source com repeticao limitada.",
+    "postconditions": "Retorno 2; status instavel/inacessivel e nenhum hash atual utilizavel nesses caminhos."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca09_publication_rollback_and_resume_same_operation": {
+    "purpose": "CA-09: rollback de publicacao e retomada da mesma operacao.",
+    "preconditions": "Publicacao old; origem alterada para new e UUID de operacao fixo.",
+    "procedure": "Injetar erro durante transacao de publicacao; consultar estado anterior; retomar mesmo UUID sem falha.",
+    "postconditions": "Falha inicial 1 preserva publicacao anterior; retomada 0 publica hash de new sem outra operacao."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca10_resume_reenumerates_new_changed_and_removed_staging": {
+    "purpose": "CA-10: reenumerar depois de parada sem publicar staging obsoleto.",
+    "preconditions": "Tres arquivos; lote=1 e operacao conhecida.",
+    "procedure": "Interromper na terceira entrada; alterar primeira observada, excluir segunda e incluir novo; retomar mesma operacao.",
+    "postconditions": "Cancelamento 130; retomada 0, alterado atualizado, novo incluido e excluido do staging antigo nao publicado."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca11_verification_preserves_old_and_new_hash_dates": {
+    "purpose": "CA-11: preservar hashes/datas de referencia e divergencia de verificacao.",
+    "preconditions": "a=old publicado, depois a=new de mesmo tamanho.",
+    "procedure": "Executar modo verificacao e consultar historico de arquivo.",
+    "postconditions": "Tipo divergencia_hash; antes/depois com digests corretos e nova data de leitura."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca12_hardlinks_remain_distinct_and_symlinks_are_not_followed": {
+    "purpose": "CA-12: representar hardlinks e nao seguir ciclos simbolicos.",
+    "preconditions": "Arquivo original e hardlink real; tenta criar symlink ciclico quando permitido.",
+    "procedure": "Coletar em modo completo.",
+    "postconditions": "Duas ocorrencias distintas com mesmo hash; sem recursao pelo link. No Windows sem privilegio, ramo de symlink nao e executado; hardlink permanece real."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca13_ca17_offline_queries_exports_and_portable_copy_do_not_stat_source": {
+    "purpose": "CA-13/17: consultar, exportar e copiar SQLite sem acessar origem.",
+    "preconditions": "Publicacao valida; raiz renomeada simulando desconexao.",
+    "procedure": "Instrumentar os.stat para rejeitar acesso ao caminho original; resumir, paginar, exportar CSV tecnico/legado e copiar banco.",
+    "postconditions": "Operacoes offline funcionam; copia integra preserva UUID e ocorrencias."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca14_ca20_two_roots_keep_same_relative_path_independent": {
+    "purpose": "CA-14/20: isolar duas raizes com caminho relativo igual.",
+    "preconditions": "Duas raizes com a e conteudos distintos.",
+    "procedure": "Publicar cada raiz separadamente, comparar IDs/datas e tentar exportacao legada sem raiz unica.",
+    "postconditions": "Ocorrencias independentes; data da raiz nao selecionada preservada; exportacao global legada recusada."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca15_writer_lock_excludes_process_and_keeps_readers_available": {
+    "purpose": "CA-15: excluir escritor concorrente e permitir leitura.",
+    "preconditions": "Publicacao valida e WriterLock ativo no processo do teste.",
+    "procedure": "Executar CLI de nova coleta em subprocesso e consultar resumo enquanto trava esta retida.",
+    "postconditions": "Segundo escritor retorna 1; leitor consulta ultima publicacao sem perda de registros."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca16_cancel_export_preserves_previous_and_operation_is_resumable": {
+    "purpose": "CA-16: cancelar CSV mantendo saida anterior.",
+    "preconditions": "Banco publicado, arquivo CSV anterior e evento de cancelamento ativado.",
+    "procedure": "Exportar com sobrescrita autorizada e cancelamento; capturar excecao.",
+    "postconditions": "Cancelled/SQLite interrompido e bytes do CSV anterior preservados."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca18_exclusions_overlap_and_outputs_inside_source_rejected": {
+    "purpose": "CA-18: aplicar exclusoes e recusar sobreposicao/saida interna.",
+    "preconditions": "Outra raiz com a.tmp e valido.txt; politica exclui *.tmp.",
+    "procedure": "Coletar raiz selecionada; tentar cadastrar raiz aninhada e exportar para origem.",
+    "postconditions": "Apenas valido.txt publicado; sobreposicao e exportacao interna recusadas sem criar saida."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca19_legacy_round_trip_and_unrepresentable_paths": {
+    "purpose": "CA-19: manter compatibilidade com detector e dashboard legados.",
+    "preconditions": "Dois arquivos identicos e CSV de uma raiz.",
+    "procedure": "Exportar legado, executar detectar_duplicatas e dashboard_from_duplicatas sem reler originais; conferir cabecalho e metadados.",
+    "postconditions": "CSV com cinco colunas contratuais, dashboard gerado e metadata.json adjacente."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca23_source_is_readonly_and_no_auxiliary_is_created": {
+    "purpose": "CA-23: coletar em origem somente leitura sem auxiliares.",
+    "preconditions": "Arquivo sem permissao de escrita; no POSIX diretorio 0555; snapshot de caminhos/bytes.",
+    "procedure": "Executar coleta, restaurar permissoes somente para limpeza e comparar snapshot final.",
+    "postconditions": "Retorno 0 e nenhum caminho/byte adicionado ou modificado na origem."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca24_replay_after_commit_is_idempotent_even_initial_incremental": {
+    "purpose": "CA-24: reconhecer commit anterior antes de status done.",
+    "preconditions": "Operacao inicial solicitada como incremental e arquivo conhecido.",
+    "procedure": "Injetar falha depois do commit; reenviar mesmo UUID com conteudo instrumentado para impedir nova leitura.",
+    "postconditions": "Excecao inicial nao desfaz publicacao; replay retorna 0, registros identicos e uma unica execucao."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_ca25_unknown_future_corrupt_database_and_disk_failure_are_non_destructive": {
+    "purpose": "CA-25: preservar estado perante disco cheio e banco invalido.",
+    "preconditions": "Publicacao valida, bancos corrompido e versao futura artificiais.",
+    "procedure": "Simular erro SQLite de espaco antes de transacao; consultar publicacao; abrir bancos invalidos.",
+    "postconditions": "Estado anterior intacto; erros claros, sem reparo ou conversao automatica."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_case_collision_remap_confirmation_and_full_revalidation": {
+    "purpose": "Exigir confirmacao de remapeamento e coleta completa seguinte.",
+    "preconditions": "Raiz publicada movida para nova pasta do mesmo storage declarado.",
+    "procedure": "Tentar remapeamento sem confirmacao; confirmar e solicitar incremental.",
+    "postconditions": "Sem confirmacao gera ValueError; operacao seguinte usa modo completo e termina 0."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_pagination_filters_and_parameterized_search": {
+    "purpose": "Paginar com cursor e filtros parametrizados sem interpolacao SQL.",
+    "preconditions": "Sete arquivos TXT publicados em sub/.",
+    "procedure": "Consultar duas paginas de tres por nome, filtrar prefixo/extensao, pesquisar texto com SQL literal e tentar ordenacao indevida.",
+    "postconditions": "Paginas sem IDs repetidos, texto SQL tratado como dado sem resultados e ordenacao arbitraria recusada."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_cli_creation_scan_summary_and_export": {
+    "purpose": "Executar CLI real para coleta e resumo.",
+    "preconditions": "Banco e raiz temporarios criados pela fixture; arquivo a conhecido.",
+    "procedure": "Executar subcomandos executar/completo e resumo em subprocessos usando o mesmo Python do teste; interpretar JSON.",
+    "postconditions": "Ambos retornam zero e resumo informa um arquivo presente com hash. Exportacao e criacao sao exercitadas pelas APIs nos demais casos."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_case_collisions_fail_without_silent_overwrite": {
+    "purpose": "Impedir colisao silenciosa da chave de caminho.",
+    "preconditions": "Raiz declarada insensivel; iterador simula nomes a e A.",
+    "procedure": "Coletar com dois nomes para mesma chave na mesma passagem.",
+    "postconditions": "Retorno fatal 1; nenhuma publicacao da raiz conflitante."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_hashes_are_recomputed_in_full_and_verification_modes": {
+    "purpose": "Recalcular conteudo em completo e verificacao.",
+    "preconditions": "Arquivo previamente publicado.",
+    "procedure": "Instrumentar open_source e executar cada um dos dois modos.",
+    "postconditions": "Cada modo abre o arquivo uma vez e conclui 0; nao reutiliza hash da execucao anterior."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_outputs_database_in_source_and_overwrite_without_confirmation_rejected": {
+    "purpose": "Recusar banco/saida na origem e sobrescrita nao autorizada.",
+    "preconditions": "Banco criado dentro de futura raiz e CSV anterior fora dela.",
+    "procedure": "Tentar cadastrar raiz contendo banco, exportar sobre banco e exportar sobre CSV sem flag.",
+    "postconditions": "Cadastro recusado sem raiz parcial, banco nao substituido e CSV anterior preservado."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_effective_read_limit_uses_actual_bytes_and_retry_is_bounded": {
+    "purpose": "Aplicar limite efetivo de bytes e repetir erro transitorio.",
+    "preconditions": "Arquivo de 1 MiB + 100 bytes.",
+    "procedure": "Coletar com limite 2 MiB/s e medir duracao; depois simular primeira abertura falhando e segunda funcionando.",
+    "postconditions": "Duracao >=0,5 s, sucesso; exatamente duas aberturas na tentativa com falha transitoria."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_partial_legacy_export_requires_confirmation_and_keeps_coverage": {
+    "purpose": "Exigir confirmacao para legado de publicacao parcial.",
+    "preconditions": "Leitura negada simulada produz publicacao com erros.",
+    "procedure": "Exportar legado sem e com aceitar-parcial.",
+    "postconditions": "Sem confirmacao recusado; com confirmacao exporta zero validos e cobertura parcial explicita."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_changed_resume_parameters_rejected_and_discard_keeps_publication": {
+    "purpose": "Congelar modo e permitir descarte apenas do staging local.",
+    "preconditions": "Operacao cancelada antes de publicar, UUID persistido.",
+    "procedure": "Tentar alterar modo; descartar explicitamente e tentar retomar.",
+    "postconditions": "Alteracao e retomada de descartada recusadas; publicacao permanece vazia, sem alterar storage."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_linux_literal_backslash_newline_fifo_and_external_symlink": {
+    "purpose": "Preservar nomes Linux especiais e ignorar FIFO/link externo.",
+    "preconditions": "POSIX: nomes com barra invertida literal/quebra de linha, FIFO e symlink externo.",
+    "procedure": "Coletar, exportar CSV tecnico e tentar exportacao legada.",
+    "postconditions": "Somente dois arquivos regulares presentes; nomes originais conservados; legado nao representavel recusado sem saida final. SKIP no Windows."
+  },
+  "test_acervo_inventory.InventoryFunctionalTests.test_windows_real_long_path_with_unicode": {
+    "purpose": "Validar caminho real longo Windows com Unicode.",
+    "preconditions": "Windows: caminho com mais de 260 caracteres e nomes acentuados.",
+    "procedure": "Criar arquivo por io_path e executar coleta completa.",
+    "postconditions": "Retorno 0 e SHA-256 correto do arquivo profundo. SKIP fora do Windows."
+  },
+  "test_acervo_inventory_integration.InventoryWorkerTests.test_worker_generates_operation_before_launch_and_requeue_is_idempotent": {
+    "purpose": "Persistir UUID antes do processo e tornar reenfileiramento idempotente.",
+    "preconditions": "Worker/JobStore reais, wrapper do script real e dois arquivos temporarios.",
+    "procedure": "Enfileirar sem UUID, aguardar done, conferir publicacao/PREMIS; reenfileirar mesmo job.",
+    "postconditions": "UUID persistido, dois arquivos publicados e apenas uma execucao apos replay."
+  },
+  "test_acervo_inventory_integration.InventoryWorkerTests.test_cooperative_pause_stop_and_resume_preserve_sqlite_and_job_operation": {
+    "purpose": "Pausar cooperativamente e retomar staging apos parada.",
+    "preconditions": "Worker real, arquivo pequeno e outro de 8 MiB limitado a 4 MiB/s; leituras instrumentadas em arquivo local.",
+    "procedure": "Aguardar leitura grande, pausar e conferir contador parado; consultar SQLite; retomar mesmo processo; parar, reenfileirar como retomar e concluir.",
+    "postconditions": "Contador nao avanca na pausa, banco consultavel, mesmo processo no resume; stopped intermediario; mesmo UUID e pequeno lido uma vez apos retomada final."
+  },
+  "test_acervo_inventory_integration.InventoryWorkerTests.test_published_partial_is_explicit_worker_error_and_premis_warning": {
+    "purpose": "Distinguir publicacao parcial no JobStore e PREMIS.",
+    "preconditions": "Wrapper real injeta PermissionError em b.bin.",
+    "procedure": "Executar novo job e aguardar status error; ler execucao SQLite e evento PREMIS.",
+    "postconditions": "Mensagem Inventario publicado com erros, SQLite concluida_com_erros e PREMIS warning."
+  },
+  "test_acervo_inventory_integration.InventoryWorkerTests.test_builder_rejects_invalid_selection_and_shell_is_not_used": {
+    "purpose": "Validar builder e construir argv sem shell.",
+    "preconditions": "Configuracao temporaria e UUIDs validos.",
+    "procedure": "Tentar selecao ausente/NaN e montar argumentos validos.",
+    "postconditions": "Casos invalidos geram ValueError; caso valido retorna lista com banco preservado como argumento separado."
+  },
+  "test_acervo_inventory_integration.InventoryUiTests.test_real_ui_opens_and_queries_offline_and_exports_in_background": {
+    "purpose": "Consultar e exportar pela interface com storage desconectado.",
+    "preconditions": "Tk real, inventario publicado, raiz renomeada e enqueue simulado.",
+    "procedure": "Atualizar resumo e consultar bombeando event loop; simular destino CSV e exportar em thread.",
+    "postconditions": "Lista raiz/ocorrencia exibidas, CSV gerado e nenhum job de coleta enfileirado; sem erros de callback. SKIP se Tk indisponivel."
+  },
+  "test_acervo_inventory_integration.InventoryUiTests.test_ui_enqueues_new_uuid_and_resumes_recoverable_operation": {
+    "purpose": "Enfileirar novo UUID e habilitar retomada recuperavel na interface.",
+    "preconditions": "Tk real, raiz cadastrada e fila simulada.",
+    "procedure": "Selecionar raiz e executar; cancelar operacao correspondente pela API; carregar historico, selecionar execucao e invocar Retomar.",
+    "postconditions": "Payload novo com UUID; retomada habilitada e envia acao retomar para mesmo UUID; sem erro de callback. SKIP se Tk indisponivel."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_copy_progress_is_visible_before_subprocess_finishes": {
+    "purpose": "Exibir log e percentual do backup enquanto a cópia ainda está em execução.",
+    "preconditions": "Plano com a.txt e b.txt; Worker e JobStore reais; wrapper bloqueia a segunda cópia até existir release.",
+    "procedure": "Iniciar backup com progresso; aguardar logs de 50% e de cópia de b.txt sem liberar a barreira; comprovar subprocesso vivo e job running; liberar cópia e aguardar done.",
+    "postconditions": "Log informa 1/2 processado e 50% restante antes do término; não anuncia 100% prematuramente; ao concluir registra 2/2 e 0% restante."
+  },
+  "test_backup_checkpoint_io.BackupCheckpointIoTests.test_metadata_writes_do_not_grow_per_file": {
+    "purpose": "Limitar as regravações de JSON e manifestos durante a cópia.",
+    "preconditions": "200 arquivos de 128 bytes, plano e destino temporários.",
+    "procedure": "Instrumentar write_json e write_source_manifests durante backup real; examinar estados RUNNING, checkpoint final e linhas SQLite.",
+    "postconditions": "No máximo cinco JSONs considerando intervalo de tempo; duas publicações de manifestos; JSON RUNNING sem listas crescentes; 200 registros e cópias no final."
+  },
+  "test_backup_checkpoint_io.BackupCheckpointIoTests.test_hash_cache_batches_commits_and_flushes_on_close": {
+    "purpose": "Agrupar commits do cache de hashes e preservar o lote final no fechamento.",
+    "preconditions": "ManifestCheckpoint real com batch_size=500 e SQLite temporário.",
+    "procedure": "Inserir 499 hashes e consultar por outra conexão; inserir o 500º e consultar novamente; adicionar último hash, fechar e reabrir.",
+    "postconditions": "Antes do limite não há linhas persistidas; ao atingir 500 todas são visíveis; último hash fica disponível após reabrir."
+  },
+  "test_backup_checkpoint_io.BackupCheckpointIoTests.test_time_limit_flushes_pending_cache_and_progress": {
+    "purpose": "Persistir lotes pequenos após o intervalo de tempo.",
+    "preconditions": "Cache de hashes e BackupProgress reais com registros pendentes.",
+    "procedure": "Avançar monotonic por mock em seis segundos e chamar flush sem force.",
+    "postconditions": "Pendências do cache e progresso são confirmadas; linha de progresso permanece consultável."
+  },
+  "test_backup_checkpoint_io.BackupCheckpointIoTests.test_process_crash_before_manifest_publication_recovers_without_recopies": {
+    "purpose": "Recuperar cópia publicada cujo manifesto ainda não foi materializado.",
+    "preconditions": "Backup anterior de a=old; origem alterada; subprocesso real encerra com os._exit(89) após publicar a cópia.",
+    "procedure": "Conferir manifesto anterior e arquivo novo; retomar proibindo copy_file; examinar manifesto e versão anterior.",
+    "postconditions": "Retomada sem recópia; hash atualizado, uma única versão old e resumo correto."
+  },
+  "test_backup_checkpoint_io.BackupCheckpointIoTests.test_failure_between_root_manifests_is_recoverable": {
+    "purpose": "Recuperar uma publicação de manifestos incompleta entre duas origens.",
+    "preconditions": "Plano com docs/a e images/b; falha injetada após gravar manifesto da primeira origem.",
+    "procedure": "Executar e esperar erro; retomar proibindo novas cópias; conferir ambos os manifestos.",
+    "postconditions": "Retorno 2 inicial e 0 na retomada; duas cópias contabilizadas, ambas as entradas publicadas sem recópia."
+  },
+  "test_backup_checkpoint_io.BackupCheckpointIoTests.test_legacy_json_checkpoint_resumes_with_incremental_rows": {
+    "purpose": "Manter compatibilidade com checkpoints JSON anteriores.",
+    "preconditions": "Checkpoint com rows/completed e status STOPPED; banco de progresso removido para reproduzir formato anterior.",
+    "procedure": "Retomar proibindo copy_file; comparar run_id e resumo.",
+    "postconditions": "Mesmo run_id, sucesso e contagem da cópia preservada; nenhuma recópia."
+  },
+  "test_backup_checkpoint_io.BackupCheckpointIoTests.test_progress_commit_failure_is_reported_and_can_resume": {
+    "purpose": "Preservar recuperação quando o commit dos registros de progresso falha.",
+    "preconditions": "Arquivo temporário; primeira confirmação forçada do progresso falha com erro de disco cheio simulado.",
+    "procedure": "Executar com falha pontual em BackupProgress.flush, verificar status FAILED e retomar.",
+    "postconditions": "Retorno 2 e FAILED inicialmente; retomada 0 com bytes originais corretos no destino."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_disabled_mode_creates_no_operations_or_periodic_sqlite": {
+    "purpose": "Executar backup sem arquivos JSON por operação nem SQLite periódico.",
+    "preconditions": "Plano temporário com disable_abrupt_recovery=true e dois arquivos.",
+    "procedure": "Executar BackupRunner real e inspecionar pasta de operações, SQLite e estado final.",
+    "postconditions": "Sucesso, nenhuma operação JSON/SQLite novo, resumo com duas cópias e estado final não marcado como checkpoint de retomada."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_pause_waits_for_current_file_and_selected_resume_uses_checkpoint": {
+    "purpose": "Confirmar pausa somente após concluir o arquivo e permitir retomada pelo job.",
+    "preconditions": "Worker real; wrapper bloqueia a cópia de b.txt após escrever o temporário.",
+    "procedure": "Solicitar pausa com cópia bloqueada; conferir subprocesso vivo, job running e ausência de checkpoint seguro; liberar arquivo, aguardar paused e retomar.",
+    "postconditions": "Checkpoint confirmado com mesmo run_id; conclusão sem recópias e sem JSON por operação."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_global_stop_waits_and_can_resume_without_recopies": {
+    "purpose": "Parar o Worker de forma cooperativa neste modo.",
+    "preconditions": "Backup real bloqueado no segundo arquivo.",
+    "procedure": "Solicitar stop global; comprovar que execução continua até liberar barreira; aguardar Worker terminar e retomar job.",
+    "postconditions": "Status STOPPED e safe_checkpoint=true após confirmação; retomada conclui sem recópias."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_global_resume_requested_before_pause_confirmation_is_not_lost": {
+    "purpose": "Preservar uma solicitação de retomada recebida durante pausa pendente.",
+    "preconditions": "Backup real aguardando terminar o arquivo atual.",
+    "procedure": "Solicitar pause e imediatamente resume global; liberar a cópia e aguardar conclusão.",
+    "postconditions": "Checkpoint de pausa é confirmado e reenfileiramento automático conclui o mesmo job sem repetir cópias."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_restart_waits_for_safe_boundary_and_starts_new_execution": {
+    "purpose": "Reiniciar somente depois de obter um ponto seguro.",
+    "preconditions": "Backup real bloqueado na segunda cópia.",
+    "procedure": "Solicitar stop e, enquanto a parada está pendente, restart global; conferir job ainda running; liberar arquivo e aguardar done.",
+    "postconditions": "Novo run_id, arquivos anteriores reconhecidos pelo manifesto e nenhum JSON por operação."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_stop_already_paused_job_preserves_safe_checkpoint": {
+    "purpose": "Converter pausa já confirmada em parada sem perder a retomada.",
+    "preconditions": "Job real pausado e subprocesso já encerrado em ponto seguro.",
+    "procedure": "Parar o job selecionado, inspecionar estado e solicitar resume.",
+    "postconditions": "STOPPED e checkpoint seguro preservado; retomada conclui."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_cancel_is_cooperative_and_resumable": {
+    "purpose": "Cancelar sem encerrar à força uma cópia em andamento.",
+    "preconditions": "Backup real bloqueado no arquivo atual.",
+    "procedure": "Solicitar cancel, conferir status ainda running; liberar cópia, aguardar canceled e retomar.",
+    "postconditions": "Checkpoint seguro após cancelamento confirmado; retomada conclui com sucesso."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_abrupt_exit_is_not_presented_as_safe_checkpoint": {
+    "purpose": "Recusar retomada segura após queda no modo desprotegido.",
+    "preconditions": "Subprocesso real encerra com os._exit(89) após publicar um arquivo sem diário.",
+    "procedure": "Inspecionar safe_checkpoint=false e tentar resume; comparar estado anterior/posterior.",
+    "postconditions": "Retomada retorna 2 e não modifica o estado; nenhum JSON por operação ou SQLite periódico criado."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_parameter_is_boolean_and_old_plans_keep_protection": {
+    "purpose": "Exigir booleano explícito e preservar proteção em planos antigos.",
+    "preconditions": "Plano sem opção e plano com valor textual false.",
+    "procedure": "Consultar graceful_only no plano sem opção e tentar freeze_plan com tipo inválido.",
+    "postconditions": "Plano antigo mantém proteção; string é recusada com mensagem de booleano."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_editor_checkbox_saves_loads_and_defaults_to_protection": {
+    "purpose": "Persistir a nova opção pelo editor Tk real.",
+    "preconditions": "Janela oculta real, plano temporário com opção habilitada e diálogos simulados.",
+    "procedure": "Conferir padrão desmarcado; abrir plano, salvar e conferir JSON; criar plano Novo.",
+    "postconditions": "Opção true carregada e salva; Novo volta a proteção padrão; nenhuma mensagem de erro."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_main_window_waits_for_safe_shutdown": {
+    "purpose": "Aguardar o checkpoint antes de destruir a janela principal.",
+    "preconditions": "Worker simulado ativo com controle cooperativo pendente.",
+    "procedure": "Executar MainApp.destroy e observar reagendamento e solicitação de stop.",
+    "postconditions": "Stop solicitado uma vez; fechamento reagendado por after(200), sem abandonar a espera pelo checkpoint."
   }
 }

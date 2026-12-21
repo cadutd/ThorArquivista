@@ -2,9 +2,17 @@
 
 Esta pasta contém a suíte automatizada dos fluxos de manifesto, fixidez, BagIt, cópia, backup, editor de planos e controle do Worker.
 
+## Inventario de Acervos Digitais
+
+Os testes `test_acervo_inventory.py` e `test_acervo_inventory_integration.py` cobrem coleta, publicacao, recuperacao, exportacao offline, Worker e Tk reais. Veja [criterios, ambientes e benchmark](../docs/inventario/validacao.md).
+
+```powershell
+python -B -m unittest discover -s tests -p test_acervo_inventory*.py -v
+```
+
 ## Documentação de cada teste
 
-O [catálogo completo dos 210 testes](../docs/testes-funcionais/README.md) descreve objetivo, condições de entrada, procedimento, condições de saída, comando individual e referência ao código. Cada módulo informa preparação comum, uso de arquivos/processos reais ou simulações e condições de SKIP.
+O [catálogo completo dos 266 testes](../docs/testes-funcionais/README.md) descreve objetivo, condições de entrada, procedimento, condições de saída, comando individual e referência ao código. Cada módulo informa preparação comum, uso de arquivos/processos reais ou simulações e condições de SKIP.
 
 A fonte das descrições é `functional_test_catalog.json`, compartilhada com o relatório HTML. Para regenerar ou conferir a documentação sem executar os testes:
 
@@ -253,3 +261,9 @@ O relatório HTML lista:
 - status, duração e detalhes.
 
 Um teste de symlink pode aparecer como `SKIP` quando o sistema operacional ou a política local não permite criar links simbólicos.
+
+## Escrita dos checkpoints do backup
+
+`test_backup_checkpoint_io.py` mede publicações de metadados, commits em lotes, retomada de JSON antigo, falha entre manifestos de duas origens e recuperação após encerramento abrupto real. Consulte [decisões e medição antes/depois](../docs/backup-checkpoint-io.md).
+
+O modo opcional `options.disable_abrupt_recovery=true` é coberto por `test_backup_graceful_mode.py`: ausência de diário por arquivo, pausa/parada/cancelamento cooperativos, retomada, reinício, recusa de checkpoint após queda, editor real e fechamento seguro.

@@ -1,0 +1,23 @@
+{
+  "ambiente": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.5",
+  "observacao": "Somente arquivos temporarios. Bytes logicos de JSON/manifestos, nao escrita fisica NAND nem total SQLite/FS.",
+  "resultado": {
+    "files": 200,
+    "state_writes": 2,
+    "state_bytes": 91918,
+    "manifest_publications": 2,
+    "manifest_bytes": 30000,
+    "journal_writes": 1200,
+    "duration_s": 4.2541721779998625,
+    "progress_database_bytes": 98304
+  },
+  "antes": {
+    "files": 200,
+    "state_writes": 402,
+    "state_bytes": 18391847,
+    "manifest_publications": 202,
+    "manifest_bytes": 1537500,
+    "journal_writes": 1200
+  }
+}

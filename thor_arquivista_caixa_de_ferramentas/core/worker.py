@@ -69,6 +69,9 @@ class Worker:
         self._control = threading.RLock()
         self._process: Optional[WorkerProcess] = None
         self._active_job_id: Optional[str] = None
+        self._backup_requests = {}
+        self._backup_auto_resume = set()
+        self._backup_paused_job = None
 
     # ---------------- Lifecycle ----------------
     def start(self, *, daemon: bool = True) -> None:
@@ -86,15 +89,24 @@ class Worker:
     def stop(self) -> None:
         with self._control:
             self._stop_event.set()
+            if self._request_graceful_backup("stop"):
+                self._pause_event.clear()
+                return
             if self._process:
                 self._process.stop()
             if self._active_job_id:
                 self._backup_state("STOPPED")
                 self.jobstore.set_status(self._active_job_id, "stopped")
                 self.jobstore.add_log(self._active_job_id, "Job parado pelo controle do worker.")
+            if self._backup_paused_job and not self._active_job_id:
+                self._stop_paused_backup(self._backup_paused_job)
             self._pause_event.clear()
 
     def restart(self) -> None:
+        with self._control:
+            if self._request_graceful_backup("restart"):
+                self._pause_event.clear()
+                return
         self.stop()
         self.join(timeout=7)
         if self.is_alive():
@@ -120,7 +132,10 @@ class Worker:
         with self._control:
             if self._pause_event.is_set():
                 return
-            if self._process:
+            if self._request_graceful_backup("pause"):
+                self._pause_event.set()
+                return
+            if self._process and not self._inventory_control("pause"):
                 self._process.pause()
             self._backup_state("PAUSED")
             self._pause_event.set()
@@ -132,8 +147,17 @@ class Worker:
         with self._control:
             if not self._pause_event.is_set():
                 return
+            if self._backup_paused_job:
+                jid = self._backup_paused_job
+                if self._active_job_id == jid:
+                    self._backup_auto_resume.add(jid)
+                else:
+                    self.jobstore.requeue_job(jid, params_update={"resume": True})
+                    self._backup_paused_job = None
+                self._pause_event.clear()
+                return
             self._backup_state("RUNNING")
-            if self._process:
+            if self._process and not self._inventory_control("resume"):
                 self._process.resume()
             self._pause_event.clear()
             if self._active_job_id:
@@ -188,6 +212,9 @@ class Worker:
         """Cancela jobs pendentes ou interrompe o processo do job ativo."""
         with self._control:
             if job_id == self._active_job_id:
+                if self._request_graceful_backup("cancel"):
+                    self._pause_event.clear()
+                    return True
                 if self._process:
                     self._process.stop()
                 self._backup_state("CANCELED")
@@ -220,6 +247,9 @@ class Worker:
             if action == "pause":
                 raise ValueError("Somente um job em execução pode ser pausado.")
             if active:
+                if self._request_graceful_backup("restart" if action == "restart" else "stop"):
+                    self._pause_event.clear()
+                    return
                 if self._process:
                     self._process.stop()
                 self._backup_state("STOPPED")
@@ -227,6 +257,9 @@ class Worker:
                 self.jobstore.add_log(job_id, "Job parado; checkpoint preservado.")
                 self._pause_event.clear()
             elif action == "stop":
+                if self._backup_paused_job == job_id:
+                    self._stop_paused_backup(job_id)
+                    return
                 if job["status"] == "pending":
                     if job["job_type"] == "BACKUP_PLAN":
                         self.jobstore.update_params(job_id, {"backup_stopped_pending": True})
@@ -245,6 +278,9 @@ class Worker:
             time.sleep(0.01)
         with self._control:
             resume = action == "resume" and not job.get("params", {}).get("backup_stopped_pending")
+            if self._backup_paused_job == job_id:
+                self._backup_paused_job = None
+                self._pause_event.clear()
             updates = {"resume": resume}
             if job["job_type"] == "BACKUP_PLAN":
                 updates["backup_stopped_pending"] = False
@@ -281,6 +317,21 @@ class Worker:
                 with self._control:
                     if self.jobstore.get_job_status(jid) in ("stopped", "canceled"):
                         continue
+                    if jtype == "BACKUP_PLAN" and rc == 75 and jid in self._backup_requests:
+                        action = self._backup_requests.pop(jid)
+                        status = {"pause": "paused", "stop": "stopped", "cancel": "canceled", "restart": "stopped"}[action]
+                        self._backup_state({"paused": "PAUSED", "stopped": "STOPPED", "canceled": "CANCELED"}[status])
+                        self.jobstore.set_status(jid, status)
+                        self.jobstore.add_log(jid, "Checkpoint seguro confirmado; backup " + status + ".")
+                        if action == "restart" or jid in self._backup_auto_resume:
+                            self.jobstore.requeue_job(jid, params_update={"resume": action != "restart"})
+                            self._backup_auto_resume.discard(jid)
+                            self._backup_paused_job = None
+                            self._pause_event.clear()
+                        elif action == "pause":
+                            self._backup_paused_job = jid
+                            self._pause_event.set()
+                        continue
                     if jtype == "BACKUP_PLAN" and rc == 75:
                         self.jobstore.set_status(jid, "paused")
                         self.jobstore.add_log(jid, "Backup pausado; checkpoint preservado.", level="WARN")
@@ -308,8 +359,8 @@ class Worker:
                                 "eventIdentifier": f"local-{jtype}-{datetime.utcnow().isoformat()}",
                                 "eventType": event_type_for_job(jtype),
                                 "eventDateTime": datetime.utcnow().isoformat() + "Z",
-                                "eventDetail": f"Exit code {rc}",
-                                "eventOutcome": "success" if rc == 0 else "failure",
+                                "eventDetail": "Inventario publicado com erros" if jtype == "ACERVO_INVENTORY" and rc == 2 else f"Exit code {rc}",
+                                "eventOutcome": "success" if rc == 0 else "warning" if jtype == "ACERVO_INVENTORY" and rc == 2 else "failure",
                                 "linkingObjectIdentifier": guess_object_id(jtype, params),
                                 "linkingAgentName": self.cfg.premis_agent or "Gerenciador",
                             },
@@ -321,6 +372,9 @@ class Worker:
                     elif controlled_divergence:
                         self.jobstore.add_log(jid, "Concluído com divergências de fixidez", level="WARN")
                         self.jobstore.set_status(jid, "done")
+                    elif jtype == "ACERVO_INVENTORY" and rc == 2:
+                        self.jobstore.add_log(jid, "Inventario publicado com erros; consulte cobertura e ocorrencias no SQLite.", level="WARN")
+                        self.jobstore.set_status(jid, "error", error_msg="Inventario publicado com erros")
                     else:
                         self.jobstore.add_log(jid, f"Erro (rc={rc})", level="ERROR")
                         # usa stderr resumido como mensagem de erro, se houver
@@ -337,6 +391,8 @@ class Worker:
                         self.jobstore.set_status(jid, "error", error_msg=str(e)[:500])
             finally:
                 with self._control:
+                    self._backup_requests.pop(jid, None)
+                    self._backup_auto_resume.discard(jid)
                     self._process = None
                     self._active_job_id = None
 
@@ -369,9 +425,20 @@ class Worker:
             else:
                 write_json(snapshot_path, snapshot)
             params = dict(params, config=str(snapshot_path))
+            from scripts.backup_runtime import graceful_only, job_control_path
+            with self._control:
+                if graceful_only(snapshot) and job_id not in self._backup_requests:
+                    job_control_path(params, job_id).unlink(missing_ok=True)
+        if job_type == "ACERVO_INVENTORY":
+            from scripts.inventory.engine import control_operation
+            from scripts.inventory.storage import identifier
+            operation = identifier(params.get("id_operacao"))
+            params = dict(params, id_operacao=operation)
+            self.jobstore.update_params(job_id, {"id_operacao": operation})
+            control_operation(params["banco"], operation, "resume")
         script_name, arg_builder = self._scripts[job_type]
         args = arg_builder(params, self.cfg)  # builder recebe (params, cfg)
-        if job_type in ("BACKUP_PLAN", "BACKUP_VERIFY"):
+        if job_type in ("BACKUP_PLAN", "BACKUP_VERIFY", "ACERVO_INVENTORY"):
             args += ["--job-id", job_id]
         cmd = [sys.executable, str(Path(self.cfg.scripts_dir) / script_name)] + args
 
@@ -410,10 +477,14 @@ class Worker:
                 self._process = WorkerProcess(
                     cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                     text=True, bufsize=1,
+                    **({"encoding": "utf-8", "errors": "replace"} if job_type == "ACERVO_INVENTORY" else {}),
                 )
                 proc = self._process.process
                 if self._pause_event.is_set():
-                    self._process.pause()
+                    if job_id in self._backup_requests:
+                        pass
+                    elif not self._inventory_control("pause"):
+                        self._process.pause()
         except FileNotFoundError as e:
             msg = f"Falha ao iniciar processo: {e}"
             self.jobstore.add_log(job_id, msg, level="ERROR")
@@ -443,8 +514,14 @@ class Worker:
         t_out.start()
         t_err.start()
 
-        # aguarda fim do processo
-        proc.wait()
+        # Publica também o último lote enquanto o subprocesso trabalha sem
+        # emitir novas linhas (por exemplo, copiando um arquivo grande).
+        while True:
+            try:
+                proc.wait(timeout=0.5)
+                break
+            except subprocess.TimeoutExpired:
+                _flush_logs(force=True)
         t_out.join()
         t_err.join()
         _flush_logs(force=True)
@@ -459,7 +536,64 @@ class Worker:
 
         return rc, out_tail, err_tail
 
+    def _stop_paused_backup(self, job_id):
+        from scripts.backup_runtime import update_job_state, RepositoryLock, job_destination
+        job = next(item for item in self.list_jobs() if item["_id"] == job_id)
+        with RepositoryLock(job_destination("BACKUP_PLAN", job["params"])):
+            update_job_state("BACKUP_PLAN", job["params"], job_id, "STOPPED")
+        self.jobstore.set_status(job_id, "stopped")
+        self._backup_paused_job = None
+        self._pause_event.clear()
+
+    def graceful_backup_pending(self):
+        return bool(self._backup_requests)
+
+    def _request_graceful_backup(self, action):
+        if not self._active_job_id:
+            return False
+        job = next((item for item in self.list_jobs() if item["_id"] == self._active_job_id), None)
+        if not job or job["job_type"] != "BACKUP_PLAN":
+            return False
+        from scripts.backup_runtime import freeze_plan, graceful_only, job_control_path
+        from scripts.backup_common import write_json
+        plan = job["params"].get("plan_snapshot") or freeze_plan(job["params"]["config"])
+        if not graceful_only(plan):
+            return False
+        # Um arquivo de comando por job, escrito apenas quando o usuario controla.
+        write_json(job_control_path(job["params"], job["_id"]), {"action": action})
+        self._backup_requests[job["_id"]] = action
+        if action == "restart":
+            self._stop_event.clear()
+        if action == "pause":
+            self._backup_paused_job = job["_id"]
+        else:
+            self._backup_paused_job = None
+            self._backup_auto_resume.discard(job["_id"])
+        self.jobstore.add_log(job["_id"], "Controle solicitado: " + action + "; aguardando concluir o arquivo atual e confirmar checkpoint seguro.")
+        return True
+
+    def _inventory_control(self, action):
+        if not self._active_job_id:
+            return False
+        job = next((item for item in self.list_jobs() if item["_id"] == self._active_job_id), None)
+        if not job or job["job_type"] != "ACERVO_INVENTORY":
+            return False
+        try:
+            from scripts.inventory.engine import control_operation, mark_interrupted
+            operation = job["params"].get("id_operacao")
+            if operation:
+                control_operation(job["params"]["banco"], operation, action)
+                if action in ("stop", "cancel"):
+                    mark_interrupted(job["params"]["banco"], operation, canceled=action == "cancel")
+        except Exception as exc:
+            self.jobstore.add_log(job["_id"], f"Controle do inventario: {exc}", level="WARN")
+            if action in ("pause", "resume"):
+                raise
+        return True
+
     def _backup_state(self, status):
+        if self._inventory_control({"PAUSED": "pause", "RUNNING": "resume", "STOPPED": "stop", "CANCELED": "cancel"}[status]):
+            return
         if not self._active_job_id:
             return
         job = next((item for item in self.list_jobs() if item["_id"] == self._active_job_id), None)

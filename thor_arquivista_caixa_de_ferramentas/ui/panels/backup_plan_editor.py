@@ -26,16 +26,17 @@ def create_panel(app, enqueue_cb):
     algo = StringVar(value="sha256")
     ignore_hidden = IntVar(value=1)
     follow_symlinks = IntVar(value=0)
+    disable_abrupt_recovery = IntVar(value=0)
     status = StringVar(value="Crie um plano novo ou abra um JSON existente.")
 
     path_row = ttk.Frame(page)
     path_row.pack(fill=X, pady=4)
     ttk.Label(path_row, text="Arquivo JSON").pack(side=LEFT, padx=4)
     ttk.Entry(path_row, textvariable=plan_path).pack(side=LEFT, fill=X, expand=True)
-    ttk.Button(path_row, text="Novo", bootstyle=SECONDARY, command=lambda: _new_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status)).pack(side=LEFT, padx=3)
-    ttk.Button(path_row, text="Abrir...", command=lambda: _ask_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status)).pack(side=LEFT, padx=3)
-    ttk.Button(path_row, text="Salvar", bootstyle=SUCCESS, command=lambda: _save_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status, page, save_as=False)).pack(side=LEFT, padx=3)
-    ttk.Button(path_row, text="Salvar como...", bootstyle=INFO, command=lambda: _save_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status, page, save_as=True)).pack(side=LEFT, padx=3)
+    ttk.Button(path_row, text="Novo", bootstyle=SECONDARY, command=lambda: _new_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status, disable_abrupt_recovery=disable_abrupt_recovery)).pack(side=LEFT, padx=3)
+    ttk.Button(path_row, text="Abrir...", command=lambda: _ask_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status, disable_abrupt_recovery=disable_abrupt_recovery)).pack(side=LEFT, padx=3)
+    ttk.Button(path_row, text="Salvar", bootstyle=SUCCESS, command=lambda: _save_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status, page, save_as=False, disable_abrupt_recovery=disable_abrupt_recovery)).pack(side=LEFT, padx=3)
+    ttk.Button(path_row, text="Salvar como...", bootstyle=INFO, command=lambda: _save_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status, page, save_as=True, disable_abrupt_recovery=disable_abrupt_recovery)).pack(side=LEFT, padx=3)
 
     form = ttk.Frame(page)
     form.pack(fill=X, pady=4)
@@ -48,12 +49,14 @@ def create_panel(app, enqueue_cb):
     ttk.Combobox(form, textvariable=algo, values=["sha256", "sha512", "md5"], width=12, state="readonly").grid(row=1, column=1, sticky="w", padx=4, pady=3)
     ttk.Checkbutton(form, text="Ignorar ocultos", variable=ignore_hidden).grid(row=1, column=2, sticky="w", padx=4, pady=3)
     ttk.Checkbutton(form, text="Seguir symlinks", variable=follow_symlinks).grid(row=1, column=3, sticky="w", padx=4, pady=3)
+    ttk.Checkbutton(form, text="Desabilitar proteção contra interrupção abrupta (checkpoint só em pausa/parada segura)", variable=disable_abrupt_recovery).grid(row=2, column=0, columnspan=5, sticky="w", padx=4, pady=3)
+    ttk.Label(form, text="Ativado: não cria JSON por operação. Pausa/parada aguardam o arquivo atual; queda de energia ou encerramento forçado exige reinício.").grid(row=3, column=0, columnspan=5, sticky="w", padx=4)
     form.grid_columnconfigure(1, weight=1)
     form.grid_columnconfigure(3, weight=2)
 
     ttk.Label(page, text="Cada nome de origem cria uma pasta no destino e uma pasta em thor-backup/manifests/.").pack(fill=X, pady=4)
 
-    sources_box = ttk.LabelFrame(page, text="Origens")
+    sources_box = ttk.Labelframe(page, text="Origens")
     sources_box.pack(fill=BOTH, expand=True, pady=6)
 
     source_actions = ttk.Frame(sources_box)
@@ -71,8 +74,8 @@ def create_panel(app, enqueue_cb):
 
     actions = ttk.Frame(page)
     actions.pack(fill=X, pady=6)
-    ttk.Button(actions, text="Pré-visualizar JSON", bootstyle=SECONDARY, command=lambda: _preview_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status)).pack(side=LEFT, padx=4)
-    ttk.Button(actions, text="Validar plano", bootstyle=INFO, command=lambda: _validate_editor(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status)).pack(side=LEFT, padx=4)
+    ttk.Button(actions, text="Pré-visualizar JSON", bootstyle=SECONDARY, command=lambda: _preview_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status, disable_abrupt_recovery=disable_abrupt_recovery)).pack(side=LEFT, padx=4)
+    ttk.Button(actions, text="Validar plano", bootstyle=INFO, command=lambda: _validate_editor(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status, disable_abrupt_recovery=disable_abrupt_recovery)).pack(side=LEFT, padx=4)
     ttk.Label(actions, textvariable=status, bootstyle=SECONDARY).pack(side=LEFT, padx=12)
 
     body = ttk.Frame(page)
@@ -83,7 +86,7 @@ def create_panel(app, enqueue_cb):
     scroll.pack(side=RIGHT, fill=Y)
     output.configure(yscrollcommand=scroll.set)
 
-    _preview_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status)
+    _preview_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, sources_tree, output, status, disable_abrupt_recovery=disable_abrupt_recovery)
     return page
 
 
@@ -106,8 +109,8 @@ def _collect_sources(tree) -> list[dict[str, str]]:
     return out
 
 
-def _collect_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree) -> dict:
-    return {
+def _collect_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, disable_abrupt_recovery=None) -> dict:
+    data = {
         "name": backup_name.get().strip(),
         "destination": dest_path.get().strip(),
         "sources": _collect_sources(tree),
@@ -118,8 +121,12 @@ def _collect_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, 
         },
     }
 
+    if disable_abrupt_recovery is not None and disable_abrupt_recovery.get():
+        data["options"]["disable_abrupt_recovery"] = True
+    return data
 
-def _apply_plan(data: dict, plan_file: str, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree) -> None:
+
+def _apply_plan(data: dict, plan_file: str, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, disable_abrupt_recovery=None) -> None:
     backup_name.set(str(data.get("name") or data.get("nome") or Path(plan_file).stem))
     dest_path.set(str(data.get("destination") or data.get("destino") or ""))
     opts = data.get("options") or data.get("opcoes") or {}
@@ -128,6 +135,11 @@ def _apply_plan(data: dict, plan_file: str, backup_name, dest_path, algo, ignore
     algo.set(str(opts.get("algo") or opts.get("algorithm") or "sha256"))
     ignore_hidden.set(1 if bool(opts.get("ignore_hidden") or opts.get("ignorar_ocultos")) else 0)
     follow_symlinks.set(1 if bool(opts.get("follow_symlinks") or opts.get("seguir_symlinks")) else 0)
+    if disable_abrupt_recovery is not None:
+        flag = opts.get("disable_abrupt_recovery", False)
+        if not isinstance(flag, bool):
+            raise ValueError("disable_abrupt_recovery deve ser booleano.")
+        disable_abrupt_recovery.set(int(flag))
 
     tree.delete(*tree.get_children())
     for idx, item in enumerate(_plan_sources(data), 1):
@@ -147,27 +159,29 @@ def _plan_sources(data: dict) -> list:
     return sources if isinstance(sources, list) else []
 
 
-def _new_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status):
+def _new_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status, disable_abrupt_recovery=None):
     plan_path.set("")
     backup_name.set("")
     dest_path.set("")
     algo.set("sha256")
     ignore_hidden.set(1)
     follow_symlinks.set(0)
+    if disable_abrupt_recovery is not None:
+        disable_abrupt_recovery.set(0)
     tree.delete(*tree.get_children())
-    _preview_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status)
+    _preview_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status, disable_abrupt_recovery=disable_abrupt_recovery)
     status.set("Novo plano iniciado.")
 
 
-def _ask_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status):
+def _ask_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status, disable_abrupt_recovery=None):
     p = centered_dialog(filedialog.askopenfilename, parent=tree, title="Selecionar plano de backup", filetypes=[("JSON", "*.json"), ("Todos", "*.*")])
     if not p:
         return
     plan_path.set(p)
     try:
         data = _load_plan(p)
-        _apply_plan(data, p, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree)
-        _preview_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status)
+        _apply_plan(data, p, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, disable_abrupt_recovery=disable_abrupt_recovery)
+        _preview_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status, disable_abrupt_recovery=disable_abrupt_recovery)
         status.set("Plano carregado para edição.")
     except Exception as e:
         status.set(f"Plano inválido: {e}")
@@ -180,9 +194,9 @@ def _ask_dir(var, title, parent=None):
         var.set(p)
 
 
-def _save_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status, page, *, save_as: bool) -> bool:
+def _save_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status, page, *, save_as: bool, disable_abrupt_recovery=None) -> bool:
     try:
-        data = _validate_editor(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status)
+        data = _validate_editor(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status, disable_abrupt_recovery=disable_abrupt_recovery)
     except Exception as e:
         centered_dialog(messagebox.showerror, "Não foi possível salvar o plano", str(e), parent=page)
         return False
@@ -212,9 +226,9 @@ def _save_plan(plan_path, backup_name, dest_path, algo, ignore_hidden, follow_sy
         return False
 
 
-def _validate_editor(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status) -> dict:
+def _validate_editor(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status, disable_abrupt_recovery=None) -> dict:
     output.delete("1.0", END)
-    data = _collect_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree)
+    data = _collect_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, disable_abrupt_recovery=disable_abrupt_recovery)
     problems = []
     if not data["name"]:
         problems.append("Informe o nome do backup.")
@@ -248,8 +262,8 @@ def _validate_editor(backup_name, dest_path, algo, ignore_hidden, follow_symlink
     return data
 
 
-def _preview_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status):
-    data = _collect_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree)
+def _preview_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, output, status, disable_abrupt_recovery=None):
+    data = _collect_plan(backup_name, dest_path, algo, ignore_hidden, follow_symlinks, tree, disable_abrupt_recovery=disable_abrupt_recovery)
     output.delete("1.0", END)
     output.insert(END, json.dumps(data, ensure_ascii=False, indent=2))
     status.set("Pré-visualização atualizada.")

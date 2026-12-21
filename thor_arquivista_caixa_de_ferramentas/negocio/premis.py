@@ -121,6 +121,7 @@ def sort_key(col_idx: int, row: Tuple[str, ...]):
 # ---------------- Ajuda para gerar eventos a partir de jobs ----------------
 
 _JOBTYPE_TO_EVENTTYPE = {
+    "ACERVO_INVENTORY": "message digest calculation",
     "HASH_MANIFEST": "message digest calculation",
     "VERIFY_FIXITY": "fixity check",
     "BUILD_BAG": "packaging",
@@ -137,6 +138,8 @@ def event_type_for_job(job_type: str) -> str:
     return _JOBTYPE_TO_EVENTTYPE.get(job_type, job_type.lower())
 
 def guess_object_id(job_type: str, params: dict) -> str:
+    if job_type == "ACERVO_INVENTORY":
+        return params.get("banco", "")
     if job_type in ("HASH_MANIFEST", "FORMAT_IDENTIFY"):
         return params.get("raiz", "")
     if job_type == "VERIFY_FIXITY":

@@ -26,6 +26,7 @@ def fingerprint(plan):
 def freeze_plan(path):
     path = Path(path).resolve()
     plan = load_plan(path)
+    graceful_only(plan)
     plan["name"] = plan_name(plan, path)
     plan["destination"] = str(destination(plan))
     plan["sources"] = [dict(source, path=str(Path(source["path"]).resolve())) for source in normalize_sources(plan)]
@@ -47,6 +48,20 @@ def job_state_path(job_type, params, job_id):
         name = plan_name(plan, Path(params["config"]))
         return dest / "thor-backup/checkpoints" / f"{name}.state.json"
     return dest / "thor-backup/checkpoints" / f"verify-{job_id}.state.json"
+
+
+
+def graceful_only(plan):
+    opts = plan.get("options") or plan.get("opcoes") or {}
+    flag = opts.get("disable_abrupt_recovery", False)
+    if not isinstance(flag, bool):
+        raise ValueError("disable_abrupt_recovery deve ser booleano.")
+    return flag
+
+
+def job_control_path(params, job_id):
+    state = job_state_path("BACKUP_PLAN", params, job_id)
+    return state.with_name(state.name + ".control-" + str(job_id) + ".json")
 
 
 def update_job_state(job_type, params, job_id, status):
@@ -112,14 +127,16 @@ def replace_file(temporary, target):
 
 
 class BackupTransactions:
-    def __init__(self, destination, algorithm):
+    def __init__(self, destination, algorithm, *, journal=True):
+        self.journal = journal
         self.dest, self.algo = Path(destination), algorithm
         self.tb = self.dest / "thor-backup"
         self.directory = self.tb / "checkpoints/operations"
 
     def mark(self, path, operation, phase):
         operation["phase"] = phase
-        write_json(path, operation)
+        if self.journal:
+            write_json(path, operation)
 
     def validate(self, operation):
         relative = operation["relative"]
@@ -141,7 +158,8 @@ class BackupTransactions:
         actual = digest_file(target, operation["algorithm"]) if target.is_file() else None
         # The process may have stopped immediately after rename and before recording it.
         if operation["phase"] in ("versioned", "published") and actual == expected:
-            self.mark(path, operation, "published")
+            if operation["phase"] != "published":
+                self.mark(path, operation, "published")
             return
         if not temporary.is_file() or digest_file(temporary, operation["algorithm"]) != expected:
             if actual != old:
@@ -207,7 +225,7 @@ class BackupTransactions:
         self.mark(path, operation, "committed")
 
     def recover(self):
-        recovered = []
+        recovered, pending, manifests = [], [], {}
         for path in sorted(self.directory.glob("*.json")):
             operation = read_json(path)
             if operation.get("phase") == "committed":
@@ -215,14 +233,21 @@ class BackupTransactions:
                 continue
             if operation.get("phase") == "aborted":
                 continue
-            target, _, _ = self.validate(operation)
+            self.validate(operation)
             self.install(path, operation)
             if operation["phase"] == "published":
                 algorithm = operation["algorithm"]
-                current = read_source_manifests(self.dest, algorithm)
-                current[operation["relative"]] = operation["expected"]
-                names = {name.split("/", 1)[0] for name in current}
-                write_source_manifests(self.tb / "manifests", current, algorithm, names)
-                self.commit(path, operation)
+                if algorithm not in manifests:
+                    manifests[algorithm] = read_source_manifests(self.dest, algorithm)
+                manifests[algorithm][operation["relative"]] = operation["expected"]
+                pending.append((path, operation))
                 recovered.append(operation)
+        # O diario continua publicado ate TODOS os manifestos estarem duraveis.
+        # Interrupcao entre manifestos ou commits pode repetir esta agregacao.
+        for algorithm, current in manifests.items():
+            names = {op["relative"].split("/", 1)[0] for _, op in pending if op["algorithm"] == algorithm}
+            selected = {key: value for key, value in current.items() if key.split("/", 1)[0] in names}
+            write_source_manifests(self.tb / "manifests", selected, algorithm, names)
+        for path, operation in pending:
+            self.commit(path, operation)
         return recovered

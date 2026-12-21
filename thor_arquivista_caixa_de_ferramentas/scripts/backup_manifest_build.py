@@ -77,7 +77,7 @@ def build_manifest(
         after = src.stat()
         if before != [after.st_size, after.st_mtime_ns, after.st_ctime_ns, after.st_dev, after.st_ino]:
             raise RuntimeError(f"Origem alterada durante a leitura: {src}")
-        if checkpoint:
+        if checkpoint and cached is None:
             checkpoint.save(key, before, entries[key])
         if signatures is not None:
             signatures[str(src)] = before

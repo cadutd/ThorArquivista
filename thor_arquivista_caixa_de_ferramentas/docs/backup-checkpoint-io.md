@@ -1,0 +1,102 @@
+# Backup preservacional: redução de escrita dos checkpoints
+
+Implementação e medição em 21/12/2026, Windows 11 build 26300, Python 3.13.5. Esta alteração reduz a regravação de metadados; não estima a vida útil de um SSD.
+
+## Comportamento
+
+| Informação | Persistência |
+| --- | --- |
+| Estado do job | `<nome>.state.json`, pequeno durante execução; atualização a cada 500 arquivos ou cinco segundos, avaliados entre arquivos. Preparação, falha, pausa segura e conclusão forçam gravação. |
+| Registros por arquivo | `<nome>.progress.sqlite3`, com upsert somente dos registros alterados; commits de até 500 registros ou cinco segundos entre verificações do intervalo. |
+| Cache dos hashes de origem | SQLite existente, com commits em lotes de 500 ou cinco segundos. Hash reutilizado não é gravado novamente. Ao terminar o manifesto de origem, o cache pendente é confirmado antes da cópia. |
+| Diário de operações | JSON individual durável em `checkpoints/operations/`, preservado em cada etapa crítica de cada cópia. |
+| Manifestos atuais | Gerados para as origens alteradas ao terminar a etapa de cópia, na pausa segura por STOP ou na recuperação. O histórico é gerado na conclusão. |
+
+O intervalo é verificado entre arquivos; não existe promessa de salvar a cada cinco segundos durante a leitura/cópia de um único arquivo grande. O progresso da interface continua sendo emitido em tempo real, independentemente da gravação do JSON.
+
+O JSON periódico não carrega mais `rows` e `completed` crescentes: informa o banco de progresso e contadores. Na conclusão essas listas são exportadas uma única vez, mantendo o formato dos relatórios finais. Índice em memória por caminho e contadores incrementais também evitam percorrer todos os registros a cada arquivo.
+
+Os parâmetros de lotes são internos, com padrões de 500 registros e cinco segundos. A classe de cache compartilhada mantém seu padrão anterior de commit por registro para **Gerar Manifesto** e **Verificar Fixidez**; o backup seleciona explicitamente o modo em lotes. A fila e o contrato dos demais jobs permanecem compatíveis.
+
+## Segurança e retomada
+
+Cada arquivo é copiado para temporário, conferido, publicado e registrado duravelmente no diário. A fase `published` permanece recuperável enquanto os manifestos ainda não incorporaram a cópia. Somente depois de gravar todos os manifestos envolvidos o diário avança para `committed`.
+
+Se o processo cair entre a publicação dos arquivos e a gravação dos manifestos, a retomada reconcilia o diário, atualiza os manifestos em conjunto e reconhece as cópias já publicadas. Uma falha entre dois manifestos pode repetir a agregação, sem exigir nova cópia nem criar versões anteriores duplicadas. O mecanismo de recuperação anterior e suas fases críticas foram preservados; não foram desativados `fsync` nem `synchronous=FULL`.
+
+Uma interrupção abrupta pode descartar o lote ainda não confirmado do **cache/progresso**, exigindo novo cálculo ou nova conferência desses itens. Os arquivos já publicados são protegidos pelo diário individual, não pelo lote de progresso. STOP cooperativo e encerramento normal descarregam as pendências. Parar/cancelar pelo Worker pode encerrar o subprocesso; essa situação usa a mesma recuperação após interrupção abrupta.
+
+Durante a execução, os manifestos podem refletir a publicação anterior enquanto novas cópias já estão no destino. **Retome uma execução interrompida antes de verificar ou consumir seus manifestos.** A verificação pelo Thor usa a trava do repositório e não executa simultaneamente com o backup. Não use ferramentas externas para interpretar um repositório ainda em execução como concluído.
+
+Checkpoints JSON anteriores, com `rows` e `completed`, continuam aceitos para retomada e são importados para o armazenamento incremental. Preserve a pasta `thor-backup` inteira, incluindo bancos SQLite e diário; copiar apenas `.state.json` não preserva o checkpoint completo. Não alterne versões antigas e novas do programa em uma execução interrompida.
+
+## Medição antes/depois
+
+Ensaio real com 200 arquivos de 128 bytes, uma origem e destino vazio, todos temporários. A instrumentação contou gravações feitas pela aplicação e somou os tamanhos dos arquivos produzidos por cada gravação. Dados: [JSON do ensaio](backup-checkpoint-io-benchmark.json).
+
+| Métrica | Antes | Depois |
+| --- | ---: | ---: |
+| Gravações do JSON de estado | 402 | 2 |
+| Bytes acumulados do JSON de estado | 18.391.847 | 91.918 |
+| Chamadas de publicação de manifestos atuais/históricos | 202 | 2 |
+| Bytes acumulados dos manifestos nessas chamadas | 1.537.500 | 30.000 |
+| Gravações das fases do diário | 1.200 | 1.200 |
+
+O novo banco de progresso ficou com 98.304 bytes. Contagens do ensaio podem variar por duração: intervalos de tempo e pausas acrescentam checkpoints. As duas publicações de manifestos correspondem ao conjunto atual e ao conjunto histórico. A criação dos manifestos vazios de preparação não entra nessa contagem.
+
+Esses bytes **não são** gravações físicas de NAND, total de I/O do sistema nem medição de TBW. Não incluem journal interno do SQLite, metadados do sistema de arquivos, cópia dos dados ou persistência dos logs do Worker. A redução comprovada é da repetição de JSONs/manifestos completos. O diário individual permanece deliberadamente durável.
+
+Reprodução da versão otimizada:
+
+```powershell
+python -B tools/benchmark_backup_checkpoint_io.py --arquivos 200 --saida tests/reports/backup_io.json
+```
+
+O valor anterior foi coletado antes da alteração, com instrumentação equivalente, no mesmo ambiente. O script atual não executa automaticamente código antigo.
+
+## Verificação
+
+Os sete testes de [test_backup_checkpoint_io.py](../tests/test_backup_checkpoint_io.py) passaram: contagem de gravações, commits por quantidade/tempo, compatibilidade JSON anterior, falha entre manifestos de duas origens, falha de commit e encerramento abrupto real com `os._exit` antes de materializar o manifesto. Esse último confirma retomada sem recópia e preservação de uma única versão anterior.
+
+Os 20 testes de ciclo de vida e recuperação existentes também passaram na execução inicial da alteração. A regressão completa executou **255 testes em 104,291 s: 253 aprovados, zero falhas/erros e dois SKIPs** (symlink indisponível e cenário exclusivo do Linux). Resultados constam no [catálogo funcional](testes-funcionais/README.md) e no relatório regenerável `tests/reports/backup_tests_report.html`.
+
+```powershell
+python -B -m unittest discover -s tests -p test_backup_checkpoint_io.py -v
+python -B tests/run_backup_tests_html.py
+```
+
+Falha de disco cheio é injetada; não houve ensaio de interrupção elétrica real nem medição SMART/TBW. Nenhum acervo de produção foi usado.
+
+## Modo opcional sem proteção contra interrupção abrupta
+
+No **Editar Plano de Backup**, marque **Desabilitar proteção contra interrupção abrupta (checkpoint só em pausa/parada segura)**. Salve o plano e enfileire um **novo job**: o Worker mantém o plano congelado dos jobs já existentes.
+
+No JSON, a configuração equivalente é:
+
+```json
+"options": {
+  "algo": "sha256",
+  "disable_abrupt_recovery": true
+}
+```
+
+O padrão é `false` ou opção ausente: a proteção descrita nas seções anteriores permanece ativa. Somente booleanos JSON são aceitos; `"true"` e `"false"` como textos são recusados.
+
+Com a opção em `true`:
+
+- Não são criados JSONs individuais em `checkpoints/operations`, nem bancos periódicos de cache de hashes/progresso para essa execução. Os registros por arquivo ficam em memória até um ponto seguro.
+- **Pausar**, **Parar** e **Cancelar** solicitam uma interrupção cooperativa. O arquivo atual termina de ser copiado, conferido e publicado; os manifestos pendentes são gravados e um checkpoint único incorpora os registros concluídos. O job só muda para pausado/parado/cancelado após confirmação. Pode ser necessário aguardar um arquivo grande.
+- **Retomar** abre outro subprocesso e mantém o mesmo identificador da execução. Os hashes das origens são recalculados e o destino é conferido; arquivos já incorporados ao manifesto não precisam ser copiados novamente.
+- **Reiniciar** aguarda o mesmo ponto seguro e inicia uma nova execução incremental, com novo identificador. Um pedido de retomada recebido enquanto a pausa ainda está sendo preparada é mantido até a confirmação.
+- O fechamento normal da janela principal também aguarda a parada segura. Não force o encerramento enquanto ela informa que está aguardando o arquivo atual.
+- A conclusão mantém seu relatório normal. Um JSON pequeno de **estado** é gravado na preparação e em falhas; ele não representa checkpoint recuperável. `safe_checkpoint=true` identifica exclusivamente uma pausa/parada/cancelamento confirmado. Ao retomar, esse indicador é invalidado antes de modificar novos arquivos.
+
+Queda de energia, término pelo Gerenciador de Tarefas ou falha no meio da publicação **não têm recuperação automática garantida** neste modo. O programa recusa apresentar um estado `RUNNING`/`FAILED` sem confirmação como checkpoint seguro. Use **Reiniciar** e confira o repositório; temporários ou versões deixados pela interrupção podem exigir análise manual. A verificação de hashes da cópia, o versionamento e a trava do repositório continuam ativos.
+
+Arquivos de operações e bancos de execuções anteriores não são apagados por essa opção. Diários protegidos anteriores ainda são reconciliados antes de iniciar a execução seguinte. A opção evita novos arquivos por operação; não faz limpeza do histórico existente.
+
+A comunicação de controle usa um único arquivo de comando por job, escrito apenas ao acionar os controles, fora da pasta `operations`. Checkpoint de pausa/parada e relatórios permanecem na estrutura `thor-backup`; preserve essa estrutura inteira ao transportar o backup.
+
+Os onze testes de [test_backup_graceful_mode.py](../tests/test_backup_graceful_mode.py) cobrem ausência de arquivos por operação, pause/stop/cancel/restart reais, retomada sem recópias, pedido de retomada durante pausa pendente, checkpoint recusado após `os._exit`, opção booleana, editor Tk real e espera da janela principal. O modo protegido mantém os testes anteriores de recuperação abrupta.
+
+Validação do modo opcional em 21/12/2026, Windows 11/Python 3.13.5: **266 testes em 109,069 s, 264 aprovados, zero falhas/erros e dois SKIPs**. Após serializar a preparação do arquivo de controle com os pedidos do Worker, os onze testes novos e os vinte testes de ciclo de vida foram executados novamente. O teste antigo de cancelamento/retomada passou a usar uma barreira explícita em RUNNING, sem depender de observar um estado transitório rápido.

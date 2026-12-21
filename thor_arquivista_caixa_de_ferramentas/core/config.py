@@ -51,6 +51,11 @@ class AppConfig:
     premis_agent: str = "Gerenciador de Arquivos — Orquestração"
     jobstore_path: str = "./jobs_db.json"
     ui_theme: str = "flatly"
+    inventory_dir: str = "./inventarios"
+    inventory_block_mib: int = 1
+    inventory_batch: int = 500
+    inventory_retries: int = 1
+    inventory_read_limit_mib_s: float = 0
 
     # Caminho do arquivo de configuração carregado
     path: Path = field(default_factory=lambda: Path("./config.json"))
@@ -67,6 +72,7 @@ class AppConfig:
         cfg.premis_agent = os.getenv("PREMIS_AGENT", cfg.premis_agent)
         cfg.jobstore_path = os.getenv("JOBSTORE_PATH", cfg.jobstore_path)
         cfg.ui_theme = os.getenv("UI_THEME", cfg.ui_theme)
+        cfg.inventory_dir = os.getenv("INVENTORY_DIR", cfg.inventory_dir)
         return cfg
 
     # -----------------------------

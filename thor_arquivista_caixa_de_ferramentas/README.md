@@ -19,6 +19,7 @@ O aplicativo usa Tkinter com `ttkbootstrap`, executa tarefas em fila local e gra
 - [Tarefas > Gerar Pacote BagIt](#tarefas--gerar-pacote-bagit)
 - [Tarefas > Validar Pacote BagIt](#tarefas--validar-pacote-bagit)
 - [Tarefas > Copiar](#tarefas--copiar)
+- [Tarefas > Inventário de Acervos Digitais](#tarefas--inventário-de-acervos-digitais)
 - [Tarefas > Backup Preservacional](#tarefas--backup-preservacional)
 - [Tarefas > Editar Plano de Backup](#tarefas--editar-plano-de-backup)
 - [Tarefas > Duplicatas > Análise de Duplicatas](#tarefas--duplicatas--análise-de-duplicatas)
@@ -383,11 +384,19 @@ identificados pelo checkpoint e removidos na retomada. Arquivos extras no destin
 são preservados e relacionados no relatório; esta função não faz espelhamento
 com exclusão. Origem e destinos, ou destinos entre si, não podem se sobrepor.
 
+### Tarefas > Inventário de Acervos Digitais
+
+Cria uma base SQLite persistente de metadados e SHA-256 completo, com varias raizes, coleta completa/incremental/verificacao, staging e publicacao atomica. O storage e somente leitura e o banco fica em disco local fora das raizes.
+
+A consulta e paginada e funciona sem conectar a origem, assim como CSV completo/legado e copia portatil SQLite. Hashes reutilizados conservam a data real de calculo. Cobertura parcial e falhas ficam explicitas; nao ha exclusao ou tratamento de duplicatas neste modulo.
+
+Veja o [manual do inventario e contrato SQL](docs/inventario/README.md), [validacao/benchmark](docs/inventario/validacao.md) e [especificacao 1.0](docs/especificacoes/Thor_Especificacao_Inventario_Acervos_Digitais_v1.0.md).
+
 ### Tarefas > Backup Preservacional
 
 Script usado: `scripts/backup_plan.py`
 
-Executa um backup preservacional incremental com uma pasta de arquivos para cada origem e controle centralizado em `thor-backup/`. Cada origem possui seu próprio `manifest-<algoritmo>.txt`, com caminhos relativos à pasta correspondente no destino. Esses manifestos são a fonte de verdade do incremental; SQLite é usado apenas como cache de hashes para retomada.
+Executa um backup preservacional incremental com uma pasta de arquivos para cada origem e controle centralizado em `thor-backup/`. Cada origem possui seu próprio `manifest-<algoritmo>.txt`, com caminhos relativos à pasta correspondente no destino. Esses manifestos são a fonte de verdade do incremental; SQLite mantém o cache de hashes e os registros incrementais de progresso para retomada.
 
 Campos e ações principais:
 
@@ -398,6 +407,8 @@ Campos e ações principais:
 - **Executar**: enfileira `BACKUP_PLAN`.
 - **Verificar integridade**: enfileira `BACKUP_VERIFY`, que encontra os manifestos por origem e identifica seus algoritmos automaticamente.
 - **Histórico**: lista checkpoints, relatórios, manifestos atuais e históricos.
+
+No **Controle do Worker**, selecione o job para acompanhar o log em tempo real. A etapa de cópia informa o arquivo em processamento, a confirmação após verificação e o percentual de arquivos processados e restantes. Exemplo: `Backup 50%: processados 1/2; faltam 1 (50%)`. O percentual inclui a conferência dos arquivos inalterados; mede quantidade de arquivos, não bytes nem tempo estimado. Arquivos grandes só avançam o percentual após concluir a cópia e a verificação.
 
 #### Backup incremental a partir da segunda execução
 
@@ -414,9 +425,19 @@ A partir da segunda execução, basta executar novamente o plano usando o mesmo 
 
 A cópia é incremental por arquivo. Uma nova execução recalcula os hashes; a retomada reutiliza hashes de origens inalteradas e confere o conteúdo no destino.
 
+#### Checkpoint somente em pausa ou parada segura
+
+No editor do plano, marque **Desabilitar proteção contra interrupção abrupta** para não criar JSONs por operação em `checkpoints/operations`. A opção fica em `options.disable_abrupt_recovery: true`; o padrão é `false`, mantendo a proteção atual.
+
+Nesse modo, o Worker aguarda a cópia e a verificação do arquivo atual antes de confirmar pausa/parada e gravar um checkpoint para retomada. Não há checkpoints periódicos por arquivo nem cache SQLite de origem/progresso. O JSON de estado continua informando a execução; apenas uma pausa/parada segura o torna retomável. Queda de energia ou encerramento forçado exige reiniciar e conferir o repositório, sem garantia de recuperação automática. O fechamento normal do Thor também aguarda o ponto seguro.
+
+Salve o plano e enfileire **um novo job** para aplicar a opção: jobs existentes mantêm a cópia imutável do plano. Arquivos de operações anteriores permanecem preservados. Veja [detalhes e parâmetros](docs/backup-checkpoint-io.md#modo-opcional-sem-proteção-contra-interrupção-abrupta).
+
 #### Atualização dos manifestos
 
-Cada origem possui um manifesto independente, com caminhos relativos à sua pasta no destino. Depois de copiar e conferir o hash de um arquivo novo ou alterado, a função grava os manifestos atuais com a nova entrada ou o hash atualizado, mantendo os demais registros. A gravação usa um arquivo temporário, substituído após a escrita.
+Cada origem possui um manifesto independente, com caminhos relativos à sua pasta no destino. Cada cópia conferida fica protegida pelo diário durável de operações. Os manifestos das origens alteradas são materializados ao terminar a etapa de cópia, na pausa segura por STOP ou durante a recuperação, usando arquivo temporário e substituição. Eles não são regravados após cada arquivo. Após interrupção, retome o backup para reconciliar o diário antes de verificar ou consumir os manifestos.
+
+O JSON de estado permanece pequeno durante a execução; os registros por arquivo são persistidos no SQLite em lotes de 500 ou ao atingir cinco segundos entre arquivos, além dos limites de encerramento. A conclusão mantém o relatório completo no JSON uma única vez. Detalhes e medição: [redução de escrita dos checkpoints](docs/backup-checkpoint-io.md).
 
 Por exemplo, ao adicionar `D:/Acervo/Documentos/contratos/novo.pdf` antes da segunda execução, o incremental cria:
 
@@ -730,6 +751,7 @@ A interface gráfica usa estes scripts:
 | Gerar Pacote BagIt | `scripts/build_bag.py` |
 | Validar Pacote BagIt | `scripts/validate_bag.py` |
 | Copiar | `scripts/replicate_storage.py` |
+| Inventário de Acervos Digitais | `scripts/inventory_acervos.py` |
 | Backup Preservacional | `scripts/backup_plan.py` |
 | Backup Preservacional > Verificar integridade | `scripts/backup_verify.py` |
 | Editar Plano de Backup | nenhum script direto; cria/edita JSON |

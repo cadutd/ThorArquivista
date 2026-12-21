@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 import shutil
@@ -32,12 +33,17 @@ from backup_common import (
     iter_files,
     utc_now,
 )
+try:
+    from .backup_progress import BackupProgress, BATCH_SIZE, FLUSH_SECONDS
+except ImportError:
+    from backup_progress import BackupProgress, BATCH_SIZE, FLUSH_SECONDS
+
 from backup_manifest_build import build_manifest
 from backup_manifest_diff import diff_manifests
 try:
-    from .backup_runtime import BackupTransactions, RepositoryLock, fingerprint, PAUSED_EXIT
+    from .backup_runtime import BackupTransactions, RepositoryLock, fingerprint, PAUSED_EXIT, graceful_only
 except ImportError:
-    from backup_runtime import BackupTransactions, RepositoryLock, fingerprint, PAUSED_EXIT
+    from backup_runtime import BackupTransactions, RepositoryLock, fingerprint, PAUSED_EXIT, graceful_only
 try:
     from .manifest_checkpoint import ManifestCheckpoint, signature
 except ImportError:
@@ -54,8 +60,8 @@ def progress_marks(total: int) -> list[tuple[int, int]]:
 
 def emit_progress(done: int, total: int, marks: list[tuple[int, int]], next_mark: int, label: str) -> int:
     while next_mark < len(marks) and done >= marks[next_mark][0]:
-        percent = marks[next_mark][1]
-        print(f"[INFO] {label} {percent}%: processados {done}/{total}; faltam {total - done}")
+        percent = 100 * done / total if total else 100.0
+        print(f"[INFO] {label} {percent:g}%: processados {done}/{total}; faltam {total - done} ({100 - percent:g}%)", flush=True)
         next_mark += 1
     return next_mark
 
@@ -83,6 +89,7 @@ class BackupRunner:
         self.algo = str(self.opts.get("algo") or self.opts.get("algorithm") or "sha256").lower()
         self.ignore_hidden = bool(self.opts.get("ignore_hidden") or self.opts.get("ignorar_ocultos"))
         self.follow_symlinks = bool(self.opts.get("follow_symlinks") or self.opts.get("seguir_symlinks"))
+        self.disable_abrupt_recovery = graceful_only(self.plan)
         self.resume = resume
         self.job_id = job_id
         self.progress = progress
@@ -98,25 +105,40 @@ class BackupRunner:
         self.report_rows: list[dict[str, Any]] = []
         self.completed: set[str] = set()
         self.prepared = False
-        self.transactions = BackupTransactions(self.dest, self.algo)
+        self.transactions = BackupTransactions(self.dest, self.algo, journal=not self.disable_abrupt_recovery)
+        self.control_path = self.state_path.with_name(self.state_path.name + ".control-" + str(job_id) + ".json")
         self.source_signatures = {}
         self.hashes = None
+        self.progress_db = None
+        self.row_indices = {}
+        self.counts = {key: 0 for key in ("new", "changed", "same", "removed", "copied", "versioned", "failed")}
+        self.state_pending = 0
+        self.state_saved_at = time.monotonic()
+        self.manifest_entries = None
+        self.dirty_roots, self.pending_operations = set(), []
 
     def emit(self, event_type: str, detail: str, outcome: str = "success") -> None:
         append_premis(self.premis_log, event_type, str(self.dest), detail, outcome, self.agent)
 
     def log(self, msg: str) -> None:
         if self.progress:
-            print(msg)
+            print(msg, flush=True)
 
-    def save_state(self, status: str, extra: dict[str, Any] | None = None) -> None:
+    def save_state(self, status: str, extra: dict[str, Any] | None = None, *, force=True) -> None:
+        if self.disable_abrupt_recovery and not force:
+            return
+        if not force:
+            self.state_pending += 1
+            if self.state_pending < BATCH_SIZE and time.monotonic() - self.state_saved_at < FLUSH_SECONDS:
+                return
+        if self.progress_db:
+            self.progress_db.flush(force=True)
         self.state.update(
             {
                 "backup": self.name,
                 "operation": "BACKUP_PLAN",
                 "job_id": self.job_id,
                 "plan_fingerprint": fingerprint(self.plan),
-                "rows": self.report_rows,
                 "run_id": self.run_id,
                 "status": status,
                 "destination": str(self.dest),
@@ -125,41 +147,85 @@ class BackupRunner:
                 "sources": self.sources,
                 "manifests": {s["name"]: str(source_manifest_path(self.dest, s["name"], self.algo)) for s in self.sources},
                 "updated_at": utc_now(),
-                "completed": sorted(self.completed),
                 "summary": self.summary(),
             }
         )
+        # As listas crescentes ficam em linhas SQLite, nao no JSON periodico.
+        self.state.pop("rows", None)
+        self.state.pop("completed", None)
+        if self.disable_abrupt_recovery:
+            self.state.pop("progress_database", None)
+            self.state["safe_checkpoint"] = status in ("PAUSED", "STOPPED", "CANCELED")
+            self.state["disable_abrupt_recovery"] = True
+        else:
+            self.state["progress_database"] = str(self.tb / "checkpoints" / (self.name + ".progress.sqlite3"))
+        if status == "COMPLETED" or (self.disable_abrupt_recovery and self.state["safe_checkpoint"]):
+            self.state.update(rows=self.report_rows, completed=sorted(self.completed))
         if extra:
             self.state.update(extra)
         write_json(self.state_path, self.state)
+        self.state_pending, self.state_saved_at = 0, time.monotonic()
 
-    def record_row(self, row):
-        for index, previous in enumerate(self.report_rows):
-            if previous.get("path") == row["path"]:
-                if (self.resume and row["status"] == "same" and previous.get("status") in ("new", "changed")
-                        and previous.get("digest_after") == row.get("digest_after")):
-                    return
-                self.report_rows[index] = row
+    def record_row(self, row, *, persist=True):
+        index = self.row_indices.get(row["path"])
+        if index is not None:
+            previous = self.report_rows[index]
+            if (self.resume and row["status"] == "same" and previous.get("status") in ("new", "changed")
+                    and previous.get("digest_after") == row.get("digest_after")):
                 return
-        self.report_rows.append(row)
+            self.count_row(previous, -1)
+            self.report_rows[index] = row
+        else:
+            self.row_indices[row["path"]] = len(self.report_rows)
+            self.report_rows.append(row)
+        self.count_row(row, 1)
+        if self.progress_db and persist:
+            self.progress_db.save(row)
+
+    def count_row(self, row, delta):
+        status = row["status"]
+        if status in self.counts:
+            self.counts[status] += delta
+        if status in ("new", "changed"):
+            self.counts["copied"] += delta
+        if status == "changed" and row.get("version_path"):
+            self.counts["versioned"] += delta
+
+    def flush_manifests(self, *, force=False):
+        # O diario publicado e duravel. Materializar so em limites seguros
+        # evita reescrever um manifesto crescente a cada lote de arquivos.
+        if not self.pending_operations or not force:
+            return
+        entries = {key: value for key, value in self.manifest_entries.items()
+                   if key.split("/", 1)[0] in self.dirty_roots}
+        write_source_manifests(self.manifests_dir, entries, self.algo, self.dirty_roots)
+        for path, operation in self.pending_operations:
+            self.transactions.commit(path, operation)
+        self.pending_operations.clear()
+        self.dirty_roots.clear()
 
     def check_stop(self):
+        if self.disable_abrupt_recovery and self.control_path.exists():
+            request = read_json(self.control_path)
+            action = request.get("action")
+            if action in ("pause", "stop", "cancel", "restart"):
+                self.flush_manifests(force=True)
+                status = {"pause": "PAUSED", "stop": "STOPPED", "cancel": "CANCELED", "restart": "STOPPED"}[action]
+                self.save_state(status)
+                self.emit("BACKUP_" + status, "Checkpoint seguro solicitado pelo Worker.", "warning")
+                raise StopRequested()
+        if self.hashes:
+            self.hashes.flush()
         if self.stop_path.exists():
+            if self.hashes:
+                self.hashes.flush(force=True)
+            self.flush_manifests(force=True)
             self.save_state("PAUSED")
             self.emit("BACKUP_PAUSED", "Parada segura solicitada por marcador STOP.", "warning")
             raise StopRequested()
 
     def summary(self) -> dict[str, int]:
-        out = {"new": 0, "changed": 0, "same": 0, "removed": 0, "copied": 0, "versioned": 0, "failed": 0}
-        for row in self.report_rows:
-            st = row.get("status")
-            if st in out:
-                out[st] += 1
-            if st in ("new", "changed"):
-                out["copied"] += 1
-            if st == "changed":
-                out["versioned"] += int(bool(row.get("version_path")))
-        return out
+        return dict(self.counts)
 
     def prepare(self) -> None:
         if self.algo not in hashlib.algorithms_available:
@@ -172,6 +238,8 @@ class BackupRunner:
         if self.resume and not checkpoint and self.job_id:
             self.resume = False  # Job parado ainda na fila, antes de criar checkpoint.
         if self.resume:
+            if self.disable_abrupt_recovery and not checkpoint.get("safe_checkpoint"):
+                raise RuntimeError("Sem checkpoint seguro: este plano desabilita recuperacao abrupta. Reinicie o backup.")
             if not checkpoint:
                 raise RuntimeError(f"Checkpoint não encontrado para retomada: {self.state_path}")
             if self.job_id and checkpoint.get("job_id") not in (None, self.job_id):
@@ -186,18 +254,29 @@ class BackupRunner:
                 if not Path(path).is_file():
                     raise RuntimeError(f"Manifesto do checkpoint não existe: {path}")
         ensure_repository(self.dest, self.algo, self.sources)
-        recovered = self.transactions.recover()
+        # Reconcilia diarios de execucoes protegidas anteriores sem gerar novos.
+        recovered = BackupTransactions(self.dest, self.algo).recover()
         self.prepared = True
         if self.resume:
             self.state = checkpoint
             self.run_id = checkpoint["run_id"]
-            self.report_rows = list(checkpoint.get("rows", []))
+            self.report_rows = []
             self.completed = set(str(x) for x in self.state.get("completed", []))
             self.emit("BACKUP_RESUMED", f"Retomada com {len(self.completed)} arquivo(s) concluído(s).")
         else:
             self.state = {}
             self.completed = set()
             self.emit("BACKUP_STARTED", f"Backup iniciado pelo plano {self.config_path}.")
+        if not self.disable_abrupt_recovery:
+            self.progress_db = BackupProgress(self.tb / "checkpoints" / (self.name + ".progress.sqlite3"),
+                                              self.run_id, fingerprint(self.plan))
+        if self.resume:
+            # Importa checkpoints anteriores sem apagar a evidencia original.
+            for row in checkpoint.get("rows", []):
+                self.record_row(row)
+            for row in self.progress_db.rows() if self.progress_db else []:
+                self.record_row(row, persist=False)
+            self.completed.update(row["path"] for row in self.report_rows if row["status"] in ("new", "changed", "same"))
         for operation in recovered:
             if operation["execution"] == self.run_id:
                 archive = operation.get("archive") or ""
@@ -211,6 +290,9 @@ class BackupRunner:
             self.stop_path.unlink(missing_ok=True)
         write_json(self.tb / "configs" / f"{self.name}_{self.run_id}.json", self.plan)
         self.save_state("RUNNING")
+        if self.disable_abrupt_recovery:
+            self.log("[INFO] Protecao contra interrupcao abrupta desabilitada; checkpoint somente em pausa/parada segura.")
+        self.check_stop()
 
     def source_for_payload_path(self, payload_path: str, sources: list[dict[str, str]]) -> Path:
         for source in sources:
@@ -223,19 +305,19 @@ class BackupRunner:
     def apply_changes(self, diff: dict[str, list[str]], source_entries: dict[str, str], sources: list[dict[str, str]]) -> dict[str, str]:
         dest_entries = read_source_manifests(self.dest, self.algo)
         updated = dict(dest_entries)
+        self.manifest_entries = updated
         work = [("same", p) for p in diff["same"]] + [("new", p) for p in diff["new"]] + [("changed", p) for p in diff["changed"]]
         total = len(work)
         marks = progress_marks(total) if total else []
         next_mark = 0
         started_at = time.perf_counter()
         if self.progress:
-            print(f"[INFO] Itens a processar no backup: {total}")
+            print(f"[INFO] Itens a processar no backup: {total} (percentual por arquivos, incluindo conferência dos inalterados)", flush=True)
+            self.log(f"[INFO] Backup {0 if total else 100}%: processados 0/{total}; faltam {total} ({100 if total else 0}%)")
 
         for idx, (status, payload_path) in enumerate(work, 1):
             self.state["pasta_em_processamento"] = payload_path.split("/", 1)[0]
             self.state["ultimo_arquivo_concluido"] = None
-            self.save_state("RUNNING")
-
             try:
                 source_digest = source_entries[payload_path]
                 current = self.dest / payload_path
@@ -248,6 +330,7 @@ class BackupRunner:
                     src = self.source_for_payload_path(payload_path, sources)
                     dst = self.dest / Path(payload_path)
                     old_digest = updated.get(payload_path, "")
+                    self.log(f"[INFO] Copiando: {payload_path}")
                     transaction, operation = self.transactions.apply(
                         src, payload_path, source_digest, old_digest, self.run_id, copy_file)
                     version_path = operation.get("archive") or ""
@@ -270,13 +353,15 @@ class BackupRunner:
                             "version_path": version_path if version_path and Path(version_path).is_relative_to(self.tb / "versoes") else "",
                         }
                     )
-                    write_source_manifests(self.manifests_dir, updated, self.algo, (s["name"] for s in sources))
-                    self.transactions.commit(transaction, operation)
+                    self.dirty_roots.add(payload_path.split("/", 1)[0])
+                    self.pending_operations.append((transaction, operation))
+                    self.flush_manifests()
+                    self.log(f"[INFO] Cópia confirmada e verificada: {payload_path}")
                 self.completed.add(payload_path)
                 self.state["ultimo_arquivo_concluido"] = payload_path
                 if self.progress:
                     next_mark = emit_progress(idx, total, marks, next_mark, "Backup")
-                self.save_state("RUNNING")
+                self.save_state("RUNNING", force=False)
             except Exception as e:
                 self.record_row({"path": payload_path, "status": "failed", "detail": str(e)})
                 self.save_state("FAILED", {"ultimo_erro": str(e)})
@@ -284,6 +369,7 @@ class BackupRunner:
 
             self.check_stop()
 
+        self.flush_manifests(force=True)
         for payload_path in diff["removed"]:
             self.record_row(
                 {
@@ -299,7 +385,7 @@ class BackupRunner:
             avg = elapsed / total if total else 0.0
             print(
                 f"[INFO] Backup finalizado: {total} item(ns) processado(s) em "
-                f"{elapsed:.2f}s; média {avg:.4f}s/item"
+                f"{elapsed:.2f}s; média {avg:.4f}s/item", flush=True
             )
         return updated
 
@@ -310,10 +396,18 @@ class BackupRunner:
             if any(self.dest.glob("manifest-*.txt")):
                 raise ValueError("Destino com estrutura anterior incompatível.")
             with RepositoryLock(self.dest):
-                with ManifestCheckpoint(self.tb / "checkpoints" / (self.name + ".source-hashes"),
-                        {"plan": fingerprint(self.plan)}, resume=self.resume) as hashes:
+                cache = (nullcontext(None) if self.disable_abrupt_recovery else
+                         ManifestCheckpoint(self.tb / "checkpoints" / (self.name + ".source-hashes"),
+                            {"plan": fingerprint(self.plan)}, resume=self.resume,
+                            batch_size=BATCH_SIZE, flush_seconds=FLUSH_SECONDS))
+                with cache as hashes:
                     self.hashes = hashes
-                    return self._run()
+                    try:
+                        return self._run()
+                    finally:
+                        if self.progress_db:
+                            self.progress_db.close()
+                            self.progress_db = None
         except Exception as exc:
             print(f"ERRO: {exc}", file=sys.stderr)
             return 2
@@ -340,6 +434,8 @@ class BackupRunner:
                     checkpoint=self.hashes, signatures=self.source_signatures, stop_check=self.check_stop,
                 )
                 source_entries.update(entries)
+            if self.hashes:
+                self.hashes.flush(force=True)
             previous_entries = read_source_manifests(self.dest, self.algo)
 
             diff = diff_manifests(source_entries, previous_entries)
@@ -358,7 +454,6 @@ class BackupRunner:
             if current_paths != set(source_entries):
                 raise RuntimeError("A seleção da origem mudou durante o backup. Retome para atualizar.")
             names = [s["name"] for s in sources]
-            write_source_manifests(self.manifests_dir, updated_entries, self.algo, names)
             write_source_manifests(history_dir, updated_entries, self.algo, names)
 
             elapsed = time.perf_counter() - started_at
@@ -383,7 +478,7 @@ class BackupRunner:
             print(f"Relatório completo: {report_path}")
             return 0
         except StopRequested:
-            print("Backup pausado por STOP.")
+            print("Backup interrompido em ponto seguro.", flush=True)
             return PAUSED_EXIT
         except Exception as e:
             if self.prepared:

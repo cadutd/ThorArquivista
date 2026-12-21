@@ -1,0 +1,56 @@
+{
+  "ambiente": "Windows-11-10.0.26300-SP0",
+  "python": "3.14.4 (tags/v3.14.4:23116f9, Apr  7 2026, 14:10:54) [MSC v.1944 64 bit (AMD64)]",
+  "data_utc": "2026-12-20T21:11:24.410794+00:00",
+  "registros_sinteticos": 1000000,
+  "observacao": "Dados sinteticos nao representam leitura de um acervo. Teste real usa somente arquivos temporarios locais.",
+  "insercao_s": 100.45670203899999,
+  "sqlite_bytes": 774664192,
+  "grupos": 1000,
+  "plano_sql": [
+    [
+      10,
+      0,
+      62,
+      "SEARCH a USING INDEX arquivos_hash (status=?)"
+    ],
+    [
+      23,
+      0,
+      46,
+      "SEARCH r USING INDEX sqlite_autoindex_raizes_1 (id=?)"
+    ],
+    [
+      31,
+      0,
+      44,
+      "SEARCH e USING COVERING INDEX sqlite_autoindex_execucoes_1 (id=?)"
+    ]
+  ],
+  "agrupamento_s": 7.24155982100001,
+  "duas_paginas_s": 0.011264350999681483,
+  "tamanhos_paginas": [
+    200,
+    200
+  ],
+  "exportacao_s": 76.52252052999984,
+  "registros_exportados": 1000000,
+  "csv_bytes": 415023188,
+  "pico_python_sintetico_bytes": 5826358,
+  "pico_processo_bytes": 54906880,
+  "sem_limite": {
+    "arquivos": 2001,
+    "bytes": 10436608,
+    "duracao_s": 3.6452788699998564,
+    "arquivos_s": 548.9291961907097,
+    "mib_s": 2.7304152452951813
+  },
+  "limite_2_mib_s": {
+    "arquivos": 2001,
+    "bytes": 10436608,
+    "duracao_s": 8.695639878000293,
+    "arquivos_s": 230.11532538996582,
+    "mib_s": 1.1446109935142446
+  },
+  "pico_python_total_bytes": 14189780
+}

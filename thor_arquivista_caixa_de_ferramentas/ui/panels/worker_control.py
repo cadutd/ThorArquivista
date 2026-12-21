@@ -352,7 +352,7 @@ def _pause_worker(app):
     try:
         if app.worker and app.worker.is_alive() and not app.worker.is_paused():
             app.worker.pause()
-            app._status.configure(text="Worker pausado.")
+            app._status.configure(text="Pausa solicitada; aguardando arquivo atual e checkpoint seguro." if app.worker.graceful_backup_pending() else "Worker pausado.")
         else:
             app._status.configure(text="Worker não está ativo ou já pausado.")
     except Exception as e:

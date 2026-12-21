@@ -116,6 +116,13 @@ def copy(source, target):
         (base / 'gate').touch()
         while not (base / 'release').exists(): time.sleep(.02)
 module.copy_file = copy
+original_prepare = module.BackupRunner.prepare
+def prepare(session):
+    original_prepare(session)
+    if '--resume' in sys.argv and (base / 'hold_resume').exists():
+        (base / 'resume_gate').touch()
+        while not (base / 'release_resume').exists(): time.sleep(.02)
+module.BackupRunner.prepare = prepare
 raise SystemExit(module.main())
 """, encoding="utf-8")
         (wrappers / "verify_fixity.py").write_text(common + """
@@ -164,6 +171,19 @@ raise SystemExit(module.main())
         self.wait(lambda: self.store.get_job_status(jid) == "done")
         self.wait(lambda: self.worker._active_job_id is None)
 
+    def test_copy_progress_is_visible_before_subprocess_finishes(self):
+        jid = self.start_backup()
+        def live_log():
+            return "\n".join(row["msg"] for row in self.store.get_logs(jid))
+        self.wait(lambda: "Backup 50%: processados 1/2; faltam 1 (50%)" in live_log()
+                  and "Copiando: docs/b.txt" in live_log())
+        self.assertIsNone(self.worker._process.process.poll())
+        self.assertEqual(self.store.get_job_status(jid), "running")
+        self.assertIn("docs/a.txt", live_log())
+        self.assertNotIn("Backup 100%", live_log())
+        self.finish(jid)
+        self.assertIn("Backup 100%: processados 2/2; faltam 0 (0%)", live_log())
+
     def test_pause_resume_same_process_and_stop_resume_same_execution(self):
         jid = self.start_backup()
         execution = self.state()["run_id"]
@@ -188,8 +208,10 @@ raise SystemExit(module.main())
         execution = self.state()["run_id"]
         self.worker.cancel_job(jid)
         self.assertEqual(self.state()["status"], "CANCELED")
+        (self.base / "hold_resume").touch()
         self.worker.control_job(jid, "resume")
-        self.wait(lambda: self.state()["status"] == "RUNNING")
+        self.wait(lambda: (self.base / "resume_gate").exists())
+        self.assertEqual(self.state()["status"], "RUNNING")
         self.worker.control_job(jid, "restart")
         self.finish(jid)
         self.assertNotEqual(self.state()["run_id"], execution)

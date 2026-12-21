@@ -1,6 +1,6 @@
 # Catálogo dos testes funcionais
 
-Documentação dos **210 testes em 14 arquivos**, revisada em 20/12/2026. Inclui testes funcionais com arquivos e processos reais e os testes unitários e de componentes que sustentam esses fluxos. A contagem é de métodos `test_*`; subtestes e combinações de parâmetros não são contados como métodos adicionais.
+Documentação dos **266 testes em 18 arquivos**, revisada em 21/12/2026. Inclui testes funcionais com arquivos e processos reais e os testes unitários e de componentes que sustentam esses fluxos. A contagem é de métodos `test_*`; subtestes e combinações de parâmetros não são contados como métodos adicionais.
 
 Cada caso informa identificador, objetivo, preparação específica, procedimento, condições de saída, referência ao código e comando individual. A preparação comum de cada módulo complementa as condições individuais. A documentação descreve o que as asserções existentes verificam, sem transformar o nome do método em garantia adicional.
 
@@ -8,9 +8,13 @@ Cada caso informa identificador, objetivo, preparação específica, procediment
 
 | Módulo funcional | Arquivo de testes | Casos |
 |---|---|---:|
+| [Backup: checkpoint apenas em parada segura](test_backup_graceful_mode.md) | `test_backup_graceful_mode.py` | 11 |
+| [Backup: escrita de checkpoints e recuperação](test_backup_checkpoint_io.md) | `test_backup_checkpoint_io.py` | 7 |
+| [Inventario: coleta, publicacao e portabilidade](test_acervo_inventory.md) | `test_acervo_inventory.py` | 31 |
+| [Inventario: Worker real e interface offline](test_acervo_inventory_integration.md) | `test_acervo_inventory_integration.py` | 6 |
 | [Montagem das telas de backup](test_backup_gui.md) | `test_backup_gui.py` | 3 |
 | [Editor de planos JSON](test_backup_plan_editor.md) | `test_backup_plan_editor.py` | 17 |
-| [Backup: recuperação e ciclo de vida](test_backup_worker_lifecycle.md) | `test_backup_worker_lifecycle.py` | 19 |
+| [Backup: recuperação e ciclo de vida](test_backup_worker_lifecycle.md) | `test_backup_worker_lifecycle.py` | 20 |
 | [Profiles BagIt na interface](test_bag_profile_ui.md) | `test_bag_profile_ui.py` | 9 |
 | [Geração de pacotes BagIt](test_build_bag_lifecycle.md) | `test_build_bag_lifecycle.py` | 22 |
 | [Cópia validada](test_copy_lifecycle.md) | `test_copy_lifecycle.py` | 22 |
@@ -58,7 +62,7 @@ As janelas Tk são ocultas, destruídas no cleanup/finally; os testes também li
 
 ## Evidência de execução
 
-Na validação da tela do Worker em 20/12/2026, a suíte executou 210 testes em 94,979 s: 209 passaram, zero falhas, zero erros e um SKIP (symlink indisponível). Testes Tk e caminho longo Windows passaram naquela execução. Uma edição desta documentação não constitui nova execução; consulte a data e o resultado do HTML para evidência atual.
+Na validação do inventário em 20/12/2026, Windows 11 e Python 3.13.5, a suíte executou 247 testes em 100,952 s: 245 passaram, zero falhas, zero erros e dois SKIPs (symlink indisponível e cenário exclusivo do Linux). Testes Tk e caminho longo Windows passaram. Os 37 testes novos do inventário tiveram 36 aprovações e um SKIP. No Linux/WSL com Python 3.8.10, os 31 testes do núcleo tiveram 30 aprovações e um SKIP exclusivo do Windows. Veja [evidências e limitações do inventário](../inventario/validacao.md). Na correção do progresso de cópia do backup em 21/12/2026, a regressão completa com Python 3.13.5 executou 248 testes em 101,535 s: 246 aprovados, zero falhas/erros e dois SKIPs. O teste novo confirmou logs de 50% antes do fim do subprocesso e 100% após conclusão. Na otimização dos checkpoints do backup em 21/12/2026, a suíte executou 255 testes em 104,291 s: 253 aprovados, zero falhas/erros e dois SKIPs. Os sete testes novos de escrita em lotes e recuperação passaram, incluindo encerramento abrupto real. No modo opcional sem recuperação abrupta, em 21/12/2026, a regressão completa executou 266 testes em 109,069 s: 264 aprovados, zero falhas/erros e dois SKIPs. Os onze testes do novo modo passaram; a revisão final do controle foi seguida por nova execução dos onze testes e dos vinte testes de ciclo de vida do backup. Uma edição da documentação não constitui nova execução.
 
 ## Limites de cobertura
 

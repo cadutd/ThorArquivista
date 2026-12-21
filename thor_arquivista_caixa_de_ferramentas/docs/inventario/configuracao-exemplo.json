@@ -1,0 +1,13 @@
+{
+  "scripts_dir": "./scripts",
+  "logs_dir": "./logs",
+  "premis_log": "./logs/premis_events.jsonl",
+  "premis_agent": "Thor Arquivista",
+  "jobstore_path": "./jobs_db.json",
+  "ui_theme": "flatly",
+  "inventory_dir": "./inventarios",
+  "inventory_block_mib": 1,
+  "inventory_batch": 500,
+  "inventory_retries": 1,
+  "inventory_read_limit_mib_s": 0
+}

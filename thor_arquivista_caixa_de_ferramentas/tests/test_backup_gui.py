@@ -123,6 +123,8 @@ class FakeTtk:
     def LabelFrame(*args, **kwargs):
         return FakeWidget("LabelFrame", *args, **kwargs)
 
+    Labelframe = LabelFrame
+
     @staticmethod
     def Button(*args, **kwargs):
         return FakeWidget("Button", *args, **kwargs)

@@ -2,3 +2,7 @@ __pycache__/
 *.py[cod]
 *.lnk
 tests/reports/
+
+inventarios/
+*.inventory.lock
+*.control-*.json
