@@ -237,18 +237,21 @@ raise SystemExit(hash_files.main())
         self.finish()
         self.assertEqual(process.returncode, 0)
 
-    def test_manifest_stop_and_resume_checkpoint_in_new_process(self):
+    def test_manifest_stop_requires_restart_and_recalculates(self):
         self.start_manifest()
         self.worker.control_manifest(self.jid, "stop")
         self.wait_for(lambda: self.worker._active_job_id is None)
         self.assertEqual(self.store.get_job_status(self.jid), "stopped")
         self.assertEqual(self.output.read_text(), "manifesto anterior")
         self.assertEqual(self.saved(), 1)
-        self.worker.control_manifest(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_manifest(self.jid, "resume")
+        self.worker.control_manifest(self.jid, "restart")
         self.finish()
         attempts = (self.base / "attempts").read_text().splitlines()
-        self.assertEqual(attempts.count("a.txt"), 1)
+        self.assertEqual(attempts.count("a.txt"), 2)
         self.assertEqual(attempts.count("b.txt"), 2)
+
 
     def test_manifest_restart_discards_checkpoint(self):
         self.start_manifest()
@@ -283,30 +286,38 @@ raise SystemExit(hash_files.main())
             with self.subTest(params=params), self.assertRaises(ValueError):
                 panel._enqueue_manifest(self.app, self.store.add_job, params)
 
-    def test_manifest_resume_error_and_canceled_from_checkpoint(self):
+    def test_manifest_restart_error_and_canceled_from_checkpoint(self):
         self.start_manifest()
         self.worker.control_manifest(self.jid, "stop")
         self.wait_for(lambda: self.worker._active_job_id is None)
         for status in ("error", "canceled"):
             with self.subTest(status=status):
                 self.store.set_status(self.jid, status, error_msg="interrompido")
-                self.worker.control_manifest(self.jid, "resume")
+                with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+                    self.worker.control_manifest(self.jid, "resume")
+                self.worker.control_manifest(self.jid, "restart")
                 self.wait_for(lambda: self.store.get_job_status(self.jid) == "running")
                 self.worker.control_manifest(self.jid, "stop")
                 self.wait_for(lambda: self.worker._active_job_id is None)
-        self.worker.control_manifest(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_manifest(self.jid, "resume")
+        self.worker.control_manifest(self.jid, "restart")
         self.finish()
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 1)
+        self.assertGreaterEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
 
-    def test_global_worker_restart_recalculates_resumed_manifest(self):
+
+    def test_global_worker_restart_recalculates_restarted_manifest(self):
         self.start_manifest()
         self.worker.control_manifest(self.jid, "stop")
         self.wait_for(lambda: self.worker._active_job_id is None)
-        self.worker.control_manifest(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_manifest(self.jid, "resume")
+        self.worker.control_manifest(self.jid, "restart")
         self.wait_for(lambda: (self.base / "attempts").read_text().splitlines().count("b.txt") == 2)
         self.worker.restart()
         self.finish()
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
+        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 3)
+
 
     def test_actual_manifest_panel_buttons(self):
         import gc

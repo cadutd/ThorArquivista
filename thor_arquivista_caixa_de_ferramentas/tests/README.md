@@ -1,6 +1,6 @@
 # Testes - Thor Arquivista
 
-Esta pasta contém a suíte automatizada dos fluxos de manifesto, fixidez, BagIt, cópia, backup, editor de planos e controle do Worker.
+Esta pasta contém a suíte automatizada dos fluxos de geração e comparação de manifestos, fixidez, BagIt, cópia, backup, editor de planos e controle do Worker.
 
 ## Inventario de Acervos Digitais
 
@@ -12,7 +12,7 @@ python -B -m unittest discover -s tests -p test_acervo_inventory*.py -v
 
 ## Documentação de cada teste
 
-O [catálogo completo dos 330 testes](../docs/testes-funcionais/README.md) descreve objetivo, condições de entrada, procedimento, condições de saída, comando individual e referência ao código. Cada módulo informa preparação comum, uso de arquivos/processos reais ou simulações e condições de SKIP.
+O [catálogo completo dos 363 testes](../docs/testes-funcionais/README.md) descreve objetivo, condições de entrada, procedimento, condições de saída, comando individual e referência ao código. Cada módulo informa preparação comum, uso de arquivos/processos reais ou simulações e condições de SKIP.
 
 A fonte das descrições é `functional_test_catalog.json`, compartilhada com o relatório HTML. Para regenerar ou conferir a documentação sem executar os testes:
 
@@ -20,6 +20,16 @@ A fonte das descrições é `functional_test_catalog.json`, compartilhada com o 
 python -B tools/generate_functional_test_docs.py
 python -B tools/generate_functional_test_docs.py --check
 ```
+
+## Comparar manifestos: regressão funcional
+
+```powershell
+python -B -m unittest discover -s tests -p test_compare_manifests.py -v
+```
+
+Os 14 testes usam manifestos TXT/JSON e relatórios reais em diretórios temporários. Cobrem comparação por hash, as seis contagens solicitadas, renomeações, listagens opcionais independentes e desmarcadas na tela, duplicatas adicionais por grupo, saída padrão, entradas inválidas, preservação dos manifestos e do relatório anterior, trava, Worker/PREMIS e menu/tela/popup Tk.
+
+Validação completa em 22/12/2026, Windows/Python 3.13.5: **363 testes em 183,516 s; 361 aprovados, dois ignorados, nenhuma falha ou erro**. A [documentação funcional](../docs/testes-funcionais/test_compare_manifests.md) descreve os casos individualmente. O relatório HTML de execução é gerado localmente e não é incluído no repositório.
 
 ## Backup Preservacional: ciclo de vida no worker
 
@@ -69,7 +79,7 @@ python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -v
 
 Os testes usam pacotes reais e verificam payload, tags, ausências, corrupção,
 extras, linhas repetidas, filtros de algoritmo e preservação do conteúdo do BagIt.
-Também cobrem checkpoints, retomada após parada, pausa do processo, reinício,
+Também cobrem checkpoints e retomada explícita pela CLI, pausa do processo, reinício após parada,
 arquivos e estrutura alterados durante a pausa, repetição de falhas de acesso,
 reparo de pacote inválido, jobs cancelados, exclusão de execuções concorrentes
 e preservação do relatório anterior diante de erro. O teste de interface aciona
@@ -127,7 +137,7 @@ pausa e retomada do mesmo processo, reinício de jobs em execução, pausados,
 parados, com erro ou cancelados, cancelamento, proteção contra execução duplicada
 e controle dos processos filhos.
 
-Pausar suspende a execução; Retomar continua o mesmo processo. Parar encerra o
+Nos testes de suspensão nativa, Pausar suspende a execução e Retomar continua o mesmo processo. O botão superior Retomar também pode reenfileirar um job pausado recuperável selecionado quando o Worker não está pausado; jobs parados, com erro ou cancelados exigem Reiniciar. Parar encerra o
 processo e mantém o job como `stopped`. Reiniciar encerra a execução anterior e
 reenfileira os jobs pausados, parados, com erro e cancelados, preservando os
 concluídos. Cada job reiniciado executa seu comando novamente; eventual retomada
@@ -291,3 +301,9 @@ Os testes de execução também verificam a opção de recuperação na tela de 
 `test_copy_no_checkpoint.py` cobre múltiplos destinos sem SQLite, preservação de checkpoint anterior, trava, corrupção de transferência, queda real com temporário não registrado, controles do Worker e checkbox na tela Tk.
 
 `test_inventory_no_checkpoint.py` cobre staging em RAM, ausência de contadores periódicos persistidos, publicação transacional, queda real, política de retomada, modos incremental/verificação, staging anterior intacto, múltiplas raízes, CLI, trava, Worker e interface.
+
+`test_worker_selected_resume.py` verifica retomada exclusiva de pausados, backup protegido/cooperativo reais, pausa preservada no fechamento inclusive durante preparação, recusa de outros estados, mudanças de seleção e reinício de parado.
+
+`test_backup_source_manifest.py` cobre manifesto completo de origem, reutilização sem recálculo, metadados alterados, compatibilidade com checkpoints antigos, corrupção, vínculo de execução, falha de publicação, múltiplas raízes e ordem/percentual das cópias efetivas. O teste de progresso no Worker também verifica a contagem antes de o subprocesso terminar.
+
+`test_compare_manifests.py` cobre comparação por hash, seis contagens, listagens opcionais, grupos duplicados, TXT/JSON, erros de entrada, relatório atômico, proteção dos manifestos, trava, saída padrão, Worker/PREMIS, menu e tela Tk com opções desmarcadas por padrão.

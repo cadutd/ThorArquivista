@@ -84,7 +84,7 @@ def create_panel(app, enqueue_cb):
     start_btn = ttk.Button(btn_row, text="Iniciar", bootstyle=SUCCESS, command=lambda: _run_control(_start_worker))
     stop_btn = ttk.Button(btn_row, text="Parar", bootstyle=DANGER, command=lambda: _run_control(_stop_worker))
     pause_btn = ttk.Button(btn_row, text="Pausar", bootstyle=WARNING, command=lambda: _run_control(_pause_worker))
-    resume_btn = ttk.Button(btn_row, text="Retomar", bootstyle=INFO, command=lambda: _run_control(_resume_worker))
+    resume_btn = ttk.Button(btn_row, text="Retomar", bootstyle=INFO, command=lambda: _run_control(lambda app: _resume_worker(app, jobs_tree)))
     restart_btn = ttk.Button(btn_row, text="Reiniciar", bootstyle=PRIMARY, command=lambda: _run_control(_restart_worker))
     for button in (start_btn, stop_btn, pause_btn, resume_btn, restart_btn):
         button.pack(side=LEFT, padx=4)
@@ -165,6 +165,12 @@ def create_panel(app, enqueue_cb):
         jobs_tree.column(c, width=w, anchor="w")
     jobs_tree.pack(fill=BOTH, expand=YES, pady=(8, 0))
 
+    def _update_resume_button(event=None):
+        paused = app.worker.is_alive() and app.worker.is_paused() and not app.worker.graceful_backup_pending()
+        resume_btn.configure(state=NORMAL if paused or _selected_resumable_job(app, jobs_tree) else DISABLED)
+
+    jobs_tree.bind("<<TreeviewSelect>>", _update_resume_button)
+
     # Atualização periódica de estado/contagens
     def _refresh_view():
         alive = app.worker.is_alive() if app.worker else False
@@ -192,6 +198,7 @@ def create_panel(app, enqueue_cb):
             resume_btn.configure(state=DISABLED)
 
         _refresh_jobs(app, jobs_tree, filt.get())
+        _update_resume_button()
 
         # contagens
         counts = app.worker.counts_by_status()
@@ -359,13 +366,32 @@ def _pause_worker(app):
         app._status.configure(text=f"Falha ao pausar worker: {e}")
 
 
-def _resume_worker(app):
+def _selected_resumable_job(app, tree):
+    if tree is None or len(tree.selection()) != 1:
+        return None
+    jid = tree.selection()[0]
+    supported = {"HASH_MANIFEST", "VERIFY_FIXITY", "BUILD_BAG", "VALIDATE_BAG", "REPLICATE", "BACKUP_PLAN", "BACKUP_VERIFY"}
+    for job in app.worker.list_jobs():
+        if job["_id"] != jid or job["status"] != "paused":
+            continue
+        if job["job_type"] not in supported:
+            return None
+        if job["job_type"] not in ("BACKUP_PLAN", "BACKUP_VERIFY") and job.get("params", {}).get("disable_abrupt_recovery"):
+            return None
+        return job
+    return None
+
+
+def _resume_worker(app, tree=None):
     try:
-        if app.worker and app.worker.is_alive() and app.worker.is_paused():
+        if app.worker and app.worker.is_alive() and app.worker.is_paused() and not app.worker.graceful_backup_pending():
             app.worker.resume()
             app._status.configure(text="Worker retomado.")
+        elif (job := _selected_resumable_job(app, tree)) is not None:
+            app.worker.control_job(job["_id"], "resume")
+            app._status.configure(text=f"Retomada solicitada para o job {job['_id']}; processamento a partir do checkpoint.")
         else:
-            app._status.configure(text="Worker não está pausado.")
+            app._status.configure(text="Somente jobs pausados podem ser retomados. Para jobs parados, use Reiniciar.")
     except Exception as e:
         app._status.configure(text=f"Falha ao retomar worker: {e}")
 

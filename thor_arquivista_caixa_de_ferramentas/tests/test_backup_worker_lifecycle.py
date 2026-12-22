@@ -176,15 +176,18 @@ raise SystemExit(module.main())
         def live_log():
             return "\n".join(row["msg"] for row in self.store.get_logs(jid))
         self.wait(lambda: "Backup 50%: processados 1/2; faltam 1 (50%)" in live_log()
-                  and "Copiando: docs/b.txt" in live_log())
+                  and "Copiando arquivo 2 de um total de 2 arquivos: docs/b.txt" in live_log())
         self.assertIsNone(self.worker._process.process.poll())
         self.assertEqual(self.store.get_job_status(jid), "running")
         self.assertIn("docs/a.txt", live_log())
         self.assertNotIn("Backup 100%", live_log())
+        self.assertIn("copias concluidas: 1/2 (50.0%)", live_log())
+        self.assertNotIn("copias concluidas: 2/2 (100.0%)", live_log())
         self.finish(jid)
         self.assertIn("Backup 100%: processados 2/2; faltam 0 (0%)", live_log())
+        self.assertIn("copias concluidas: 2/2 (100.0%)", live_log())
 
-    def test_pause_resume_same_process_and_stop_resume_same_execution(self):
+    def test_pause_resume_same_process_and_stop_restart_new_execution(self):
         jid = self.start_backup()
         execution = self.state()["run_id"]
         process = self.worker._process.process
@@ -196,26 +199,32 @@ raise SystemExit(module.main())
         self.assertEqual(self.state()["status"], "RUNNING")
         self.worker.control_job(jid, "stop")
         self.assertEqual(self.state()["status"], "STOPPED")
-        self.worker.control_job(jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
         self.finish(jid)
-        self.assertEqual(self.state()["run_id"], execution)
+        self.assertNotEqual(self.state()["run_id"], execution)
         self.assertEqual(self.state()["status"], "COMPLETED")
         self.assertEqual((self.base / "copies").read_text().splitlines().count("a.txt"), 1)
         self.assertEqual({row['path'] for row in self.state()['rows']}, {'docs/a.txt', 'docs/b.txt'})
 
-    def test_cancel_resume_and_restart_keep_job_id(self):
+
+    def test_cancel_requires_restart_and_keeps_job_id(self):
         jid = self.start_backup()
         execution = self.state()["run_id"]
         self.worker.cancel_job(jid)
         self.assertEqual(self.state()["status"], "CANCELED")
         (self.base / "hold_resume").touch()
-        self.worker.control_job(jid, "resume")
-        self.wait(lambda: (self.base / "resume_gate").exists())
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
+        self.wait(lambda: self.state()["status"] == "RUNNING")
         self.assertEqual(self.state()["status"], "RUNNING")
         self.worker.control_job(jid, "restart")
         self.finish(jid)
         self.assertNotEqual(self.state()["run_id"], execution)
         self.assertEqual(len(self.store.list_jobs()), 1)
+
 
     def test_plan_snapshot_survives_edit_and_duplicate_destination_is_refused(self):
         jid = _enqueue_backup(self.app, self.store.add_job, self.plan)
@@ -247,20 +256,26 @@ raise SystemExit(module.main())
         self.finish(jid)
         self.assertEqual(self.state()["run_id"], execution)
 
-    def test_pending_stopped_before_start_can_resume(self):
+    def test_pending_stopped_before_start_can_restart(self):
         jid = _enqueue_backup(self.app, self.store.add_job, self.plan)
         self.worker.control_job(jid, "stop")
-        self.worker.control_job(jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
         self.finish(jid)
+
 
     def test_pending_stopped_with_previous_completed_backup_can_start(self):
         self.assertEqual(self.run_backup()[0], 0)
         (self.source / "b.txt").write_bytes(b"new incremental")
         jid = _enqueue_backup(self.app, self.store.add_job, self.plan)
         self.worker.control_job(jid, "stop")
-        self.worker.control_job(jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
         self.finish(jid)
         self.assertEqual((self.dest / "docs/b.txt").read_bytes(), b"new incremental")
+
 
     def test_global_restart_starts_new_backup_execution(self):
         jid = self.start_backup()
@@ -285,19 +300,22 @@ raise SystemExit(module.main())
         self.wait(first_result_saved)
         return jid
 
-    def test_verify_pause_stop_resume_preserves_report_and_child_hash_checkpoint(self):
+    def test_verify_pause_stop_requires_restart_and_new_reports(self):
         jid = self.start_verify()
         initial = self.state(jid)
         self.worker.control_job(jid, "pause")
         self.assertEqual(self.state(jid)["status"], "PAUSED")
         self.worker.control_job(jid, "stop")
         self.assertEqual(self.state(jid)["status"], "STOPPED")
-        self.worker.control_job(jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
         self.finish(jid)
-        self.assertEqual(self.state(jid)["run_id"], initial["run_id"])
-        self.assertEqual(self.state(jid)["report_directory"], initial["report_directory"])
-        self.assertEqual((self.base / "hashes").read_text().splitlines().count("a.txt"), 1)
+        self.assertNotEqual(self.state(jid)["run_id"], initial["run_id"])
+        self.assertNotEqual(self.state(jid)["report_directory"], initial["report_directory"])
+        self.assertEqual((self.base / "hashes").read_text().splitlines().count("a.txt"), 2)
         self.assertTrue(self.state(jid)["reports"])
+
 
     def test_verify_restart_changes_execution_and_rechecks_files(self):
         jid = self.start_verify()
@@ -313,19 +331,22 @@ raise SystemExit(module.main())
         self.finish(jid)
         self.assertEqual(self.state(jid)["status"], "COMPLETED_WITH_DIVERGENCES")
 
-    def test_failed_backup_can_resume_and_repair_changed_source(self):
+    def test_failed_backup_can_restart_and_repair_changed_source(self):
         jid = self.start_backup()
         (self.source / "b.txt").write_bytes(b"changed during copy")
         (self.base / "release").touch()
         self.wait(lambda: self.store.get_job_status(jid) == "error")
         self.assertEqual(self.state()["status"], "FAILED")
         execution = self.state()["run_id"]
-        self.worker.control_job(jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
         self.finish(jid)
-        self.assertEqual(self.state()["run_id"], execution)
+        self.assertNotEqual(self.state()["run_id"], execution)
         self.assertEqual((self.dest / "docs/b.txt").read_bytes(), b"changed during copy")
 
-    def test_verify_invalid_origin_is_operational_error_and_can_resume(self):
+
+    def test_verify_invalid_origin_is_operational_error_and_can_restart(self):
         self.assertEqual(self.run_backup()[0], 0)
         (self.dest / "docs").rename(self.dest / "saved-docs")
         jid = self.store.add_job("BACKUP_VERIFY", {"destino": str(self.dest)})
@@ -334,18 +355,24 @@ raise SystemExit(module.main())
         self.assertEqual(self.state(jid)["status"], "FAILED")
         execution = self.state(jid)["run_id"]
         (self.dest / "saved-docs").rename(self.dest / "docs")
-        self.worker.control_job(jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
         self.finish(jid)
-        self.assertEqual(self.state(jid)["run_id"], execution)
+        self.assertNotEqual(self.state(jid)["run_id"], execution)
+
 
     def test_tampered_materialized_plan_is_rejected(self):
         jid = self.start_backup()
         self.worker.control_job(jid, "stop")
         path = self.base / f".worker-plans/{jid}.json"
         path.write_text('{}', encoding='utf-8')
-        self.worker.control_job(jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
         self.wait(lambda: self.store.get_job_status(jid) == "error")
         self.assertEqual(self.state()["status"], "STOPPED")
+
 
     def actual_screen(self, verify=False):
         import gc

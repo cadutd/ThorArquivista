@@ -10,6 +10,8 @@ python scripts/<script>.py --help
 
 No Windows, use aspas em caminhos com espaços. Os manifestos BagIt gravam caminhos relativos com `/`, mesmo quando o comando recebe caminhos com `\`.
 
+Na interface do Worker, **Retomar** é permitido apenas para jobs **Pausados**. Jobs **Parados**, com erro ou cancelados exigem **Reiniciar**; no backup, isso cria nova execução incremental. Durante a preparação de uma pausa segura, aguarde a confirmação do status Pausado. A recuperação explícita por CLI (`--resume` ou `retomar`) conserva seu contrato próprio, separado dos botões do Worker.
+
 Quando uma opção de progresso está disponível, os scripts usam logs econômicos: total inicial, atualização em marcos de 5%, quantidade restante e resumo final de duração/média. Esse formato evita excesso de saída em lotes grandes e reduz escrita em disco quando os scripts são executados pela interface gráfica.
 
 ---
@@ -22,6 +24,7 @@ Com proteção ativa, checkpoints acrescentam gravações e podem contribuir par
 
 - [`inventory_acervos.py`](#inventory_acervospy)
 - [`hash_files.py`](#hash_filespy)
+- [`compare_manifests.py`](#compare_manifestspy)
 - [`verify_fixity.py`](#verify_fixitypy)
 - [`build_bag.py`](#build_bagpy)
 - [`validate_bag.py`](#validate_bagpy)
@@ -118,6 +121,36 @@ f2ca1bb6c7e907d06dafe4687e579fce  documento.pdf
 ```
 
 ---
+
+## `compare_manifests.py`
+
+Compara dois manifestos pelo hash do conteúdo, sem abrir os arquivos originais. Nomes diferentes com o mesmo hash representam conteúdo existente; mesmo caminho com hash diferente representa conteúdo diferente. Os dois manifestos devem usar o mesmo algoritmo. Aceita TXT UTF-8 (`<hash>  <caminho>`, BOM, comentários e checksum GNU) e o manifesto completo de origem JSON Thor versão 1. O JSON tem sua estrutura e algoritmo lidos; o checksum externo registrado no checkpoint do backup não é verificado por este comparador.
+
+```powershell
+python scripts/compare_manifests.py --manifesto-a "D:/A/manifest-sha256.txt" --manifesto-b "D:/B/manifest-sha256.txt" --relatorio "D:/relatorios/comparacao.txt"
+```
+
+| Parâmetro | Descrição |
+|---|---|
+| `--manifesto-a` | Primeiro manifesto; obrigatório. |
+| `--manifesto-b` | Segundo manifesto; obrigatório. |
+| `--relatorio` | TXT completo. Padrão: `<nome-de-B>.comparacao-manifestos.txt` ao lado de B. |
+| `--listar-duplicatas-a` | Inclui os grupos e caminhos duplicados de A. Desabilitado por padrão. |
+| `--listar-duplicatas-b` | Inclui os grupos e caminhos duplicados de B. Desabilitado por padrão. |
+
+Para incluir as duas listagens opcionais (cada flag pode ser usada separadamente):
+
+```powershell
+python scripts/compare_manifests.py --manifesto-a "D:/A/manifest-sha256.txt" --manifesto-b "D:/B/manifest-sha256.txt" --relatorio "D:/relatorios/comparacao.txt" --listar-duplicatas-a --listar-duplicatas-b
+```
+
+O TXT sempre inclui totais A/B, quantidades B ausente em A e A ausente em B, contagens de duplicatas A/B e lista dos caminhos de B com hashes ausentes em A. Cada caminho de B com hash ausente conta individualmente, mesmo que esse hash também seja duplicado dentro de B. Ausência é por existência do hash, não pela multiplicidade de cópias no outro manifesto.
+
+Duplicatas são cópias adicionais por grupo de hash: N caminhos têm N−1 duplicatas. O relatório também mostra grupos e arquivos participantes. As listagens opcionais contêm todos os caminhos do grupo. Caminhos repetidos com o mesmo hash são contados uma vez; conflitos de hashes no mesmo caminho são recusados.
+
+O stdout traz apenas as seis contagens principais e o caminho do relatório, evitando listas extensas no log. Usa `<relatório>.lock` e publicação via `<relatório>.partial`, sem SQLite. O resultado anterior é preservado em erros e entradas alteradas durante a operação; o relatório e seus auxiliares não podem coincidir com os manifestos de entrada. Diferenças retornam 0; falha operacional retorna 2; interrupção retorna 130. A tela oferece **Ver relatório** e os controles gerais ficam no Worker; após encerrar o processo, execute novamente, pois não existe checkpoint de comparação.
+
+Consulte [semântica, formatos e opções na interface](../README.md#tarefas--comparar-manifestos).
 
 ## `verify_fixity.py`
 
@@ -691,6 +724,10 @@ Proteção:
 
 ## `backup_plan.py`
 
+Com `--progress`, cada transferência informa `Copiando arquivo X de um total de Y arquivos`, cópias confirmadas, percentual por arquivos e quantidade restante. Y inclui reparos e apenas transferências necessárias nesta etapa; na retomada, a contagem recomeça entre as pendentes. A conferência dos arquivos inalterados no destino é mostrada separadamente. O percentual não estima bytes ou tempo.
+
+Na retomada, o manifesto completo `checkpoints/<nome>.source-manifest.json` evita recalcular hashes de origem com metadados inalterados. Sua integridade e vínculo à execução/plano/algoritmo são validados; arquivos novos/alterados são reavaliados. O arquivo é publicado atomicamente antes das cópias, inclusive sem proteção abrupta, e fica referenciado por SHA-256 no estado. Um manifesto ausente/inválido ou checkpoint antigo usa reconstrução segura; Reiniciar cria nova execução e recalcula os hashes. O manifesto do destino continua representando somente cópias confirmadas. Veja [detalhes e limites](../README.md#manifesto-completo-de-origem-na-retomada).
+
 Executa backup preservacional incremental com pastas e manifestos independentes por origem. Os arquivos ficam em `<destino>/<origem>/`; o manifesto atual fica em `<destino>/thor-backup/manifests/<origem>/manifest-<algo>.txt`. Os caminhos dentro de cada manifesto são relativos à pasta da respectiva origem no destino.
 
 **SSD e checkpoints:** A proteção grava diário JSON por operação e cache/progresso SQLite no repositório. Desabilitá-la reduz essas gravações, mas mantém estado, resultados finais e checkpoint na pausa/parada segura. Veja [possível desgaste e critérios para desabilitar a proteção](../README.md#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds).
@@ -903,7 +940,7 @@ Regras de preservação:
 - Nomes de origem são normalizados; colisões após normalização, inclusive diferenças apenas de maiúsculas e minúsculas, são recusadas. `thor-backup` é reservado.
 - Origem e destino não podem estar contidos um no outro.
 - Destinos da estrutura anterior são recusados sem conversão automática. Use um novo destino e mantenha os arquivos existentes preservados.
-- Os manifestos do destino são a fonte de verdade do incremental; SQLite guarda apenas hashes de origem para retomada.
+- Os manifestos do destino são a fonte de verdade do incremental; o manifesto completo de origem e, no modo protegido, o cache SQLite permitem reutilizar hashes na retomada.
 - Com `--progress`, a geração dos manifestos de origem e a aplicação incremental registram progresso em marcos de 5%.
 
 Testes:

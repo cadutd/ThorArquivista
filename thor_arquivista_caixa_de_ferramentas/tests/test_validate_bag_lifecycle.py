@@ -224,12 +224,15 @@ raise SystemExit(validate_bag.main())
         self.assertEqual(process.returncode, 0)
         self.assertEqual(self.snapshot(), before)
 
-    def test_stop_and_resume_reuses_completed_file(self):
+    def test_stop_requires_restart_and_revalidates_files(self):
         self.start()
         self.stop()
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 1)
+        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
+
 
     def test_restart_paused_job_rechecks_everything(self):
         self.start()
@@ -255,36 +258,49 @@ raise SystemExit(validate_bag.main())
         self.finish(valid=False)
         self.assertIn("bagit.txt sem BagIt-Version", self.report.read_text(encoding="utf-8"))
 
-    def test_invalid_job_can_resume_after_repair(self):
+    def test_invalid_job_can_restart_after_repair(self):
         self.start()
         self.stop()
         (self.bag / "data/a.txt").write_bytes(b"c")
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish(valid=False)
         (self.bag / "data/a.txt").write_bytes(b"a")
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
 
-    def test_error_and_canceled_jobs_resume(self):
+
+    def test_error_and_canceled_jobs_restart(self):
         self.start()
         self.stop()
         for status in ("error", "canceled"):
             self.store.set_status(self.jid, status)
-            self.worker.control_job(self.jid, "resume")
+            with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+                self.worker.control_job(self.jid, "resume")
+            self.worker.control_job(self.jid, "restart")
             self.wait_for(lambda: self.store.get_job_status(self.jid) == "running")
             self.stop()
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 1)
+        self.assertGreaterEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
 
-    def test_global_restart_rechecks_resumed_validation(self):
+
+    def test_global_restart_rechecks_restarted_validation(self):
         self.start()
         self.stop()
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.wait_for(lambda: (self.base / "attempts").read_text().splitlines().count("b.txt") == 2)
         self.worker.restart()
         self.finish()
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
+        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 3)
+
 
     def test_duplicate_report_rejected_by_ui_and_script(self):
         self.start()
@@ -293,12 +309,15 @@ raise SystemExit(validate_bag.main())
         self.cli("--restart", rc=3)
         self.finish()
 
-    def test_pending_job_can_be_stopped_and_resumed(self):
+    def test_pending_job_can_be_stopped_and_restarted(self):
         self.jid = panel._enqueue_validation(self.app, self.store.add_job, {"bag": str(self.bag)})
         self.stop()
         self.assertFalse((self.base / "waiting").exists())
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
+
 
     def test_panel_rejects_invalid_inputs(self):
         for params in ({}, {"bag": str(self.bag), "algo": "bad"},

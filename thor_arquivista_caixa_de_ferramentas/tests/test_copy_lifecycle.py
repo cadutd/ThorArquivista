@@ -270,14 +270,17 @@ raise SystemExit(replicate_storage.main())
         self.finish()
         self.assertEqual(process.returncode, 0)
 
-    def test_stop_and_resume_reuses_confirmed_copies(self):
+    def test_stop_requires_restart_and_copies_again(self):
         self.start()
         first_inode = (self.destinations[0] / "a.txt").stat().st_ino
         self.stop()
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
-        self.assertEqual((self.destinations[0] / "a.txt").stat().st_ino, first_inode)
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 1)
+        self.assertNotEqual((self.destinations[0] / "a.txt").stat().st_ino, first_inode)
+        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
+
 
     def test_restart_paused_job_copies_again(self):
         self.start()
@@ -286,34 +289,45 @@ raise SystemExit(replicate_storage.main())
         self.finish()
         self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
 
-    def test_resume_detects_modified_source_and_destination(self):
+    def test_restart_detects_modified_source_and_destination(self):
         self.start()
         self.stop()
         (self.source / "a.txt").write_bytes(b"changed")
         (self.destinations[1] / "a.txt").write_bytes(b"damaged")
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
 
-    def test_error_and_canceled_jobs_resume(self):
+
+    def test_error_and_canceled_jobs_restart(self):
         self.start()
         self.stop()
         for status in ("error", "canceled"):
             self.store.set_status(self.jid, status)
-            self.worker.control_job(self.jid, "resume")
+            with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+                self.worker.control_job(self.jid, "resume")
+            self.worker.control_job(self.jid, "restart")
             self.wait_for(lambda: self.store.get_job_status(self.jid) == "running")
             self.stop()
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 1)
+        self.assertGreaterEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
 
-    def test_global_restart_restarts_resumed_copy(self):
+
+    def test_global_restart_repeats_individual_copy_restart(self):
         self.start()
         self.stop()
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.wait_for(lambda: (self.base / "attempts").read_text().splitlines().count("b.txt") == 2)
         self.worker.restart()
         self.finish()
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
+        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 3)
+
 
     def test_duplicate_paths_rejected_by_ui_and_script_lock(self):
         self.start()

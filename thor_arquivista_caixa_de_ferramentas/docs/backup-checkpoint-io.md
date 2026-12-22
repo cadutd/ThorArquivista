@@ -9,6 +9,7 @@ Implementação e medição em 21/12/2026, Windows 11 build 26300, Python 3.13.5
 | Estado do job | `<nome>.state.json`, pequeno durante execução; atualização a cada 500 arquivos ou cinco segundos, avaliados entre arquivos. Preparação, falha, pausa segura e conclusão forçam gravação. |
 | Registros por arquivo | `<nome>.progress.sqlite3`, com upsert somente dos registros alterados; commits de até 500 registros ou cinco segundos entre verificações do intervalo. |
 | Cache dos hashes de origem | SQLite existente, com commits em lotes de 500 ou cinco segundos. Hash reutilizado não é gravado novamente. Ao terminar o manifesto de origem, o cache pendente é confirmado antes da cópia. |
+| Manifesto completo de origem | `<nome>.source-manifest.json`, com hashes/metadados e checksum referenciado no estado. Publicado de uma vez antes das cópias; reutilizado sem regravação quando inalterado. |
 | Diário de operações | JSON individual durável em `checkpoints/operations/`, preservado em cada etapa crítica de cada cópia. |
 | Manifestos atuais | Gerados para as origens alteradas ao terminar a etapa de cópia, na pausa segura por STOP ou na recuperação. O histórico é gerado na conclusão. |
 
@@ -94,9 +95,9 @@ Com a opção em `true`:
 
 - Não são criados JSONs individuais em `checkpoints/operations`, nem bancos periódicos de cache de hashes/progresso para essa execução. Os registros por arquivo ficam em memória até um ponto seguro.
 - **Pausar**, **Parar** e **Cancelar** solicitam uma interrupção cooperativa. O arquivo atual termina de ser copiado, conferido e publicado; os manifestos pendentes são gravados e um checkpoint único incorpora os registros concluídos. O job só muda para pausado/parado/cancelado após confirmação. Pode ser necessário aguardar um arquivo grande.
-- **Retomar** abre outro subprocesso e mantém o mesmo identificador da execução. Os hashes das origens são recalculados e o destino é conferido; arquivos já incorporados ao manifesto não precisam ser copiados novamente.
-- **Reiniciar** aguarda o mesmo ponto seguro e inicia uma nova execução incremental, com novo identificador. Um pedido de retomada recebido enquanto a pausa ainda está sendo preparada é mantido até a confirmação.
-- O fechamento normal da janela principal também aguarda a parada segura. Não force o encerramento enquanto ela informa que está aguardando o arquivo atual.
+- **Retomar**, somente de um job pausado, abre outro subprocesso e mantém o mesmo identificador da execução. O manifesto completo de origem é validado e hashes de arquivos com metadados inalterados são reutilizados sem reler conteúdo; arquivos novos/alterados são recalculados. O destino é conferido; arquivos já incorporados ao manifesto não precisam ser copiados novamente.
+- **Reiniciar** aguarda o mesmo ponto seguro e inicia uma nova execução incremental, com novo identificador. Retomar fica indisponível enquanto a pausa segura está sendo preparada; aguarde o status Pausado confirmado.
+- O fechamento normal da janela principal aguarda o ponto seguro quando há cópia em execução. Se a pausa foi solicitada ou já confirmada, preserva o status Pausado. Não force o encerramento enquanto a janela informa que está aguardando o arquivo atual.
 - A conclusão mantém seu relatório normal. Um JSON pequeno de **estado** é gravado na preparação e em falhas; ele não representa checkpoint recuperável. `safe_checkpoint=true` identifica exclusivamente uma pausa/parada/cancelamento confirmado. Ao retomar, esse indicador é invalidado antes de modificar novos arquivos.
 
 Queda de energia, término pelo Gerenciador de Tarefas ou falha no meio da publicação **não têm recuperação automática garantida** neste modo. O programa recusa apresentar um estado `RUNNING`/`FAILED` sem confirmação como checkpoint seguro. Use **Reiniciar** e confira o repositório; temporários ou versões deixados pela interrupção podem exigir análise manual. A verificação de hashes da cópia, o versionamento e a trava do repositório continuam ativos.
@@ -112,3 +113,23 @@ Validação do modo opcional em 21/12/2026, Windows 11/Python 3.13.5: **266 test
 A opção independente na tela operacional acrescenta três testes: override true com campo ausente e retomada real; override false com backend protegido; checkbox Tk nos dois sentidos. O plano original é comparado antes/depois para comprovar que permanece intacto.
 
 Validação da opção independente na tela de execução, em 21/12/2026, Windows 11/Python 3.13.5: **269 testes em 121,926 s, 267 aprovados, zero falhas/erros e dois SKIPs**. O módulo de modo cooperativo passou a conter 14 testes, incluindo os três casos de override da execução.
+
+## Pausar, Retomar e Parar na tela do Worker
+
+**Pausar** termina com o job Pausado. No modo sem proteção abrupta, aguarda copiar/conferir/publicar o arquivo atual e confirmar checkpoint seguro; enquanto aguarda, o job continua Em execução. Com proteção ativa, suspende o processo e mantém o checkpoint PAUSED.
+
+**Retomar** atende exclusivamente jobs pausados. Se o Worker está pausado, continua essa pausa; caso contrário, selecione exatamente um job pausado recuperável na grade. Jobs parados, com erro ou cancelados são recusados também pelo backend. A recuperação explícita por CLI permanece separada desses controles de interface.
+
+**Parar** encerra a execução com status Parado. Mesmo com checkpoint existente, use **Reiniciar** para criar uma nova execução incremental; arquivos já válidos podem ser aproveitados pela lógica incremental. Fechar normalmente o Thor preserva um job Pausado e aguarda uma pausa segura ainda pendente, sem convertê-la em Parado.
+
+## Manifesto completo e progresso de transferências
+
+Antes de iniciar as cópias, o backup salva `thor-backup/checkpoints/<nome>.source-manifest.json`: um manifesto completo dos hashes e metadados de todos os arquivos selecionados na origem. O checkpoint guarda seu checksum SHA-256. Esse arquivo é diferente dos manifestos em `thor-backup/manifests/`, que representam somente arquivos já confirmados no destino e podem estar incompletos durante o backup.
+
+Ao **Retomar**, verifica a integridade do arquivo e seu vínculo com a execução, o plano e o algoritmo. Reenumera a origem e compara tamanho, datas e identificação dos arquivos: os hashes dos arquivos inalterados são reutilizados, sem reler seu conteúdo. Arquivos novos ou com metadados alterados têm hashes calculados; removidos deixam a seleção atual. Isso funciona com a proteção abrupta habilitada ou desabilitada. O log informa quantos hashes foram reutilizados e recalculados.
+
+Manifesto ausente, corrompido ou incompatível provoca reconstrução segura, aproveitando o cache SQLite válido quando disponível. Jobs antigos sem esse manifesto completo precisam criá-lo na primeira retomada. **Executar/Reiniciar** inicia nova execução e recalcula a origem; não reutiliza esse arquivo da execução anterior.
+
+O manifesto completo é gravado de uma só vez e não é regravado em retomadas sem alterações. Mesmo no modo sem proteção abrupta, existe essa gravação antes da cópia, além do estado e dos resultados finais; ela não cria diário nem checkpoint periódico por arquivo e não substitui a exigência de uma pausa segura para retomar. O arquivo cresce conforme a seleção e os metadados registrados. Reutilizar hashes por metadados não é uma nova prova de fixidez da origem: alterações de conteúdo que preservem todos esses metadados podem passar despercebidas. Use nova execução/verificação completa quando precisar reler o conteúdo.
+
+A ordem das cópias usa apenas as transferências necessárias nesta etapa, incluindo reparos após conferir o destino. Na retomada, X reinicia em 1 entre os pendentes. Cada início mostra `Copiando arquivo X de um total de Y arquivos`; a confirmação avança o percentual por arquivos, chegando a 100% somente na última cópia verificada. Não estima bytes ou duração. A conferência do destino tem progresso separado; a contagem geral do backup ainda inclui os inalterados.

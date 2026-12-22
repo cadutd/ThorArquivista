@@ -31,12 +31,12 @@ python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -v
 - [BagFunctionalTests.test_hardlink_fallback_to_copy](#bagfunctionaltests-test_hardlink_fallback_to_copy)
 - [BagFunctionalTests.test_source_files_sharing_inode_can_be_packaged_with_hardlinks](#bagfunctionaltests-test_source_files_sharing_inode_can_be_packaged_with_hardlinks)
 - [BagLifecycleTests.test_pause_and_resume_same_process](#baglifecycletests-test_pause_and_resume_same_process)
-- [BagLifecycleTests.test_stop_and_resume_move_preserves_source_until_completion](#baglifecycletests-test_stop_and_resume_move_preserves_source_until_completion)
+- [BagLifecycleTests.test_stop_and_restart_move_preserves_source_until_completion](#baglifecycletests-test_stop_and_restart_move_preserves_source_until_completion)
 - [BagLifecycleTests.test_restart_paused_job_rebuilds](#baglifecycletests-test_restart_paused_job_rebuilds)
-- [BagLifecycleTests.test_resume_rebuilds_changed_or_damaged_file](#baglifecycletests-test_resume_rebuilds_changed_or_damaged_file)
-- [BagLifecycleTests.test_error_and_canceled_jobs_resume](#baglifecycletests-test_error_and_canceled_jobs_resume)
+- [BagLifecycleTests.test_restart_rebuilds_changed_or_damaged_file](#baglifecycletests-test_restart_rebuilds_changed_or_damaged_file)
+- [BagLifecycleTests.test_error_and_canceled_jobs_restart](#baglifecycletests-test_error_and_canceled_jobs_restart)
 - [BagLifecycleTests.test_duplicate_destination_rejected_by_ui_and_script](#baglifecycletests-test_duplicate_destination_rejected_by_ui_and_script)
-- [BagLifecycleTests.test_global_restart_rebuilds_resumed_bag](#baglifecycletests-test_global_restart_rebuilds_resumed_bag)
+- [BagLifecycleTests.test_global_restart_rebuilds_restarted_bag](#baglifecycletests-test_global_restart_rebuilds_restarted_bag)
 - [BagLifecycleTests.test_actual_bag_screen_only_enqueues_and_worker_controls_job](#baglifecycletests-test_actual_bag_screen_only_enqueues_and_worker_controls_job)
 
 <a id="bagfunctionaltests-test_copy_link_move_algorithms_and_tagmanifest"></a>
@@ -369,26 +369,26 @@ python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagFun
 python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLifecycleTests.test_pause_and_resume_same_process -v
 ```
 
-<a id="baglifecycletests-test_stop_and_resume_move_preserves_source_until_completion"></a>
+<a id="baglifecycletests-test_stop_and_restart_move_preserves_source_until_completion"></a>
 
-## `BagLifecycleTests.test_stop_and_resume_move_preserves_source_until_completion`
+## `BagLifecycleTests.test_stop_and_restart_move_preserves_source_until_completion`
 
-**Identificador:** `test_build_bag_lifecycle.BagLifecycleTests.test_stop_and_resume_move_preserves_source_until_completion`.
+**Identificador:** `test_build_bag_lifecycle.BagLifecycleTests.test_stop_and_restart_move_preserves_source_until_completion`.
 
 **Código:** [test_build_bag_lifecycle.py, linha 298](../../tests/test_build_bag_lifecycle.py#L298).
 
-**Objetivo:** Retomar move interrompido sem remover prematuramente a origem.
+**Objetivo:** Exigir Reiniciar para construção BagIt após parada.
 
 **Condições de entrada:** Job move bloqueado após confirmar a.
 
-**Como é feito:** Parar, conferir a na origem; retomar e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar, conferir a na origem; reiniciar e liberar barreira.
 
-**Condições de saída e aprovação:** stopped e destino final ausente durante parada; done com pacote válido, origem a removida e uma única tentativa de a.
+**Condições de saída e aprovação:** Retomar é recusado; reinício reconstrói pacote validado e tenta a.txt duas vezes. No modo move, a origem é removida somente após a conclusão.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLifecycleTests.test_stop_and_resume_move_preserves_source_until_completion -v
+python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLifecycleTests.test_stop_and_restart_move_preserves_source_until_completion -v
 ```
 
 <a id="baglifecycletests-test_restart_paused_job_rebuilds"></a>
@@ -397,7 +397,7 @@ python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLif
 
 **Identificador:** `test_build_bag_lifecycle.BagLifecycleTests.test_restart_paused_job_rebuilds`.
 
-**Código:** [test_build_bag_lifecycle.py, linha 307](../../tests/test_build_bag_lifecycle.py#L307).
+**Código:** [test_build_bag_lifecycle.py, linha 310](../../tests/test_build_bag_lifecycle.py#L310).
 
 **Objetivo:** Reiniciar build pausado refazendo conteúdo.
 
@@ -413,48 +413,48 @@ python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLif
 python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLifecycleTests.test_restart_paused_job_rebuilds -v
 ```
 
-<a id="baglifecycletests-test_resume_rebuilds_changed_or_damaged_file"></a>
+<a id="baglifecycletests-test_restart_rebuilds_changed_or_damaged_file"></a>
 
-## `BagLifecycleTests.test_resume_rebuilds_changed_or_damaged_file`
+## `BagLifecycleTests.test_restart_rebuilds_changed_or_damaged_file`
 
-**Identificador:** `test_build_bag_lifecycle.BagLifecycleTests.test_resume_rebuilds_changed_or_damaged_file`.
+**Identificador:** `test_build_bag_lifecycle.BagLifecycleTests.test_restart_rebuilds_changed_or_damaged_file`.
 
-**Código:** [test_build_bag_lifecycle.py, linha 314](../../tests/test_build_bag_lifecycle.py#L314).
+**Código:** [test_build_bag_lifecycle.py, linha 317](../../tests/test_build_bag_lifecycle.py#L317).
 
-**Objetivo:** Reparar arquivo danificado na área temporária durante retomada.
+**Objetivo:** Reavaliar dados alterados ao reiniciar construção BagIt parada.
 
 **Condições de entrada:** Job parado e área .bag.bagit-work-* existente.
 
-**Como é feito:** Gravar damaged em stage/data/a.txt; retomar e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Gravar damaged em stage/data/a.txt; reiniciar e liberar barreira.
 
-**Condições de saída e aprovação:** Pacote válido, done e duas tentativas de a.txt.
+**Condições de saída e aprovação:** Retomar é recusado; Reiniciar reavalia os arquivos alterados e conclui com cópias corretas ou relatório de divergência conforme o cenário. a.txt é novamente processado quando contado no teste.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLifecycleTests.test_resume_rebuilds_changed_or_damaged_file -v
+python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLifecycleTests.test_restart_rebuilds_changed_or_damaged_file -v
 ```
 
-<a id="baglifecycletests-test_error_and_canceled_jobs_resume"></a>
+<a id="baglifecycletests-test_error_and_canceled_jobs_restart"></a>
 
-## `BagLifecycleTests.test_error_and_canceled_jobs_resume`
+## `BagLifecycleTests.test_error_and_canceled_jobs_restart`
 
-**Identificador:** `test_build_bag_lifecycle.BagLifecycleTests.test_error_and_canceled_jobs_resume`.
+**Identificador:** `test_build_bag_lifecycle.BagLifecycleTests.test_error_and_canceled_jobs_restart`.
 
-**Código:** [test_build_bag_lifecycle.py, linha 323](../../tests/test_build_bag_lifecycle.py#L323).
+**Código:** [test_build_bag_lifecycle.py, linha 329](../../tests/test_build_bag_lifecycle.py#L329).
 
-**Objetivo:** Retomar build em error e canceled usando conteúdo confirmado.
+**Objetivo:** Exigir Reiniciar para construção BagIt com erro ou cancelado.
 
 **Condições de entrada:** Job parado com a confirmado.
 
-**Como é feito:** Alternar para error/canceled, retomar até running e parar; fazer retomada final.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Alternar para error/canceled, reiniciar até running e parar; fazer reinicialização final.
 
-**Condições de saída e aprovação:** done, pacote válido e a.txt lido uma vez.
+**Condições de saída e aprovação:** Cada solicitação Retomar é recusada; Reiniciar permite novas execuções até conclusão. a.txt é tentado ao menos duas vezes; nenhum resultado parcial é publicado como completo.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLifecycleTests.test_error_and_canceled_jobs_resume -v
+python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLifecycleTests.test_error_and_canceled_jobs_restart -v
 ```
 
 <a id="baglifecycletests-test_duplicate_destination_rejected_by_ui_and_script"></a>
@@ -463,7 +463,7 @@ python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLif
 
 **Identificador:** `test_build_bag_lifecycle.BagLifecycleTests.test_duplicate_destination_rejected_by_ui_and_script`.
 
-**Código:** [test_build_bag_lifecycle.py, linha 335](../../tests/test_build_bag_lifecycle.py#L335).
+**Código:** [test_build_bag_lifecycle.py, linha 346](../../tests/test_build_bag_lifecycle.py#L346).
 
 **Objetivo:** Bloquear builds concorrentes no mesmo destino.
 
@@ -479,26 +479,26 @@ python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLif
 python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLifecycleTests.test_duplicate_destination_rejected_by_ui_and_script -v
 ```
 
-<a id="baglifecycletests-test_global_restart_rebuilds_resumed_bag"></a>
+<a id="baglifecycletests-test_global_restart_rebuilds_restarted_bag"></a>
 
-## `BagLifecycleTests.test_global_restart_rebuilds_resumed_bag`
+## `BagLifecycleTests.test_global_restart_rebuilds_restarted_bag`
 
-**Identificador:** `test_build_bag_lifecycle.BagLifecycleTests.test_global_restart_rebuilds_resumed_bag`.
+**Identificador:** `test_build_bag_lifecycle.BagLifecycleTests.test_global_restart_rebuilds_restarted_bag`.
 
-**Código:** [test_build_bag_lifecycle.py, linha 342](../../tests/test_build_bag_lifecycle.py#L342).
+**Código:** [test_build_bag_lifecycle.py, linha 353](../../tests/test_build_bag_lifecycle.py#L353).
 
-**Objetivo:** Recomeçar build por reinício global após retomada.
+**Objetivo:** Reexecutar construção BagIt com reinício individual seguido de reinício global.
 
-**Condições de entrada:** Job parado e retomado até a segunda tentativa de b.txt.
+**Condições de entrada:** Job parado e reiniciado até a segunda tentativa de b.txt.
 
-**Como é feito:** Chamar worker.restart, liberar barreira e finalizar.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Chamar worker.restart, liberar barreira e finalizar.
 
-**Condições de saída e aprovação:** done, pacote válido e a.txt tem duas tentativas.
+**Condições de saída e aprovação:** Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLifecycleTests.test_global_restart_rebuilds_resumed_bag -v
+python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLifecycleTests.test_global_restart_rebuilds_restarted_bag -v
 ```
 
 <a id="baglifecycletests-test_actual_bag_screen_only_enqueues_and_worker_controls_job"></a>
@@ -507,7 +507,7 @@ python -B -m unittest discover -s tests -p test_build_bag_lifecycle.py -k BagLif
 
 **Identificador:** `test_build_bag_lifecycle.BagLifecycleTests.test_actual_bag_screen_only_enqueues_and_worker_controls_job`.
 
-**Código:** [test_build_bag_lifecycle.py, linha 351](../../tests/test_build_bag_lifecycle.py#L351).
+**Código:** [test_build_bag_lifecycle.py, linha 365](../../tests/test_build_bag_lifecycle.py#L365).
 
 **Objetivo:** Enfileirar BagIt pela tela e gerir no Worker usando widgets reais.
 

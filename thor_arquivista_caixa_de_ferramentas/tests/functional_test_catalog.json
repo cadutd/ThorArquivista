@@ -71,12 +71,6 @@
     "procedure": "Iniciar job, guardar objeto do processo, pausar, liberar barreira e aguardar 0,2 s; retomar e finalizar.",
     "postconditions": "Enquanto pausado há um hash salvo, estado paused e saída anterior; ao final job done, manifesto correto e processo original termina com código 0."
   },
-  "test_hash_manifest.ManifestLifecycleTests.test_manifest_stop_and_resume_checkpoint_in_new_process": {
-    "purpose": "Retomar geração parada usando o checkpoint.",
-    "preconditions": "Job bloqueado em b.txt, com hash de a.txt persistido.",
-    "procedure": "Parar o job, aguardar liberação do ativo, verificar estado e saída; retomar e liberar barreira.",
-    "postconditions": "Estado intermediário stopped, um hash salvo e manifesto anterior; conclusão done; a.txt tem uma tentativa e b.txt duas."
-  },
   "test_hash_manifest.ManifestLifecycleTests.test_manifest_restart_discards_checkpoint": {
     "purpose": "Descartar o checkpoint ao reiniciar job pausado.",
     "preconditions": "Job com a.txt salvo e b.txt bloqueado.",
@@ -100,18 +94,6 @@
     "preconditions": "Payload vazio; saída vazia; ou algoritmo bad com raiz e saída preenchidas.",
     "procedure": "Chamar _enqueue_manifest para cada payload dentro de assertRaises.",
     "postconditions": "Todos os casos lançam ValueError; este método não contém asserção explícita de fila vazia."
-  },
-  "test_hash_manifest.ManifestLifecycleTests.test_manifest_resume_error_and_canceled_from_checkpoint": {
-    "purpose": "Retomar jobs com erro e cancelados sem recalcular hashes já confirmados.",
-    "preconditions": "Geração parada com checkpoint de a.txt.",
-    "procedure": "Para error e canceled, definir estado, retomar, aguardar running e parar; depois retomar definitivamente.",
-    "postconditions": "Conclusão done e manifesto correto; a.txt foi lido apenas uma vez em todo o ciclo."
-  },
-  "test_hash_manifest.ManifestLifecycleTests.test_global_worker_restart_recalculates_resumed_manifest": {
-    "purpose": "Recalcular após reinício global de uma geração retomada.",
-    "preconditions": "Job parado e retomado; segunda tentativa de b.txt já iniciada.",
-    "procedure": "Chamar worker.restart, liberar barreira e aguardar conclusão.",
-    "postconditions": "Job done, manifesto correto e a.txt calculado duas vezes."
   },
   "test_hash_manifest.ManifestLifecycleTests.test_actual_manifest_panel_buttons": {
     "purpose": "Operar os botões reais com gestão exclusiva no Controle do Worker.",
@@ -173,12 +155,6 @@
     "procedure": "Iniciar, guardar processo, pausar e liberar barreira; aguardar 0,2 s; retomar e finalizar.",
     "postconditions": "Durante pausa há um hash salvo e estado paused; final done, dois íntegros, zero corrompidos e processo original com retorno 0."
   },
-  "test_fixity_lifecycle.FixityLifecycleTests.test_stop_and_resume_reuses_completed_checks": {
-    "purpose": "Retomar após parada sem reler arquivo concluído.",
-    "preconditions": "Verificação bloqueada após persistir a.txt.",
-    "procedure": "Parar, conferir relatório anterior; retomar e liberar barreira.",
-    "postconditions": "Estado stopped intermediário e saída anterior preservada; final done; a.txt tem uma tentativa e b.txt duas."
-  },
   "test_fixity_lifecycle.FixityLifecycleTests.test_restart_paused_job_rechecks_all_files": {
     "purpose": "Reverificar desde o início ao reiniciar job pausado.",
     "preconditions": "Job bloqueado com resultado de a.txt salvo.",
@@ -190,24 +166,6 @@
     "preconditions": "Job bloqueado após verificar a.txt=a.",
     "procedure": "Pausar, gravar c em a.txt, retomar e liberar barreira.",
     "postconditions": "done com divergência; um íntegro e um corrompido; a.txt verificado duas vezes."
-  },
-  "test_fixity_lifecycle.FixityLifecycleTests.test_resume_stopped_job_rechecks_changed_file": {
-    "purpose": "Reavaliar arquivo alterado entre parada e retomada.",
-    "preconditions": "Verificação parada com relatório anterior preservado.",
-    "procedure": "Alterar a.txt de a para c; retomar e liberar barreira.",
-    "postconditions": "done com um íntegro e um corrompido; a.txt lido duas vezes."
-  },
-  "test_fixity_lifecycle.FixityLifecycleTests.test_resume_error_and_canceled_job": {
-    "purpose": "Retomar verificações em error e canceled.",
-    "preconditions": "Job interrompido com a.txt salvo no checkpoint.",
-    "procedure": "Definir cada estado, retomar até running e parar; fazer retomada final.",
-    "postconditions": "done, dois íntegros e apenas uma tentativa de a.txt."
-  },
-  "test_fixity_lifecycle.FixityLifecycleTests.test_global_restart_rechecks_resumed_job": {
-    "purpose": "Descartar reutilização após reinício global.",
-    "preconditions": "Verificação parada e retomada até a segunda tentativa de b.txt.",
-    "procedure": "Executar worker.restart e liberar barreira.",
-    "postconditions": "done e duas tentativas de a.txt."
   },
   "test_fixity_lifecycle.FixityLifecycleTests.test_duplicate_report_rejected_by_ui_and_script": {
     "purpose": "Impedir verificações concorrentes para o mesmo relatório.",
@@ -317,41 +275,17 @@
     "procedure": "Guardar processo, pausar, liberar barreira, aguardar 0,2 s; retomar e finalizar.",
     "postconditions": "Enquanto pausado há uma entrada em bag_files e destino final ausente; done, pacote válido e processo original retorna 0."
   },
-  "test_build_bag_lifecycle.BagLifecycleTests.test_stop_and_resume_move_preserves_source_until_completion": {
-    "purpose": "Retomar move interrompido sem remover prematuramente a origem.",
-    "preconditions": "Job move bloqueado após confirmar a.",
-    "procedure": "Parar, conferir a na origem; retomar e liberar barreira.",
-    "postconditions": "stopped e destino final ausente durante parada; done com pacote válido, origem a removida e uma única tentativa de a."
-  },
   "test_build_bag_lifecycle.BagLifecycleTests.test_restart_paused_job_rebuilds": {
     "purpose": "Reiniciar build pausado refazendo conteúdo.",
     "preconditions": "Job com a salvo e b bloqueado.",
     "procedure": "Pausar, solicitar restart e liberar barreira.",
     "postconditions": "Job done, pacote válido e duas tentativas de a.txt."
   },
-  "test_build_bag_lifecycle.BagLifecycleTests.test_resume_rebuilds_changed_or_damaged_file": {
-    "purpose": "Reparar arquivo danificado na área temporária durante retomada.",
-    "preconditions": "Job parado e área .bag.bagit-work-* existente.",
-    "procedure": "Gravar damaged em stage/data/a.txt; retomar e liberar barreira.",
-    "postconditions": "Pacote válido, done e duas tentativas de a.txt."
-  },
-  "test_build_bag_lifecycle.BagLifecycleTests.test_error_and_canceled_jobs_resume": {
-    "purpose": "Retomar build em error e canceled usando conteúdo confirmado.",
-    "preconditions": "Job parado com a confirmado.",
-    "procedure": "Alternar para error/canceled, retomar até running e parar; fazer retomada final.",
-    "postconditions": "done, pacote válido e a.txt lido uma vez."
-  },
   "test_build_bag_lifecycle.BagLifecycleTests.test_duplicate_destination_rejected_by_ui_and_script": {
     "purpose": "Bloquear builds concorrentes no mesmo destino.",
     "preconditions": "Build ativo detém a trava do pacote.",
     "procedure": "Reenfileirar payload pelo painel e executar CLI --restart paralela; concluir primeiro.",
     "postconditions": "Painel lança ValueError contendo ativo; CLI retorna 2; job original conclui com pacote válido."
-  },
-  "test_build_bag_lifecycle.BagLifecycleTests.test_global_restart_rebuilds_resumed_bag": {
-    "purpose": "Recomeçar build por reinício global após retomada.",
-    "preconditions": "Job parado e retomado até a segunda tentativa de b.txt.",
-    "procedure": "Chamar worker.restart, liberar barreira e finalizar.",
-    "postconditions": "done, pacote válido e a.txt tem duas tentativas."
   },
   "test_build_bag_lifecycle.BagLifecycleTests.test_actual_bag_screen_only_enqueues_and_worker_controls_job": {
     "purpose": "Enfileirar BagIt pela tela e gerir no Worker usando widgets reais.",
@@ -443,35 +377,11 @@
     "procedure": "Guardar processo, pausar, liberar barreira e aguardar 0,2 s; retomar e finalizar.",
     "postconditions": "Estado paused e b ainda inexistente no primeiro destino durante pausa; done, cópias corretas e processo original termina com 0."
   },
-  "test_copy_lifecycle.CopyLifecycleTests.test_stop_and_resume_reuses_confirmed_copies": {
-    "purpose": "Reutilizar cópia confirmada após parada.",
-    "preconditions": "Job bloqueado e inode de a no primeiro destino capturado.",
-    "procedure": "Parar, retomar e liberar barreira.",
-    "postconditions": "stopped intermediário; done final, inode de a preservado e uma tentativa de leitura de a."
-  },
   "test_copy_lifecycle.CopyLifecycleTests.test_restart_paused_job_copies_again": {
     "purpose": "Recopiar arquivos ao reiniciar job pausado.",
     "preconditions": "Cópia bloqueada após confirmar a.",
     "procedure": "Pausar, restart e liberar barreira.",
     "postconditions": "done, cópias corretas e duas tentativas de leitura de a."
-  },
-  "test_copy_lifecycle.CopyLifecycleTests.test_resume_detects_modified_source_and_destination": {
-    "purpose": "Revalidar origem e destino modificados antes da retomada.",
-    "preconditions": "Cópia parada; a na origem passa a changed e a no segundo destino a damaged.",
-    "procedure": "Retomar e liberar barreira.",
-    "postconditions": "done; ambos os destinos e manifestos correspondem ao conteúdo atual da origem."
-  },
-  "test_copy_lifecycle.CopyLifecycleTests.test_error_and_canceled_jobs_resume": {
-    "purpose": "Retomar jobs error e canceled preservando cópias confirmadas.",
-    "preconditions": "Job parado com a confirmado em dois destinos.",
-    "procedure": "Definir error/canceled, retomar até running e parar para cada estado; retomar definitivamente.",
-    "postconditions": "done, cópias corretas e apenas uma leitura de a ao longo do cenário."
-  },
-  "test_copy_lifecycle.CopyLifecycleTests.test_global_restart_restarts_resumed_copy": {
-    "purpose": "Recomeçar cópia por reinício global.",
-    "preconditions": "Job parado e retomado até segunda leitura de b.",
-    "procedure": "Chamar worker.restart e liberar barreira.",
-    "postconditions": "done, cópias corretas e a lido duas vezes."
   },
   "test_copy_lifecycle.CopyLifecycleTests.test_duplicate_paths_rejected_by_ui_and_script_lock": {
     "purpose": "Impedir concorrência para os mesmos destinos.",
@@ -563,12 +473,6 @@
     "procedure": "Guardar processo, pausar, liberar barreira e aguardar 0,2 s; retomar e concluir.",
     "postconditions": "Durante pausa um hash salvo e estado paused; final done, VÁLIDO, processo original com código 0 e snapshot inalterado."
   },
-  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_stop_and_resume_reuses_completed_file": {
-    "purpose": "Retomar validação parada usando arquivo já verificado.",
-    "preconditions": "a salvo, b bloqueado e relatório previous.",
-    "procedure": "Parar e confirmar preservação do relatório; retomar e liberar barreira.",
-    "postconditions": "stopped intermediário; done e VÁLIDO ao final; uma tentativa de a."
-  },
   "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_restart_paused_job_rechecks_everything": {
     "purpose": "Reverificar tudo ao reiniciar validação pausada.",
     "preconditions": "Job bloqueado com a salvo.",
@@ -587,35 +491,11 @@
     "procedure": "Pausar, gravar invalid header em bagit.txt, retomar e liberar barreira.",
     "postconditions": "Job error, relatório INVÁLIDO com bagit.txt sem BagIt-Version."
   },
-  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_invalid_job_can_resume_after_repair": {
-    "purpose": "Retomar validação inválida depois de reparar o pacote.",
-    "preconditions": "Job parado após a confirmado.",
-    "procedure": "Corromper a, retomar e concluir inválido; restaurar a e retomar novamente.",
-    "postconditions": "Primeira conclusão error/INVÁLIDO; segunda done/VÁLIDO."
-  },
-  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_error_and_canceled_jobs_resume": {
-    "purpose": "Retomar validação nos estados error e canceled.",
-    "preconditions": "Job parado, com a salvo.",
-    "procedure": "Alternar cada estado, retomar até running e parar; concluir com nova retomada.",
-    "postconditions": "done/VÁLIDO e uma tentativa de a."
-  },
-  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_global_restart_rechecks_resumed_validation": {
-    "purpose": "Refazer verificações após reinício global.",
-    "preconditions": "Job parado e retomado até segunda tentativa de b.",
-    "procedure": "Chamar worker.restart e liberar barreira.",
-    "postconditions": "done/VÁLIDO e duas tentativas de a."
-  },
   "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_duplicate_report_rejected_by_ui_and_script": {
     "purpose": "Bloquear relatório de validação concorrente.",
     "preconditions": "Primeiro job ativo com trava.",
     "procedure": "Tentar enfileirar novamente e invocar CLI --restart; depois concluir o primeiro.",
     "postconditions": "ValueError contendo ativo no painel; CLI retorna 3; job original termina done/VÁLIDO."
-  },
-  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_pending_job_can_be_stopped_and_resumed": {
-    "purpose": "Parar job ainda pendente e retomá-lo.",
-    "preconditions": "Job enfileirado sem Worker iniciado; relatório previous existente.",
-    "procedure": "Solicitar stop, conferir que barreira nunca foi atingida e depois resume; liberar barreira.",
-    "postconditions": "stopped e previous preservado antes da execução; final done/VÁLIDO."
   },
   "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_panel_rejects_invalid_inputs": {
     "purpose": "Rejeitar parâmetros inválidos do painel sem enfileirar.",
@@ -749,18 +629,6 @@
     "procedure": "Corromper cópia, executar backup; conferir quarentena; excluir destino e executar novamente.",
     "postconditions": "Ambas as novas execuções retornam 0 e restauram old; bytes corrupt são preservados na quarentena."
   },
-  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pause_resume_same_process_and_stop_resume_same_execution": {
-    "purpose": "Manter processo na pausa e execução na retomada após stop.",
-    "preconditions": "Worker com plano temporário, a copiado e b bloqueado; run_id capturado.",
-    "procedure": "Pausar, retomar conferindo mesmo objeto de processo; parar, retomar e liberar barreira.",
-    "postconditions": "Estados persistidos PAUSED/paused, RUNNING e STOPPED; final COMPLETED, mesmo run_id, uma cópia de a e linhas docs/a e docs/b no estado."
-  },
-  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_cancel_resume_and_restart_keep_job_id": {
-    "purpose": "Cancelar, retomar e reiniciar mantendo identidade do job.",
-    "preconditions": "Backup ativo e run_id inicial capturado.",
-    "procedure": "Cancelar, conferir checkpoint, retomar até RUNNING, pedir restart e concluir. A retomada usa barreira explícita resume_gate/hold_resume após prepare para manter RUNNING observável, inclusive quando o diário recupera todas as cópias rapidamente.",
-    "postconditions": "Estado CANCELED na etapa intermediária; run_id final diferente e apenas um job na fila, preservando a identidade do registro."
-  },
   "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_plan_snapshot_survives_edit_and_duplicate_destination_is_refused": {
     "purpose": "Executar snapshot do plano e bloquear destino duplicado.",
     "preconditions": "Plano JSON válido enfileirado antes de o Worker iniciar.",
@@ -779,29 +647,11 @@
     "procedure": "Liberar barreira, aguardar paused, capturar run_id e retomar.",
     "postconditions": "Estado PAUSED no checkpoint; retomada termina done no mesmo run_id, sem classificar a pausa como conclusão."
   },
-  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pending_stopped_before_start_can_resume": {
-    "purpose": "Retomar backup parado antes do início.",
-    "preconditions": "Job enfileirado com Worker ainda não executando.",
-    "procedure": "Solicitar stop e resume; liberar barreira de cópia.",
-    "postconditions": "Job termina done; o teste não confere explicitamente o estado intermediário."
-  },
-  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pending_stopped_with_previous_completed_backup_can_start": {
-    "purpose": "Retomar novo incremental parado antes de iniciar com histórico anterior.",
-    "preconditions": "Backup prévio concluído; origem b alterada para new incremental; novo job pendente.",
-    "procedure": "Parar e retomar novo job; liberar barreira e concluir.",
-    "postconditions": "Backup inicial retorna 0; novo job done e destino b contém new incremental."
-  },
   "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_global_restart_starts_new_backup_execution": {
     "purpose": "Criar nova execução ao reiniciar globalmente backup pausado.",
     "preconditions": "Job ativo; run_id capturado.",
     "procedure": "Pausar Worker, chamar restart e liberar barreira.",
     "postconditions": "Job done e run_id final diferente do inicial."
-  },
-  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_pause_stop_resume_preserves_report_and_child_hash_checkpoint": {
-    "purpose": "Preservar execução, diretório de relatório e checkpoint filho na retomada da verificação.",
-    "preconditions": "Backup válido; BACKUP_VERIFY bloqueado em b com hash de a salvo no checkpoint filho.",
-    "procedure": "Pausar e parar verificação, conferir estados e retomar; liberar barreira.",
-    "postconditions": "PAUSED e STOPPED persistidos; final done, run_id e report_directory originais mantidos, a lido uma vez e reports não vazio."
   },
   "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_restart_changes_execution_and_rechecks_files": {
     "purpose": "Reiniciar verificação criando nova execução e relendo arquivos.",
@@ -814,24 +664,6 @@
     "preconditions": "Backup válido e verificação bloqueada antes de ler b.",
     "procedure": "Gravar corrupt no b do destino e liberar verificação.",
     "postconditions": "Job done e checkpoint COMPLETED_WITH_DIVERGENCES."
-  },
-  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_failed_backup_can_resume_and_repair_changed_source": {
-    "purpose": "Retomar backup com erro após origem mudar durante cópia.",
-    "preconditions": "Backup ativo bloqueado após copiar b.",
-    "procedure": "Alterar origem b para changed during copy, liberar e aguardar error; retomar.",
-    "postconditions": "Checkpoint FAILED na primeira conclusão; final done no mesmo run_id e destino b atualizado com o novo conteúdo."
-  },
-  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_invalid_origin_is_operational_error_and_can_resume": {
-    "purpose": "Tratar pasta de backup ausente como erro operacional recuperável.",
-    "preconditions": "Backup válido; pasta docs renomeada para saved-docs.",
-    "procedure": "Enfileirar verificação, aguardar error/FAILED; restaurar docs e retomar.",
-    "postconditions": "Primeira execução FAILED; retomada conclui done com mesmo run_id."
-  },
-  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_tampered_materialized_plan_is_rejected": {
-    "purpose": "Rejeitar snapshot do plano adulterado.",
-    "preconditions": "Backup ativo parado e plano materializado em .worker-plans.",
-    "procedure": "Sobrescrever snapshot com JSON vazio, retomar e aguardar erro.",
-    "postconditions": "Job error; checkpoint da operação continua STOPPED, sem avançar a execução do plano adulterado."
   },
   "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_actual_backup_screen_enqueues_and_worker_buttons_control": {
     "purpose": "Enfileirar backup pela tela real e controlar exclusivamente pelo Worker.",
@@ -1485,7 +1317,7 @@
     "purpose": "Exibir log e percentual do backup enquanto a cópia ainda está em execução.",
     "preconditions": "Plano com a.txt e b.txt; Worker e JobStore reais; wrapper bloqueia a segunda cópia até existir release.",
     "procedure": "Iniciar backup com progresso; aguardar logs de 50% e de cópia de b.txt sem liberar a barreira; comprovar subprocesso vivo e job running; liberar cópia e aguardar done.",
-    "postconditions": "Log informa 1/2 processado e 50% restante antes do término; não anuncia 100% prematuramente; ao concluir registra 2/2 e 0% restante."
+    "postconditions": "Antes de liberar b, o subprocesso está ativo e os logs mostram Backup 50%, cópia 2 de 2 em andamento e cópias concluídas 1/2 (50%), sem 100%. Após liberar, o backup termina e ambos os percentuais chegam a 100%."
   },
   "test_backup_checkpoint_io.BackupCheckpointIoTests.test_metadata_writes_do_not_grow_per_file": {
     "purpose": "Limitar as regravações de JSON e manifestos durante a cópia.",
@@ -1541,35 +1373,11 @@
     "procedure": "Solicitar pausa com cópia bloqueada; conferir subprocesso vivo, job running e ausência de checkpoint seguro; liberar arquivo, aguardar paused e retomar.",
     "postconditions": "Checkpoint confirmado com mesmo run_id; conclusão sem recópias e sem JSON por operação."
   },
-  "test_backup_graceful_mode.BackupGracefulModeTests.test_global_stop_waits_and_can_resume_without_recopies": {
-    "purpose": "Parar o Worker de forma cooperativa neste modo.",
-    "preconditions": "Backup real bloqueado no segundo arquivo.",
-    "procedure": "Solicitar stop global; comprovar que execução continua até liberar barreira; aguardar Worker terminar e retomar job.",
-    "postconditions": "Status STOPPED e safe_checkpoint=true após confirmação; retomada conclui sem recópias."
-  },
-  "test_backup_graceful_mode.BackupGracefulModeTests.test_global_resume_requested_before_pause_confirmation_is_not_lost": {
-    "purpose": "Preservar uma solicitação de retomada recebida durante pausa pendente.",
-    "preconditions": "Backup real aguardando terminar o arquivo atual.",
-    "procedure": "Solicitar pause e imediatamente resume global; liberar a cópia e aguardar conclusão.",
-    "postconditions": "Checkpoint de pausa é confirmado e reenfileiramento automático conclui o mesmo job sem repetir cópias."
-  },
   "test_backup_graceful_mode.BackupGracefulModeTests.test_restart_waits_for_safe_boundary_and_starts_new_execution": {
     "purpose": "Reiniciar somente depois de obter um ponto seguro.",
     "preconditions": "Backup real bloqueado na segunda cópia.",
     "procedure": "Solicitar stop e, enquanto a parada está pendente, restart global; conferir job ainda running; liberar arquivo e aguardar done.",
     "postconditions": "Novo run_id, arquivos anteriores reconhecidos pelo manifesto e nenhum JSON por operação."
-  },
-  "test_backup_graceful_mode.BackupGracefulModeTests.test_stop_already_paused_job_preserves_safe_checkpoint": {
-    "purpose": "Converter pausa já confirmada em parada sem perder a retomada.",
-    "preconditions": "Job real pausado e subprocesso já encerrado em ponto seguro.",
-    "procedure": "Parar o job selecionado, inspecionar estado e solicitar resume.",
-    "postconditions": "STOPPED e checkpoint seguro preservado; retomada conclui."
-  },
-  "test_backup_graceful_mode.BackupGracefulModeTests.test_cancel_is_cooperative_and_resumable": {
-    "purpose": "Cancelar sem encerrar à força uma cópia em andamento.",
-    "preconditions": "Backup real bloqueado no arquivo atual.",
-    "procedure": "Solicitar cancel, conferir status ainda running; liberar cópia, aguardar canceled e retomar.",
-    "postconditions": "Checkpoint seguro após cancelamento confirmado; retomada conclui com sucesso."
   },
   "test_backup_graceful_mode.BackupGracefulModeTests.test_abrupt_exit_is_not_presented_as_safe_checkpoint": {
     "purpose": "Recusar retomada segura após queda no modo desprotegido.",
@@ -1593,13 +1401,13 @@
     "purpose": "Aguardar o checkpoint antes de destruir a janela principal.",
     "preconditions": "Worker simulado ativo com controle cooperativo pendente.",
     "procedure": "Executar MainApp.destroy e observar reagendamento e solicitação de stop.",
-    "postconditions": "Stop solicitado uma vez; fechamento reagendado por after(200), sem abandonar a espera pelo checkpoint."
+    "postconditions": "Fechamento chama stop(preserve_paused=True), marca espera segura e agenda nova tentativa em 200 ms, preservando eventual pausa em andamento."
   },
   "test_backup_graceful_mode.BackupGracefulModeTests.test_execution_override_disables_recovery_without_plan_option": {
     "purpose": "Desabilitar a proteção pela execução mesmo sem opção no plano.",
     "preconditions": "Plano sem disable_abrupt_recovery; Worker e cópia bloqueada reais.",
-    "procedure": "Enfileirar com override true, conferir snapshot, parar com segurança, retomar e comparar plano original.",
-    "postconditions": "Sem JSONs por operação; retomada sem recópias; plano original byte a byte intacto."
+    "procedure": "Enfileirar com override sem campo no plano; parar cooperativamente, confirmar checkpoint e tentar Retomar, que deve falhar. Reiniciar e aguardar conclusão.",
+    "postconditions": "Override fica no snapshot e plano original não muda; checkpoint seguro sem SQLite/diário. Retomar é recusado após parada; reinício incremental conclui sem novas cópias dos dois arquivos já publicados."
   },
   "test_backup_graceful_mode.BackupGracefulModeTests.test_execution_override_can_restore_protection_without_editing_plan": {
     "purpose": "Reativar a proteção pela execução mesmo quando o plano a desabilita.",
@@ -1978,5 +1786,395 @@
     "preconditions": "Banco com dois arquivos e WriterLock adquirido.",
     "procedure": "Executar CLI sem proteção com trava ocupada; liberar e repetir.",
     "postconditions": "Primeira retorna 1 indicando escritor ativo; segunda retorna 0 e publica dois arquivos com política registrada."
+  },
+  "test_worker_selected_resume.WorkerSelectedResumeTests.test_paused_worker_takes_priority_over_selected_stopped_job": {
+    "purpose": "Preservar prioridade da retomada global de pausa.",
+    "preconditions": "Worker simulado ativo/pausado e Treeview simulada.",
+    "procedure": "Chamar helper Retomar com grade disponível.",
+    "postconditions": "Worker.resume chamado uma vez; nenhuma consulta à seleção nem chamada control_job."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_manifest_restart_error_and_canceled_from_checkpoint": {
+    "purpose": "Exigir Reiniciar para geração de manifesto com erro ou cancelado.",
+    "preconditions": "Geração parada com checkpoint de a.txt.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Para error e canceled, definir estado, reiniciar, aguardar running e parar; depois reiniciar definitivamente.",
+    "postconditions": "Cada solicitação Retomar é recusada; Reiniciar permite novas execuções até conclusão. a.txt é tentado ao menos duas vezes; nenhum resultado parcial é publicado como completo."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_global_worker_restart_recalculates_restarted_manifest": {
+    "purpose": "Reexecutar geração de manifesto com reinício individual seguido de reinício global.",
+    "preconditions": "Job parado e reiniciado; segunda tentativa de b.txt já iniciada.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Chamar worker.restart, liberar barreira e aguardar conclusão.",
+    "postconditions": "Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_restart_detects_modified_source_and_destination": {
+    "purpose": "Exigir Reiniciar para cópia após parada.",
+    "preconditions": "Cópia parada; a na origem passa a changed e a no segundo destino a damaged.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Reiniciar e liberar barreira.",
+    "postconditions": "Retomar é recusado; reinício confere todos os destinos. a.txt é copiado novamente, possui novo inode no primeiro destino e registra duas tentativas."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_error_and_canceled_jobs_restart": {
+    "purpose": "Exigir Reiniciar para cópia com erro ou cancelado.",
+    "preconditions": "Job parado com a confirmado em dois destinos.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Definir error/canceled, reiniciar até running e parar para cada estado; reiniciar definitivamente.",
+    "postconditions": "Cada solicitação Retomar é recusada; Reiniciar permite novas execuções até conclusão. a.txt é tentado ao menos duas vezes; nenhum resultado parcial é publicado como completo."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_stop_and_restart_move_preserves_source_until_completion": {
+    "purpose": "Exigir Reiniciar para construção BagIt após parada.",
+    "preconditions": "Job move bloqueado após confirmar a.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar, conferir a na origem; reiniciar e liberar barreira.",
+    "postconditions": "Retomar é recusado; reinício reconstrói pacote validado e tenta a.txt duas vezes. No modo move, a origem é removida somente após a conclusão."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_restart_rebuilds_changed_or_damaged_file": {
+    "purpose": "Reavaliar dados alterados ao reiniciar construção BagIt parada.",
+    "preconditions": "Job parado e área .bag.bagit-work-* existente.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Gravar damaged em stage/data/a.txt; reiniciar e liberar barreira.",
+    "postconditions": "Retomar é recusado; Reiniciar reavalia os arquivos alterados e conclui com cópias corretas ou relatório de divergência conforme o cenário. a.txt é novamente processado quando contado no teste."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_error_and_canceled_jobs_restart": {
+    "purpose": "Exigir Reiniciar para construção BagIt com erro ou cancelado.",
+    "preconditions": "Job parado com a confirmado.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Alternar para error/canceled, reiniciar até running e parar; fazer reinicialização final.",
+    "postconditions": "Cada solicitação Retomar é recusada; Reiniciar permite novas execuções até conclusão. a.txt é tentado ao menos duas vezes; nenhum resultado parcial é publicado como completo."
+  },
+  "test_build_bag_lifecycle.BagLifecycleTests.test_global_restart_rebuilds_restarted_bag": {
+    "purpose": "Reexecutar construção BagIt com reinício individual seguido de reinício global.",
+    "preconditions": "Job parado e reiniciado até a segunda tentativa de b.txt.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Chamar worker.restart, liberar barreira e finalizar.",
+    "postconditions": "Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_restart_stopped_job_rechecks_changed_file": {
+    "purpose": "Reavaliar dados alterados ao reiniciar verificação de fixidez parada.",
+    "preconditions": "Verificação parada com relatório anterior preservado.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Alterar a.txt de a para c; reiniciar e liberar barreira.",
+    "postconditions": "Retomar é recusado; Reiniciar reavalia os arquivos alterados e conclui com cópias corretas ou relatório de divergência conforme o cenário. a.txt é novamente processado quando contado no teste."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_restart_error_and_canceled_job": {
+    "purpose": "Exigir Reiniciar para verificação de fixidez com erro ou cancelado.",
+    "preconditions": "Job interrompido com a.txt salvo no checkpoint.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Definir cada estado, reiniciar até running e parar; fazer reinicialização final.",
+    "postconditions": "Cada solicitação Retomar é recusada; Reiniciar permite novas execuções até conclusão. a.txt é tentado ao menos duas vezes; nenhum resultado parcial é publicado como completo."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_global_restart_rechecks_restarted_job": {
+    "purpose": "Reexecutar verificação de fixidez com reinício individual seguido de reinício global.",
+    "preconditions": "Verificação parada e reinicialização até a segunda tentativa de b.txt.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Executar worker.restart e liberar barreira.",
+    "postconditions": "Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_invalid_job_can_restart_after_repair": {
+    "purpose": "Reiniciar validação inválida após reparo do payload.",
+    "preconditions": "Job parado após a confirmado.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Corromper a, reiniciar e concluir inválido; restaurar a e reiniciar novamente.",
+    "postconditions": "Retomar é recusado tanto em stopped quanto em error; primeiro reinício publica INVÁLIDO, reparo seguido de novo reinício publica VÁLIDO."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_error_and_canceled_jobs_restart": {
+    "purpose": "Exigir Reiniciar para validação BagIt com erro ou cancelado.",
+    "preconditions": "Job parado, com a salvo.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Alternar cada estado, reiniciar até running e parar; concluir com nova reinicialização.",
+    "postconditions": "Cada solicitação Retomar é recusada; Reiniciar permite novas execuções até conclusão. a.txt é tentado ao menos duas vezes; nenhum resultado parcial é publicado como completo."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_global_restart_rechecks_restarted_validation": {
+    "purpose": "Reexecutar validação BagIt com reinício individual seguido de reinício global.",
+    "preconditions": "Job parado e reiniciado até segunda tentativa de b.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Chamar worker.restart e liberar barreira.",
+    "postconditions": "Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_pending_job_can_be_stopped_and_restarted": {
+    "purpose": "Exigir Reiniciar para validação BagIt após parada.",
+    "preconditions": "Job enfileirado sem Worker iniciado; relatório previous existente.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Solicitar stop, conferir que barreira nunca foi atingida e depois restart; liberar barreira.",
+    "postconditions": "Retomar é recusado e reinício publica validação correta. O arquivo a.txt é revalidado duas vezes no cenário com execução anterior; job parado ainda pendente começa do início."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_global_stop_waits_and_can_restart_without_recopies": {
+    "purpose": "Reexecutar backup cooperativo com reinício individual seguido de reinício global.",
+    "preconditions": "Backup real bloqueado no segundo arquivo.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Solicitar stop global; comprovar que execução continua até liberar barreira; aguardar Worker terminar e reiniciar job.",
+    "postconditions": "Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_stop_already_paused_job_preserves_safe_checkpoint": {
+    "purpose": "Separar parada/cancelamento de pausa no backup cooperativo.",
+    "preconditions": "Job real pausado e subprocesso já encerrado em ponto seguro.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar o job selecionado, inspecionar estado e solicitar restart.",
+    "postconditions": "Checkpoint seguro permanece válido, mas Retomar é recusado em stopped/canceled; Reiniciar conclui uma nova operação incremental. As cópias concluídas continuam sendo aproveitadas pela lógica incremental."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_cancel_is_cooperative_and_restartable": {
+    "purpose": "Separar parada/cancelamento de pausa no backup cooperativo.",
+    "preconditions": "Backup real bloqueado no arquivo atual.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Solicitar cancel, conferir status ainda running; liberar cópia, aguardar canceled e reiniciar.",
+    "postconditions": "Checkpoint seguro permanece válido, mas Retomar é recusado em stopped/canceled; Reiniciar conclui uma nova operação incremental. As cópias concluídas continuam sendo aproveitadas pela lógica incremental."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pause_resume_same_process_and_stop_restart_new_execution": {
+    "purpose": "Retomar pausa no mesmo processo e exigir novo backup após parada.",
+    "preconditions": "Worker com plano temporário, a copiado e b bloqueado; run_id capturado.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Pausar, reiniciar conferindo mesmo objeto de processo; parar, reiniciar e liberar barreira.",
+    "postconditions": "Pausa e Retomar mantêm processo; Parar grava STOPPED e impede Retomar. Reiniciar usa novo run_id, conclui, preserva os arquivos e tenta a.txt uma vez pela lógica incremental."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pending_stopped_before_start_can_restart": {
+    "purpose": "Iniciar por Reiniciar um backup parado antes da primeira execução.",
+    "preconditions": "Job enfileirado com Worker ainda não executando.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Solicitar stop e restart; liberar barreira de cópia.",
+    "postconditions": "Retomar é recusado; Reiniciar conclui sem tentar retomar execução inexistente. Quando há backup anterior, a alteração de b.txt é copiada incrementalmente."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pending_stopped_with_previous_completed_backup_can_start": {
+    "purpose": "Iniciar por Reiniciar um backup parado antes da primeira execução.",
+    "preconditions": "Backup prévio concluído; origem b alterada para new incremental; novo job pendente.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar e reiniciar novo job; liberar barreira e concluir.",
+    "postconditions": "Retomar é recusado; Reiniciar conclui sem tentar retomar execução inexistente. Quando há backup anterior, a alteração de b.txt é copiada incrementalmente."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_failed_backup_can_restart_and_repair_changed_source": {
+    "purpose": "Reiniciar backup/verificação após corrigir uma falha operacional.",
+    "preconditions": "Backup ativo bloqueado após copiar b.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Alterar origem b para changed during copy, liberar e aguardar error; reiniciar.",
+    "postconditions": "Retomar é recusado no estado error. Após correção, Reiniciar conclui com novo run_id; os dados/relatórios correspondem à origem corrigida."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_invalid_origin_is_operational_error_and_can_restart": {
+    "purpose": "Reiniciar backup/verificação após corrigir uma falha operacional.",
+    "preconditions": "Backup válido; pasta docs renomeada para saved-docs.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Enfileirar verificação, aguardar error/FAILED; restaurar docs e reiniciar.",
+    "postconditions": "Retomar é recusado no estado error. Após correção, Reiniciar conclui com novo run_id; os dados/relatórios correspondem à origem corrigida."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_tampered_materialized_plan_is_rejected": {
+    "purpose": "Recusar plano materializado adulterado também ao reiniciar.",
+    "preconditions": "Backup ativo parado e plano materializado em .worker-plans.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Sobrescrever snapshot com JSON vazio, reiniciar e aguardar erro.",
+    "postconditions": "Retomar é recusado; reinício detecta adulteração e termina em error, mantendo checkpoint anterior STOPPED."
+  },
+  "test_worker_selected_resume.WorkerSelectedResumeTests.test_top_button_resumes_paused_graceful_backup_after_shutdown": {
+    "purpose": "Preservar pausa cooperativa ao fechar e retomar pela grade.",
+    "preconditions": "Backup real sem proteção abrupta, bloqueado em b.txt.",
+    "procedure": "Invocar Pausar no botão real e verificar Retomar desabilitado durante preparação; backend recusa resume antes da confirmação. Liberar arquivo, aguardar paused; encerrar preservando pausa; selecionar job e Retomar pela tela.",
+    "postconditions": "Job e checkpoint permanecem paused/PAUSED após encerrar; Retomar habilita com seleção, mantém run_id e não recopia a/b."
+  },
+  "test_worker_selected_resume.WorkerSelectedResumeTests.test_top_button_resumes_paused_protected_backup_after_shutdown": {
+    "purpose": "Preservar pausa nativa de backup protegido ao fechar.",
+    "preconditions": "Backup protegido real suspenso no processo.",
+    "procedure": "Pausar; encerrar worker preservando pausa; selecionar job pausado na tela e Retomar.",
+    "postconditions": "Job e checkpoint permanecem paused/PAUSED; novo subprocesso retoma o mesmo run_id e não recopia a.txt; nenhum erro Tk."
+  },
+  "test_worker_selected_resume.WorkerSelectedResumeTests.test_selection_and_backend_refuse_nonpaused_jobs_and_restart_stopped": {
+    "purpose": "Restringir Retomar a pausados na tela e no backend.",
+    "preconditions": "Backup real parado, outro job pausado sem checkpoint e tela Tk.",
+    "procedure": "Selecionar job nos estados stopped/error/canceled/done/pending; testar botão e control_job resume; testar seleção múltipla/vazia; reiniciar parado.",
+    "postconditions": "Botão desabilitado e ValueError nos estados não pausados; nenhuma retomada de job sem checkpoint; Reiniciar conclui com novo run_id."
+  },
+  "test_worker_selected_resume.WorkerSelectedResumeTests.test_shutdown_during_pending_safe_pause_keeps_paused_checkpoint": {
+    "purpose": "Não converter uma pausa pendente em parada ao fechar.",
+    "preconditions": "Backup cooperativo bloqueado durante arquivo atual.",
+    "procedure": "Solicitar pause e logo stop(preserve_paused=True); liberar arquivo e aguardar encerramento.",
+    "postconditions": "Job continua running enquanto prepara o checkpoint e termina paused, com estado PAUSED e safe_checkpoint verdadeiro."
+  },
+  "test_worker_selected_resume.WorkerSelectedResumeTests.test_running_job_resume_is_refused_until_pause": {
+    "purpose": "Recusar Retomar antes de haver pausa.",
+    "preconditions": "Backup cooperativo real em execução.",
+    "procedure": "Solicitar resume em running e exigir erro; pausar, liberar arquivo, esperar confirmação e Retomar.",
+    "postconditions": "ValueError em running; pausa confirmada fica paused e Retomar permite conclusão."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_pause_stop_requires_restart_and_new_reports": {
+    "purpose": "Exigir nova execução da verificação após parar um job pausado.",
+    "preconditions": "Backup válido; BACKUP_VERIFY bloqueado em b com hash de a salvo no checkpoint filho.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Pausar e parar verificação, conferir estados e reiniciar; liberar barreira.",
+    "postconditions": "Checkpoint passa PAUSED para STOPPED ao parar; Retomar é recusado. Reiniciar cria novo run_id e diretório de relatório, recalcula a.txt duas vezes e conclui com relatórios."
+  },
+  "test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_cancel_requires_restart_and_keeps_job_id": {
+    "purpose": "Manter o ID do job ao reiniciar após cancelamento.",
+    "preconditions": "Backup ativo e run_id inicial capturado.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Cancelar, conferir checkpoint, reiniciar até RUNNING, pedir restart e concluir.",
+    "postconditions": "Retomar é recusado após cancelar; reinícios alcançam RUNNING e conclusão com novo run_id, mantendo um único job na fila."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_stop_requires_restart_and_copies_again": {
+    "purpose": "Exigir Reiniciar para cópia após parada.",
+    "preconditions": "Job bloqueado e inode de a no primeiro destino capturado.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar, reiniciar e liberar barreira.",
+    "postconditions": "Retomar é recusado; reinício confere todos os destinos. a.txt é copiado novamente, possui novo inode no primeiro destino e registra duas tentativas."
+  },
+  "test_copy_lifecycle.CopyLifecycleTests.test_global_restart_repeats_individual_copy_restart": {
+    "purpose": "Reexecutar cópia com reinício individual seguido de reinício global.",
+    "preconditions": "Job parado e reiniciado até segunda leitura de b.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Chamar worker.restart e liberar barreira.",
+    "postconditions": "Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui."
+  },
+  "test_fixity_lifecycle.FixityLifecycleTests.test_stop_requires_restart_and_rechecks_files": {
+    "purpose": "Exigir Reiniciar para verificação de fixidez após parada.",
+    "preconditions": "Verificação bloqueada após persistir a.txt.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar, conferir relatório anterior; reiniciar e liberar barreira.",
+    "postconditions": "Retomar é recusado; reinício conclui com manifesto/relatório correto; a.txt e b.txt têm duas tentativas cada, sem reutilização do cache pelo Worker."
+  },
+  "test_hash_manifest.ManifestLifecycleTests.test_manifest_stop_requires_restart_and_recalculates": {
+    "purpose": "Exigir Reiniciar para geração de manifesto após parada.",
+    "preconditions": "Job bloqueado em b.txt, com hash de a.txt persistido.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar o job, aguardar liberação do ativo, verificar estado e saída; reiniciar e liberar barreira.",
+    "postconditions": "Retomar é recusado; reinício conclui com manifesto/relatório correto; a.txt e b.txt têm duas tentativas cada, sem reutilização do cache pelo Worker."
+  },
+  "test_validate_bag_lifecycle.BagValidationLifecycleTests.test_stop_requires_restart_and_revalidates_files": {
+    "purpose": "Exigir Reiniciar para validação BagIt após parada.",
+    "preconditions": "a salvo, b bloqueado e relatório previous.",
+    "procedure": "Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar e confirmar preservação do relatório; reiniciar e liberar barreira.",
+    "postconditions": "Retomar é recusado e reinício publica validação correta. O arquivo a.txt é revalidado duas vezes no cenário com execução anterior; job parado ainda pendente começa do início."
+  },
+  "test_backup_graceful_mode.BackupGracefulModeTests.test_global_resume_waits_for_confirmed_paused_status": {
+    "purpose": "Exigir confirmação da pausa segura antes de Retomar.",
+    "preconditions": "Backup real aguardando terminar o arquivo atual.",
+    "procedure": "Solicitar pausa com cópia bloqueada; chamar resume e exigir ValueError. Liberar arquivo, aguardar status paused e fim do subprocesso; chamar resume novamente.",
+    "postconditions": "Retomar é recusado durante preparação; após confirmar pausa, job conclui e não recopia os dois arquivos publicados."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_complete_manifest_is_saved_before_copy_and_resume_skips_source_hashes": {
+    "purpose": "Reutilizar manifesto completo sem reler o conteúdo da origem na retomada.",
+    "preconditions": "Três arquivos; backup sem proteção abrupta pausado por STOP após primeira cópia.",
+    "procedure": "Conferir três entradas no manifesto completo e apenas uma no manifesto do destino; retomar com digest_file da origem proibido e comparar bytes/mtime do manifesto completo.",
+    "postconditions": "Retorno 0, mesmo run_id, três hashes reutilizados e zero recalculados; duas cópias restantes numeradas 1/2 e 2/2; manifesto não regravado, sem SQLite/diário por arquivo."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_changed_new_and_removed_sources_refresh_only_required_hashes": {
+    "purpose": "Recalcular somente arquivos novos/alterados e refletir exclusões da seleção.",
+    "preconditions": "Manifesto completo de a/b/c e cópia de a confirmada.",
+    "procedure": "Alterar b, remover c, adicionar d; retomar instrumentando digest_file da origem.",
+    "postconditions": "Somente b e d têm hash calculado; manifesto completo contém a/b/d e cópias finais correspondem à origem."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_corrupted_manifest_is_rejected_and_source_is_recalculated": {
+    "purpose": "Recusar manifesto completo com checksum inválido.",
+    "preconditions": "Backup pausado sem cache SQLite.",
+    "procedure": "Sobrescrever manifesto com bytes corrompidos e retomar instrumentando hashes.",
+    "postconditions": "Aviso de checksum divergente; três hashes recalculados, retorno 0 e dados copiados corretamente."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_missing_manifest_and_legacy_checkpoint_fall_back_safely": {
+    "purpose": "Aceitar checkpoint legado sem manifesto completo.",
+    "preconditions": "Backup pausado com checkpoint seguro.",
+    "procedure": "Excluir manifesto completo e remover sua referência do estado; retomar contando hashes.",
+    "postconditions": "Aviso de manifesto não registrado; três hashes calculados, manifesto completo criado e cópias corretas."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_valid_checksum_cannot_reuse_manifest_from_another_execution": {
+    "purpose": "Validar vínculo de execução além da integridade do arquivo.",
+    "preconditions": "Backup pausado com manifesto completo.",
+    "procedure": "Alterar campo execution e atualizar checksum no estado; retomar instrumentando cálculo.",
+    "postconditions": "Manifesto incompatível é recusado; três hashes recalculados e backup concluído corretamente."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_protected_resume_uses_manifest_even_if_sqlite_cache_is_missing": {
+    "purpose": "Reutilizar manifesto completo no modo protegido independentemente do cache SQLite.",
+    "preconditions": "Backup protegido pausado após a primeira cópia.",
+    "procedure": "Remover SQLite de hashes de origem e retomar proibindo digest_file da origem.",
+    "postconditions": "Retorno 0, zero hashes recalculados e cópias corretas."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_restart_recalculates_instead_of_using_previous_execution": {
+    "purpose": "Preservar a semântica de Reiniciar como nova varredura.",
+    "preconditions": "Execução pausada com manifesto completo válido.",
+    "procedure": "Executar novamente com resume falso e contar hashes de origem.",
+    "postconditions": "Novo run_id, três hashes recalculados e cópias corretas; manifesto antigo não é reaproveitado pela nova execução."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_snapshot_publication_failure_prevents_any_copy": {
+    "purpose": "Não iniciar cópias se o manifesto completo não puder ser publicado.",
+    "preconditions": "Backup novo com três arquivos.",
+    "procedure": "Injetar OSError em write_json do manifesto completo e instrumentar copy_file.",
+    "postconditions": "Retorno 2, nenhuma cópia iniciada, manifesto ausente e estado FAILED."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_copy_ordinals_include_repairs_and_percentage_counts_confirmed_copies": {
+    "purpose": "Contar apenas transferências necessárias incluindo reparo de destino.",
+    "preconditions": "Backup anterior concluído; b da origem alterado e a do destino corrompido.",
+    "procedure": "Executar novo incremental e inspecionar log com progresso.",
+    "postconditions": "Duas cópias: a como 1/2, b como 2/2; percentuais 0%, 50% e 100%, faltam zero; nenhuma terceira cópia e bytes finais corretos."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_unchanged_destination_needs_no_copy_and_still_gets_verified": {
+    "purpose": "Distinguir conferência de destino e transferência efetiva.",
+    "preconditions": "Backup anterior concluído sem alterações.",
+    "procedure": "Executar novo incremental com copy_file proibido.",
+    "postconditions": "Retorno 0, zero arquivos a copiar e conferência do destino chega a 100%, sem mensagem Copiando arquivo."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_source_change_during_resumed_copy_is_detected_after_manifest_reuse": {
+    "purpose": "Detectar alterações de origem durante cópia mesmo reutilizando manifesto.",
+    "preconditions": "Backup pausado com manifesto completo válido.",
+    "procedure": "Retomar proibindo recálculo inicial; ao copiar b, alterar a na origem.",
+    "postconditions": "Retorno 2, mensagem Origem alterada durante o backup e estado FAILED; reutilização não remove a checagem final de metadados."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_multiple_roots_and_empty_source_reuse_complete_manifest": {
+    "purpose": "Reutilizar manifesto com várias raízes, Unicode e raiz vazia.",
+    "preconditions": "Primeira origem vazia e segunda com exposição.txt; backup pausado após a cópia.",
+    "procedure": "Retomar proibindo leitura de conteúdo para hashes da origem.",
+    "postconditions": "Retorno 0, um hash reutilizado e zero recalculados; nenhuma cópia adicional e conteúdo da segunda raiz preservado."
+  },
+  "test_backup_source_manifest.BackupSourceManifestTests.test_rounded_percentage_never_says_complete_while_files_remain": {
+    "purpose": "Evitar arredondamento prematuro para 100% em acervos grandes.",
+    "preconditions": "Contagem lógica de 40.000 arquivos, sem criar 40.000 arquivos no disco.",
+    "procedure": "Formatar o percentual com uma casa decimal para 39.999 concluídos, todos concluídos e nenhum concluído.",
+    "postconditions": "O log exibiria 99,9%, 100,0% e 0,0%, respectivamente; um arquivo restante nunca é apresentado como conclusão."
+  },
+  "test_compare_manifests.CompareManifestTests.test_requested_counts_and_b_absence_use_content_not_paths": {
+    "purpose": "Conferir as seis contagens e a listagem B ausente em A pelo hash.",
+    "preconditions": "A e B com quatro caminhos cada, um grupo duplicado cada, conteúdo renomeado e mesmo nome com hash diferente.",
+    "procedure": "Executar CLI real e conferir resumo, relatório e bytes dos manifestos.",
+    "postconditions": "Totais 4/4, ausências B→A=3 e A→B=2, duplicatas 1/1; renomeado não aparece como ausente, mesmo nome com conteúdo novo aparece; entradas intactas e nenhum SQLite."
+  },
+  "test_compare_manifests.CompareManifestTests.test_duplicate_lists_are_independent_and_off_by_default": {
+    "purpose": "Controlar listagens A e B independentemente.",
+    "preconditions": "Manifestos com duplicatas internas em A e B.",
+    "procedure": "Executar CLI nas quatro combinações de flags e ler TXT.",
+    "postconditions": "Listagens aparecem somente quando solicitadas; contagens continuam presentes em todas as combinações; grupos contêm todos os caminhos correspondentes."
+  },
+  "test_compare_manifests.CompareManifestTests.test_duplicate_count_is_excess_copies_and_repeated_rows_are_not_files": {
+    "purpose": "Definir duplicatas como N−1 caminhos adicionais por hash.",
+    "preconditions": "A contém três caminhos com mesmo hash, um caminho único e uma linha repetida do mesmo caminho.",
+    "procedure": "Comparar e gerar listagem A.",
+    "postconditions": "Quatro arquivos distintos, duas duplicatas adicionais, um grupo com três arquivos e uma linha repetida ignorada."
+  },
+  "test_compare_manifests.CompareManifestTests.test_empty_bom_comments_and_checksum_syntax_without_originals": {
+    "purpose": "Aceitar manifestos vazios, BOM, comentários e formatos de checksum usuais.",
+    "preconditions": "A vazio com comentário; B com Unicode, espaço, prefixo ./, barra invertida, checksum GNU binário e tabulação.",
+    "procedure": "Comparar por API e CLI sem criar os arquivos originais; esvaziar B e comparar novamente.",
+    "postconditions": "Caminhos normalizados corretamente, 3/0 ausências, uma duplicata em B; manifestos vazios aceitos e listas sem duplicatas explicitadas."
+  },
+  "test_compare_manifests.CompareManifestTests.test_malformed_conflicting_and_mixed_hash_rows_preserve_previous_report": {
+    "purpose": "Recusar entradas ambíguas ou malformadas sem substituir relatório anterior.",
+    "preconditions": "TXT previous existente e B válido.",
+    "procedure": "Para linha inválida, mesmo caminho com hashes conflitantes e tamanhos de hash misturados, executar CLI.",
+    "postconditions": "Retorno 2 em todos os casos; relatório previous e bytes fornecidos no manifesto permanecem intactos."
+  },
+  "test_compare_manifests.CompareManifestTests.test_incompatible_algorithms_are_rejected_even_when_digest_lengths_match": {
+    "purpose": "Impedir comparação por conteúdo entre algoritmos incompatíveis.",
+    "preconditions": "Arquivos nomeados manifest-sha256.txt e manifest-blake2s.txt com hashes do mesmo tamanho.",
+    "procedure": "Comparar por API; repetir CLI com hashes de comprimentos diferentes.",
+    "postconditions": "ValueError/retorno 2 indicando algoritmos incompatíveis; nome reconhecido e comprimento são considerados."
+  },
+  "test_compare_manifests.CompareManifestTests.test_report_and_auxiliaries_cannot_overwrite_inputs": {
+    "purpose": "Proteger manifestos contra saída ou auxiliares coincidentes.",
+    "preconditions": "Dois manifestos reais; entrada coincidente com relatório, .partial, .lock e hardlink quando suportado.",
+    "procedure": "Solicitar relatório nos caminhos conflitantes.",
+    "postconditions": "ValueError em cada conflito; entradas originais preservadas. A variante hardlink é exercitada apenas se o filesystem permitir os.link."
+  },
+  "test_compare_manifests.CompareManifestTests.test_publication_failure_or_changed_input_preserves_previous_report": {
+    "purpose": "Publicar relatório somente após escrita completa e entradas estáveis.",
+    "preconditions": "Relatório previous e dois manifestos válidos.",
+    "procedure": "Injetar falha em fsync; depois alterar A durante fsync do relatório parcial.",
+    "postconditions": "OSError e RuntimeError esperados, respectivamente; relatório anterior não substituído."
+  },
+  "test_compare_manifests.CompareManifestTests.test_real_output_lock_rejects_concurrent_execution": {
+    "purpose": "Impedir dois comparadores escrevendo no mesmo relatório.",
+    "preconditions": "Trava real do relatório mantida por ManifestCheckpoint desabilitado.",
+    "procedure": "Executar subprocesso CLI com a trava ocupada.",
+    "postconditions": "Retorno 2, mensagem de execução ativa e relatório anterior preservado."
+  },
+  "test_compare_manifests.CompareManifestTests.test_real_worker_creates_report_and_logs_comparison_event": {
+    "purpose": "Executar comparação completa pela fila e registrar evento PREMIS.",
+    "preconditions": "JobStore e logs temporários, script real e caminho de relatório Unicode.",
+    "procedure": "Enfileirar COMPARE_MANIFESTS com listagem B, iniciar Worker e aguardar done.",
+    "postconditions": "TXT gerado com lista B, contagens legíveis nos logs, evento manifest comparison apontando para o relatório; Worker encerra no cleanup."
+  },
+  "test_compare_manifests.CompareManifestTests.test_real_screen_defaults_flags_off_and_reaches_cli_and_report_popup": {
+    "purpose": "Verificar opções padrão, enfileiramento e visualização do relatório.",
+    "preconditions": "Aba Tk real, manifestos temporários e enqueue simulado.",
+    "procedure": "Conferir duas checkboxes desmarcadas; executar, marcar apenas A e repetir; conferir builder; gerar relatório e abrir popup real.",
+    "postconditions": "Flags começam falsas; somente --listar-duplicatas-a propagada após marcação; popup mostra relatório em Text desabilitado."
+  },
+  "test_compare_manifests.CompareManifestTests.test_real_menu_opens_new_comparison_tab": {
+    "purpose": "Disponibilizar o novo módulo pelo menu real da aplicação.",
+    "preconditions": "MainApp com fila e logs temporários, Worker real vazio e ambiente Tk disponível.",
+    "procedure": "Invocar Tarefas > Comparar manifestos.",
+    "postconditions": "Nova aba selecionada com título correto e nenhum job enfileirado até Executar; aplicação e Worker encerrados no cleanup."
+  },
+  "test_compare_manifests.CompareManifestTests.test_default_report_same_manifest_and_duplicate_job_validation": {
+    "purpose": "Validar saída padrão e parâmetros da fila.",
+    "preconditions": "Dois manifestos válidos e enqueue simulado.",
+    "procedure": "Enfileirar sem saída explícita, conferir flags ausentes; tentar repetir relatório ativo e opções string; comparar A consigo mesmo.",
+    "postconditions": "Saída padrão ao lado de B; listagens desabilitadas; jobs conflitantes e strings recusados; comparar o mesmo manifesto gera zero ausências nas duas direções."
+  },
+  "test_compare_manifests.CompareManifestTests.test_complete_source_manifest_json_compares_with_text_and_rejects_bad_schema": {
+    "purpose": "Comparar manifesto completo de origem JSON com TXT.",
+    "preconditions": "JSON Thor versão 1 com hash SHA-256 e B em TXT.",
+    "procedure": "Comparar conteúdo renomeado entre formatos; repetir com versão desconhecida, algoritmo inválido e digest inválido.",
+    "postconditions": "JSON/TXT gera três ausências em B e nenhuma em A; schemas e hashes inválidos causam ValueError."
   }
 }

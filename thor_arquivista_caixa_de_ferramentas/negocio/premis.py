@@ -124,6 +124,7 @@ _JOBTYPE_TO_EVENTTYPE = {
     "ACERVO_INVENTORY": "message digest calculation",
     "HASH_MANIFEST": "message digest calculation",
     "VERIFY_FIXITY": "fixity check",
+    "COMPARE_MANIFESTS": "manifest comparison",
     "BUILD_BAG": "packaging",
     "BUILD_SIP": "ingestion preparation",
     "FORMAT_IDENTIFY": "format identification",
@@ -142,6 +143,8 @@ def guess_object_id(job_type: str, params: dict) -> str:
         return params.get("banco", "")
     if job_type in ("HASH_MANIFEST", "FORMAT_IDENTIFY"):
         return params.get("raiz", "")
+    if job_type == "COMPARE_MANIFESTS":
+        return params.get("report_file", "") or params.get("manifesto_b", "")
     if job_type == "VERIFY_FIXITY":
         return params.get("manifesto", "")
     if job_type == "BUILD_BAG":

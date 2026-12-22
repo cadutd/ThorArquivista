@@ -90,9 +90,17 @@ class Worker:
             self._thread = threading.Thread(target=self._loop, daemon=daemon)
             self._thread.start()
 
-    def stop(self) -> None:
+    def stop(self, *, preserve_paused: bool = False) -> None:
         with self._control:
             self._stop_event.set()
+            if preserve_paused and self._pause_event.is_set():
+                # Closing the app must not turn a user pause into a stop.
+                if self._backup_requests.get(self._active_job_id) == "pause":
+                    return  # Let the pending safe pause finish before shutdown.
+                if self._process:
+                    self._process.stop()
+                self._pause_event.clear()
+                return
             if self._request_graceful_backup("stop"):
                 self._pause_event.clear()
                 return
@@ -156,13 +164,14 @@ class Worker:
         with self._control:
             if not self._pause_event.is_set():
                 return
+            if self._active_job_id and self.jobstore.get_job_status(self._active_job_id) != "paused":
+                raise ValueError("Aguarde a confirmação da pausa. Somente jobs pausados podem ser retomados.")
             if self._backup_paused_job:
                 jid = self._backup_paused_job
-                if self._active_job_id == jid:
-                    self._backup_auto_resume.add(jid)
-                else:
-                    self.jobstore.requeue_job(jid, params_update={"resume": True})
-                    self._backup_paused_job = None
+                if self.jobstore.get_job_status(jid) != "paused":
+                    raise ValueError("Somente jobs pausados podem ser retomados. Use Reiniciar.")
+                self.jobstore.requeue_job(jid, params_update={"resume": True})
+                self._backup_paused_job = None
                 self._pause_event.clear()
                 return
             self._backup_state("RUNNING")
@@ -247,6 +256,8 @@ class Worker:
             if action not in ("pause", "stop", "resume", "restart"):
                 raise ValueError("Ação de controle inválida.")
             active = self._active_job_id == job_id
+            if action == "resume" and job["status"] != "paused":
+                raise ValueError("Somente jobs pausados podem ser retomados. Use Reiniciar para jobs parados, com erro ou cancelados.")
             if (action == "resume" and not active and job["job_type"] in ("HASH_MANIFEST", "VERIFY_FIXITY", "BUILD_BAG", "VALIDATE_BAG", "REPLICATE")
                     and job.get("params", {}).get("disable_abrupt_recovery")):
                 raise ValueError("Esta tarefa foi executada sem checkpoint. Use Reiniciar para executar desde o inicio.")
@@ -332,6 +343,8 @@ class Worker:
                 with self._control:
                     if self.jobstore.get_job_status(jid) in ("stopped", "canceled"):
                         continue
+                    if self._stop_event.is_set() and self.jobstore.get_job_status(jid) == "paused":
+                        continue  # Native suspension ended only to close the application.
                     if jtype == "BACKUP_PLAN" and rc == 75 and jid in self._backup_requests:
                         action = self._backup_requests.pop(jid)
                         status = {"pause": "paused", "stop": "stopped", "cancel": "canceled", "restart": "stopped"}[action]
@@ -492,7 +505,7 @@ class Worker:
                 self._process = WorkerProcess(
                     cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                     text=True, bufsize=1,
-                    **({"encoding": "utf-8", "errors": "replace"} if job_type == "ACERVO_INVENTORY" else {}),
+                    **({"encoding": "utf-8", "errors": "replace"} if job_type in ("ACERVO_INVENTORY", "COMPARE_MANIFESTS") else {}),
                 )
                 proc = self._process.process
                 try:

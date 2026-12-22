@@ -25,12 +25,12 @@ python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -v
 - [FixityFunctionalTests.test_malformed_and_nonrelative_manifest_preserve_report](#fixityfunctionaltests-test_malformed_and_nonrelative_manifest_preserve_report)
 - [FixityFunctionalTests.test_report_cannot_overwrite_manifest_or_source](#fixityfunctionaltests-test_report_cannot_overwrite_manifest_or_source)
 - [FixityLifecycleTests.test_pause_and_resume_same_process](#fixitylifecycletests-test_pause_and_resume_same_process)
-- [FixityLifecycleTests.test_stop_and_resume_reuses_completed_checks](#fixitylifecycletests-test_stop_and_resume_reuses_completed_checks)
+- [FixityLifecycleTests.test_stop_requires_restart_and_rechecks_files](#fixitylifecycletests-test_stop_requires_restart_and_rechecks_files)
 - [FixityLifecycleTests.test_restart_paused_job_rechecks_all_files](#fixitylifecycletests-test_restart_paused_job_rechecks_all_files)
 - [FixityLifecycleTests.test_file_changed_while_paused_is_checked_again](#fixitylifecycletests-test_file_changed_while_paused_is_checked_again)
-- [FixityLifecycleTests.test_resume_stopped_job_rechecks_changed_file](#fixitylifecycletests-test_resume_stopped_job_rechecks_changed_file)
-- [FixityLifecycleTests.test_resume_error_and_canceled_job](#fixitylifecycletests-test_resume_error_and_canceled_job)
-- [FixityLifecycleTests.test_global_restart_rechecks_resumed_job](#fixitylifecycletests-test_global_restart_rechecks_resumed_job)
+- [FixityLifecycleTests.test_restart_stopped_job_rechecks_changed_file](#fixitylifecycletests-test_restart_stopped_job_rechecks_changed_file)
+- [FixityLifecycleTests.test_restart_error_and_canceled_job](#fixitylifecycletests-test_restart_error_and_canceled_job)
+- [FixityLifecycleTests.test_global_restart_rechecks_restarted_job](#fixitylifecycletests-test_global_restart_rechecks_restarted_job)
 - [FixityLifecycleTests.test_duplicate_report_rejected_by_ui_and_script](#fixitylifecycletests-test_duplicate_report_rejected_by_ui_and_script)
 - [FixityLifecycleTests.test_panel_validates_inputs_without_enqueuing](#fixitylifecycletests-test_panel_validates_inputs_without_enqueuing)
 - [FixityLifecycleTests.test_only_worker_screen_manages_verification_job](#fixitylifecycletests-test_only_worker_screen_manages_verification_job)
@@ -233,26 +233,26 @@ python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityFun
 python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLifecycleTests.test_pause_and_resume_same_process -v
 ```
 
-<a id="fixitylifecycletests-test_stop_and_resume_reuses_completed_checks"></a>
+<a id="fixitylifecycletests-test_stop_requires_restart_and_rechecks_files"></a>
 
-## `FixityLifecycleTests.test_stop_and_resume_reuses_completed_checks`
+## `FixityLifecycleTests.test_stop_requires_restart_and_rechecks_files`
 
-**Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_stop_and_resume_reuses_completed_checks`.
+**Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_stop_requires_restart_and_rechecks_files`.
 
 **Código:** [test_fixity_lifecycle.py, linha 229](../../tests/test_fixity_lifecycle.py#L229).
 
-**Objetivo:** Retomar após parada sem reler arquivo concluído.
+**Objetivo:** Exigir Reiniciar para verificação de fixidez após parada.
 
 **Condições de entrada:** Verificação bloqueada após persistir a.txt.
 
-**Como é feito:** Parar, conferir relatório anterior; retomar e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar, conferir relatório anterior; reiniciar e liberar barreira.
 
-**Condições de saída e aprovação:** Estado stopped intermediário e saída anterior preservada; final done; a.txt tem uma tentativa e b.txt duas.
+**Condições de saída e aprovação:** Retomar é recusado; reinício conclui com manifesto/relatório correto; a.txt e b.txt têm duas tentativas cada, sem reutilização do cache pelo Worker.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLifecycleTests.test_stop_and_resume_reuses_completed_checks -v
+python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLifecycleTests.test_stop_requires_restart_and_rechecks_files -v
 ```
 
 <a id="fixitylifecycletests-test_restart_paused_job_rechecks_all_files"></a>
@@ -261,7 +261,7 @@ python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLif
 
 **Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_restart_paused_job_rechecks_all_files`.
 
-**Código:** [test_fixity_lifecycle.py, linha 238](../../tests/test_fixity_lifecycle.py#L238).
+**Código:** [test_fixity_lifecycle.py, linha 241](../../tests/test_fixity_lifecycle.py#L241).
 
 **Objetivo:** Reverificar desde o início ao reiniciar job pausado.
 
@@ -283,7 +283,7 @@ python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLif
 
 **Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_file_changed_while_paused_is_checked_again`.
 
-**Código:** [test_fixity_lifecycle.py, linha 245](../../tests/test_fixity_lifecycle.py#L245).
+**Código:** [test_fixity_lifecycle.py, linha 248](../../tests/test_fixity_lifecycle.py#L248).
 
 **Objetivo:** Detectar arquivo alterado enquanto o processo está pausado.
 
@@ -299,70 +299,70 @@ python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLif
 python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLifecycleTests.test_file_changed_while_paused_is_checked_again -v
 ```
 
-<a id="fixitylifecycletests-test_resume_stopped_job_rechecks_changed_file"></a>
+<a id="fixitylifecycletests-test_restart_stopped_job_rechecks_changed_file"></a>
 
-## `FixityLifecycleTests.test_resume_stopped_job_rechecks_changed_file`
+## `FixityLifecycleTests.test_restart_stopped_job_rechecks_changed_file`
 
-**Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_resume_stopped_job_rechecks_changed_file`.
+**Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_restart_stopped_job_rechecks_changed_file`.
 
-**Código:** [test_fixity_lifecycle.py, linha 253](../../tests/test_fixity_lifecycle.py#L253).
+**Código:** [test_fixity_lifecycle.py, linha 256](../../tests/test_fixity_lifecycle.py#L256).
 
-**Objetivo:** Reavaliar arquivo alterado entre parada e retomada.
+**Objetivo:** Reavaliar dados alterados ao reiniciar verificação de fixidez parada.
 
 **Condições de entrada:** Verificação parada com relatório anterior preservado.
 
-**Como é feito:** Alterar a.txt de a para c; retomar e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Alterar a.txt de a para c; reiniciar e liberar barreira.
 
-**Condições de saída e aprovação:** done com um íntegro e um corrompido; a.txt lido duas vezes.
+**Condições de saída e aprovação:** Retomar é recusado; Reiniciar reavalia os arquivos alterados e conclui com cópias corretas ou relatório de divergência conforme o cenário. a.txt é novamente processado quando contado no teste.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLifecycleTests.test_resume_stopped_job_rechecks_changed_file -v
+python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLifecycleTests.test_restart_stopped_job_rechecks_changed_file -v
 ```
 
-<a id="fixitylifecycletests-test_resume_error_and_canceled_job"></a>
+<a id="fixitylifecycletests-test_restart_error_and_canceled_job"></a>
 
-## `FixityLifecycleTests.test_resume_error_and_canceled_job`
+## `FixityLifecycleTests.test_restart_error_and_canceled_job`
 
-**Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_resume_error_and_canceled_job`.
+**Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_restart_error_and_canceled_job`.
 
-**Código:** [test_fixity_lifecycle.py, linha 261](../../tests/test_fixity_lifecycle.py#L261).
+**Código:** [test_fixity_lifecycle.py, linha 267](../../tests/test_fixity_lifecycle.py#L267).
 
-**Objetivo:** Retomar verificações em error e canceled.
+**Objetivo:** Exigir Reiniciar para verificação de fixidez com erro ou cancelado.
 
 **Condições de entrada:** Job interrompido com a.txt salvo no checkpoint.
 
-**Como é feito:** Definir cada estado, retomar até running e parar; fazer retomada final.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Definir cada estado, reiniciar até running e parar; fazer reinicialização final.
 
-**Condições de saída e aprovação:** done, dois íntegros e apenas uma tentativa de a.txt.
+**Condições de saída e aprovação:** Cada solicitação Retomar é recusada; Reiniciar permite novas execuções até conclusão. a.txt é tentado ao menos duas vezes; nenhum resultado parcial é publicado como completo.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLifecycleTests.test_resume_error_and_canceled_job -v
+python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLifecycleTests.test_restart_error_and_canceled_job -v
 ```
 
-<a id="fixitylifecycletests-test_global_restart_rechecks_resumed_job"></a>
+<a id="fixitylifecycletests-test_global_restart_rechecks_restarted_job"></a>
 
-## `FixityLifecycleTests.test_global_restart_rechecks_resumed_job`
+## `FixityLifecycleTests.test_global_restart_rechecks_restarted_job`
 
-**Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_global_restart_rechecks_resumed_job`.
+**Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_global_restart_rechecks_restarted_job`.
 
-**Código:** [test_fixity_lifecycle.py, linha 274](../../tests/test_fixity_lifecycle.py#L274).
+**Código:** [test_fixity_lifecycle.py, linha 285](../../tests/test_fixity_lifecycle.py#L285).
 
-**Objetivo:** Descartar reutilização após reinício global.
+**Objetivo:** Reexecutar verificação de fixidez com reinício individual seguido de reinício global.
 
-**Condições de entrada:** Verificação parada e retomada até a segunda tentativa de b.txt.
+**Condições de entrada:** Verificação parada e reinicialização até a segunda tentativa de b.txt.
 
-**Como é feito:** Executar worker.restart e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Executar worker.restart e liberar barreira.
 
-**Condições de saída e aprovação:** done e duas tentativas de a.txt.
+**Condições de saída e aprovação:** Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLifecycleTests.test_global_restart_rechecks_resumed_job -v
+python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLifecycleTests.test_global_restart_rechecks_restarted_job -v
 ```
 
 <a id="fixitylifecycletests-test_duplicate_report_rejected_by_ui_and_script"></a>
@@ -371,7 +371,7 @@ python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLif
 
 **Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_duplicate_report_rejected_by_ui_and_script`.
 
-**Código:** [test_fixity_lifecycle.py, linha 283](../../tests/test_fixity_lifecycle.py#L283).
+**Código:** [test_fixity_lifecycle.py, linha 297](../../tests/test_fixity_lifecycle.py#L297).
 
 **Objetivo:** Impedir verificações concorrentes para o mesmo relatório.
 
@@ -393,7 +393,7 @@ python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLif
 
 **Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_panel_validates_inputs_without_enqueuing`.
 
-**Código:** [test_fixity_lifecycle.py, linha 291](../../tests/test_fixity_lifecycle.py#L291).
+**Código:** [test_fixity_lifecycle.py, linha 305](../../tests/test_fixity_lifecycle.py#L305).
 
 **Objetivo:** Bloquear entradas inválidas antes de enfileirar.
 
@@ -415,7 +415,7 @@ python -B -m unittest discover -s tests -p test_fixity_lifecycle.py -k FixityLif
 
 **Identificador:** `test_fixity_lifecycle.FixityLifecycleTests.test_only_worker_screen_manages_verification_job`.
 
-**Código:** [test_fixity_lifecycle.py, linha 298](../../tests/test_fixity_lifecycle.py#L298).
+**Código:** [test_fixity_lifecycle.py, linha 312](../../tests/test_fixity_lifecycle.py#L312).
 
 **Objetivo:** Centralizar os controles reais de fixidez na tela Worker.
 

@@ -114,7 +114,7 @@ raise SystemExit(module.main())
         self.assertEqual((self.base / "copies").read_text().splitlines(), ["a.txt", "b.txt"])
         self.assert_no_per_file_checkpoints()
 
-    def test_global_stop_waits_and_can_resume_without_recopies(self):
+    def test_global_stop_waits_and_can_restart_without_recopies(self):
         jid = self.start_worker()
         self.worker.stop()
         self.assertTrue(self.worker.is_alive())
@@ -124,16 +124,21 @@ raise SystemExit(module.main())
         self.assertEqual(self.store.get_job_status(jid), "stopped")
         self.assertEqual(self.state()["status"], "STOPPED")
         self.assertTrue(self.state()["safe_checkpoint"])
-        self.worker.control_job(jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
         self.wait(lambda: self.store.get_job_status(jid) == "done")
         self.assertEqual(len((self.base / "copies").read_text().splitlines()), 2)
 
-    def test_global_resume_requested_before_pause_confirmation_is_not_lost(self):
+
+    def test_global_resume_waits_for_confirmed_paused_status(self):
         jid = self.start_worker()
         self.worker.pause()
-        # Retomar antes da confirmacao deve aguardar o checkpoint, sem perder o job.
-        self.worker.resume()
+        with self.assertRaisesRegex(ValueError, "confirmação da pausa"):
+            self.worker.resume()
         (self.base / "release").touch()
+        self.wait(lambda: self.store.get_job_status(jid) == "paused" and self.worker._active_job_id is None)
+        self.worker.resume()
         self.wait(lambda: self.store.get_job_status(jid) == "done")
         self.assertEqual(len((self.base / "copies").read_text().splitlines()), 2)
 
@@ -158,18 +163,24 @@ raise SystemExit(module.main())
         self.assertEqual(self.store.get_job_status(jid), "stopped")
         self.assertEqual(self.state()["status"], "STOPPED")
         self.assertTrue(self.state()["safe_checkpoint"])
-        self.worker.control_job(jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
         self.wait(lambda: self.store.get_job_status(jid) == "done")
 
-    def test_cancel_is_cooperative_and_resumable(self):
+
+    def test_cancel_is_cooperative_and_restartable(self):
         jid = self.start_worker()
         self.worker.cancel_job(jid)
         self.assertEqual(self.store.get_job_status(jid), "running")
         (self.base / "release").touch()
         self.wait(lambda: self.store.get_job_status(jid) == "canceled" and self.worker._active_job_id is None)
         self.assertTrue(self.state()["safe_checkpoint"])
-        self.worker.control_job(jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
         self.wait(lambda: self.store.get_job_status(jid) == "done")
+
 
     def test_abrupt_exit_is_not_presented_as_safe_checkpoint(self):
         code = f"""
@@ -252,7 +263,9 @@ BackupRunner(Path({str(self.plan)!r}),resume=False,premis_log=None,agent='tests'
         self.wait(lambda: self.store.get_job_status(jid) == "stopped" and self.worker._active_job_id is None)
         self.assertTrue(self.state()["safe_checkpoint"])
         self.assert_no_per_file_checkpoints()
-        self.worker.control_job(jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(jid, "resume")
+        self.worker.control_job(jid, "restart")
         self.wait(lambda: self.store.get_job_status(jid) == "done")
         self.assertEqual(len((self.base / "copies").read_text().splitlines()), 2)
         self.assertEqual(self.plan.read_bytes(), original)
@@ -330,7 +343,7 @@ BackupRunner(Path({str(self.plan)!r}),resume=False,premis_log=None,agent='tests'
         worker = Mock(is_alive=lambda: True, graceful_backup_pending=lambda: True)
         app = SimpleNamespace(worker=worker, _status=Mock(), after=Mock(), destroy=Mock())
         MainApp.destroy(app)
-        worker.stop.assert_called_once()
+        worker.stop.assert_called_once_with(preserve_paused=True)
         app.after.assert_called_once_with(200, app.destroy)
         self.assertTrue(app._waiting_safe_close)
 

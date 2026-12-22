@@ -226,14 +226,17 @@ raise SystemExit(verify_fixity.main())
         self.finish()
         self.assertEqual(process.returncode, 0)
 
-    def test_stop_and_resume_reuses_completed_checks(self):
+    def test_stop_requires_restart_and_rechecks_files(self):
         self.start_verification()
         self.stop()
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
         attempts = (self.base / "attempts").read_text().splitlines()
-        self.assertEqual(attempts.count("a.txt"), 1)
+        self.assertEqual(attempts.count("a.txt"), 2)
         self.assertEqual(attempts.count("b.txt"), 2)
+
 
     def test_restart_paused_job_rechecks_all_files(self):
         self.start_verification()
@@ -250,35 +253,46 @@ raise SystemExit(verify_fixity.main())
         self.finish(corrupt=True)
         self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
 
-    def test_resume_stopped_job_rechecks_changed_file(self):
+    def test_restart_stopped_job_rechecks_changed_file(self):
         self.start_verification()
         self.stop()
         (self.root / "a.txt").write_bytes(b"c")
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish(corrupt=True)
         self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
 
-    def test_resume_error_and_canceled_job(self):
+
+    def test_restart_error_and_canceled_job(self):
         self.start_verification()
         self.stop()
         for state in ("error", "canceled"):
             with self.subTest(state=state):
                 self.store.set_status(self.jid, state)
-                self.worker.control_job(self.jid, "resume")
+                with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+                    self.worker.control_job(self.jid, "resume")
+                self.worker.control_job(self.jid, "restart")
                 self.wait_for(lambda: self.store.get_job_status(self.jid) == "running")
                 self.stop()
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 1)
+        self.assertGreaterEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
 
-    def test_global_restart_rechecks_resumed_job(self):
+
+    def test_global_restart_rechecks_restarted_job(self):
         self.start_verification()
         self.stop()
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.wait_for(lambda: (self.base / "attempts").read_text().splitlines().count("b.txt") == 2)
         self.worker.restart()
         self.finish()
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
+        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 3)
+
 
     def test_duplicate_report_rejected_by_ui_and_script(self):
         self.start_verification()

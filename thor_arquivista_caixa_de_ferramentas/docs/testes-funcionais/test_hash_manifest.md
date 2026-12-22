@@ -28,13 +28,13 @@ python -B -m unittest discover -s tests -p test_hash_manifest.py -v
 - [HashManifestTests.test_scan_failure_does_not_publish_incomplete_manifest](#hashmanifesttests-test_scan_failure_does_not_publish_incomplete_manifest)
 - [HashManifestTests.test_failure_publishing_preserves_previous_manifest_and_checkpoint](#hashmanifesttests-test_failure_publishing_preserves_previous_manifest_and_checkpoint)
 - [ManifestLifecycleTests.test_manifest_pause_and_resume_same_process](#manifestlifecycletests-test_manifest_pause_and_resume_same_process)
-- [ManifestLifecycleTests.test_manifest_stop_and_resume_checkpoint_in_new_process](#manifestlifecycletests-test_manifest_stop_and_resume_checkpoint_in_new_process)
+- [ManifestLifecycleTests.test_manifest_stop_requires_restart_and_recalculates](#manifestlifecycletests-test_manifest_stop_requires_restart_and_recalculates)
 - [ManifestLifecycleTests.test_manifest_restart_discards_checkpoint](#manifestlifecycletests-test_manifest_restart_discards_checkpoint)
 - [ManifestLifecycleTests.test_manifest_stop_does_not_stop_other_jobs](#manifestlifecycletests-test_manifest_stop_does_not_stop_other_jobs)
 - [ManifestLifecycleTests.test_duplicate_output_is_rejected_by_ui_and_script_lock](#manifestlifecycletests-test_duplicate_output_is_rejected_by_ui_and_script_lock)
 - [ManifestLifecycleTests.test_panel_validates_required_fields](#manifestlifecycletests-test_panel_validates_required_fields)
-- [ManifestLifecycleTests.test_manifest_resume_error_and_canceled_from_checkpoint](#manifestlifecycletests-test_manifest_resume_error_and_canceled_from_checkpoint)
-- [ManifestLifecycleTests.test_global_worker_restart_recalculates_resumed_manifest](#manifestlifecycletests-test_global_worker_restart_recalculates_resumed_manifest)
+- [ManifestLifecycleTests.test_manifest_restart_error_and_canceled_from_checkpoint](#manifestlifecycletests-test_manifest_restart_error_and_canceled_from_checkpoint)
+- [ManifestLifecycleTests.test_global_worker_restart_recalculates_restarted_manifest](#manifestlifecycletests-test_global_worker_restart_recalculates_restarted_manifest)
 - [ManifestLifecycleTests.test_actual_manifest_panel_buttons](#manifestlifecycletests-test_actual_manifest_panel_buttons)
 
 <a id="hashmanifesttests-test_all_algorithms_and_sorted_relative_paths"></a>
@@ -301,26 +301,26 @@ python -B -m unittest discover -s tests -p test_hash_manifest.py -k HashManifest
 python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLifecycleTests.test_manifest_pause_and_resume_same_process -v
 ```
 
-<a id="manifestlifecycletests-test_manifest_stop_and_resume_checkpoint_in_new_process"></a>
+<a id="manifestlifecycletests-test_manifest_stop_requires_restart_and_recalculates"></a>
 
-## `ManifestLifecycleTests.test_manifest_stop_and_resume_checkpoint_in_new_process`
+## `ManifestLifecycleTests.test_manifest_stop_requires_restart_and_recalculates`
 
-**Identificador:** `test_hash_manifest.ManifestLifecycleTests.test_manifest_stop_and_resume_checkpoint_in_new_process`.
+**Identificador:** `test_hash_manifest.ManifestLifecycleTests.test_manifest_stop_requires_restart_and_recalculates`.
 
 **Código:** [test_hash_manifest.py, linha 240](../../tests/test_hash_manifest.py#L240).
 
-**Objetivo:** Retomar geração parada usando o checkpoint.
+**Objetivo:** Exigir Reiniciar para geração de manifesto após parada.
 
 **Condições de entrada:** Job bloqueado em b.txt, com hash de a.txt persistido.
 
-**Como é feito:** Parar o job, aguardar liberação do ativo, verificar estado e saída; retomar e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar o job, aguardar liberação do ativo, verificar estado e saída; reiniciar e liberar barreira.
 
-**Condições de saída e aprovação:** Estado intermediário stopped, um hash salvo e manifesto anterior; conclusão done; a.txt tem uma tentativa e b.txt duas.
+**Condições de saída e aprovação:** Retomar é recusado; reinício conclui com manifesto/relatório correto; a.txt e b.txt têm duas tentativas cada, sem reutilização do cache pelo Worker.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLifecycleTests.test_manifest_stop_and_resume_checkpoint_in_new_process -v
+python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLifecycleTests.test_manifest_stop_requires_restart_and_recalculates -v
 ```
 
 <a id="manifestlifecycletests-test_manifest_restart_discards_checkpoint"></a>
@@ -329,7 +329,7 @@ python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLife
 
 **Identificador:** `test_hash_manifest.ManifestLifecycleTests.test_manifest_restart_discards_checkpoint`.
 
-**Código:** [test_hash_manifest.py, linha 253](../../tests/test_hash_manifest.py#L253).
+**Código:** [test_hash_manifest.py, linha 256](../../tests/test_hash_manifest.py#L256).
 
 **Objetivo:** Descartar o checkpoint ao reiniciar job pausado.
 
@@ -351,7 +351,7 @@ python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLife
 
 **Identificador:** `test_hash_manifest.ManifestLifecycleTests.test_manifest_stop_does_not_stop_other_jobs`.
 
-**Código:** [test_hash_manifest.py, linha 260](../../tests/test_hash_manifest.py#L260).
+**Código:** [test_hash_manifest.py, linha 263](../../tests/test_hash_manifest.py#L263).
 
 **Objetivo:** Parar um manifesto sem interromper outros jobs da fila.
 
@@ -373,7 +373,7 @@ python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLife
 
 **Identificador:** `test_hash_manifest.ManifestLifecycleTests.test_duplicate_output_is_rejected_by_ui_and_script_lock`.
 
-**Código:** [test_hash_manifest.py, linha 272](../../tests/test_hash_manifest.py#L272).
+**Código:** [test_hash_manifest.py, linha 275](../../tests/test_hash_manifest.py#L275).
 
 **Objetivo:** Bloquear duas gerações para a mesma saída.
 
@@ -395,7 +395,7 @@ python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLife
 
 **Identificador:** `test_hash_manifest.ManifestLifecycleTests.test_panel_validates_required_fields`.
 
-**Código:** [test_hash_manifest.py, linha 280](../../tests/test_hash_manifest.py#L280).
+**Código:** [test_hash_manifest.py, linha 283](../../tests/test_hash_manifest.py#L283).
 
 **Objetivo:** Validar campos do painel de manifesto.
 
@@ -411,48 +411,48 @@ python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLife
 python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLifecycleTests.test_panel_validates_required_fields -v
 ```
 
-<a id="manifestlifecycletests-test_manifest_resume_error_and_canceled_from_checkpoint"></a>
+<a id="manifestlifecycletests-test_manifest_restart_error_and_canceled_from_checkpoint"></a>
 
-## `ManifestLifecycleTests.test_manifest_resume_error_and_canceled_from_checkpoint`
+## `ManifestLifecycleTests.test_manifest_restart_error_and_canceled_from_checkpoint`
 
-**Identificador:** `test_hash_manifest.ManifestLifecycleTests.test_manifest_resume_error_and_canceled_from_checkpoint`.
+**Identificador:** `test_hash_manifest.ManifestLifecycleTests.test_manifest_restart_error_and_canceled_from_checkpoint`.
 
-**Código:** [test_hash_manifest.py, linha 286](../../tests/test_hash_manifest.py#L286).
+**Código:** [test_hash_manifest.py, linha 289](../../tests/test_hash_manifest.py#L289).
 
-**Objetivo:** Retomar jobs com erro e cancelados sem recalcular hashes já confirmados.
+**Objetivo:** Exigir Reiniciar para geração de manifesto com erro ou cancelado.
 
 **Condições de entrada:** Geração parada com checkpoint de a.txt.
 
-**Como é feito:** Para error e canceled, definir estado, retomar, aguardar running e parar; depois retomar definitivamente.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Para error e canceled, definir estado, reiniciar, aguardar running e parar; depois reiniciar definitivamente.
 
-**Condições de saída e aprovação:** Conclusão done e manifesto correto; a.txt foi lido apenas uma vez em todo o ciclo.
+**Condições de saída e aprovação:** Cada solicitação Retomar é recusada; Reiniciar permite novas execuções até conclusão. a.txt é tentado ao menos duas vezes; nenhum resultado parcial é publicado como completo.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLifecycleTests.test_manifest_resume_error_and_canceled_from_checkpoint -v
+python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLifecycleTests.test_manifest_restart_error_and_canceled_from_checkpoint -v
 ```
 
-<a id="manifestlifecycletests-test_global_worker_restart_recalculates_resumed_manifest"></a>
+<a id="manifestlifecycletests-test_global_worker_restart_recalculates_restarted_manifest"></a>
 
-## `ManifestLifecycleTests.test_global_worker_restart_recalculates_resumed_manifest`
+## `ManifestLifecycleTests.test_global_worker_restart_recalculates_restarted_manifest`
 
-**Identificador:** `test_hash_manifest.ManifestLifecycleTests.test_global_worker_restart_recalculates_resumed_manifest`.
+**Identificador:** `test_hash_manifest.ManifestLifecycleTests.test_global_worker_restart_recalculates_restarted_manifest`.
 
-**Código:** [test_hash_manifest.py, linha 301](../../tests/test_hash_manifest.py#L301).
+**Código:** [test_hash_manifest.py, linha 309](../../tests/test_hash_manifest.py#L309).
 
-**Objetivo:** Recalcular após reinício global de uma geração retomada.
+**Objetivo:** Reexecutar geração de manifesto com reinício individual seguido de reinício global.
 
-**Condições de entrada:** Job parado e retomado; segunda tentativa de b.txt já iniciada.
+**Condições de entrada:** Job parado e reiniciado; segunda tentativa de b.txt já iniciada.
 
-**Como é feito:** Chamar worker.restart, liberar barreira e aguardar conclusão.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Chamar worker.restart, liberar barreira e aguardar conclusão.
 
-**Condições de saída e aprovação:** Job done, manifesto correto e a.txt calculado duas vezes.
+**Condições de saída e aprovação:** Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLifecycleTests.test_global_worker_restart_recalculates_resumed_manifest -v
+python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLifecycleTests.test_global_worker_restart_recalculates_restarted_manifest -v
 ```
 
 <a id="manifestlifecycletests-test_actual_manifest_panel_buttons"></a>
@@ -461,7 +461,7 @@ python -B -m unittest discover -s tests -p test_hash_manifest.py -k ManifestLife
 
 **Identificador:** `test_hash_manifest.ManifestLifecycleTests.test_actual_manifest_panel_buttons`.
 
-**Código:** [test_hash_manifest.py, linha 311](../../tests/test_hash_manifest.py#L311).
+**Código:** [test_hash_manifest.py, linha 322](../../tests/test_hash_manifest.py#L322).
 
 **Objetivo:** Operar os botões reais com gestão exclusiva no Controle do Worker.
 

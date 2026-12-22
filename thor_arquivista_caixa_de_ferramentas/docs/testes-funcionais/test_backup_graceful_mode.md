@@ -18,11 +18,11 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -v
 
 - [BackupGracefulModeTests.test_disabled_mode_creates_no_operations_or_periodic_sqlite](#backupgracefulmodetests-test_disabled_mode_creates_no_operations_or_periodic_sqlite)
 - [BackupGracefulModeTests.test_pause_waits_for_current_file_and_selected_resume_uses_checkpoint](#backupgracefulmodetests-test_pause_waits_for_current_file_and_selected_resume_uses_checkpoint)
-- [BackupGracefulModeTests.test_global_stop_waits_and_can_resume_without_recopies](#backupgracefulmodetests-test_global_stop_waits_and_can_resume_without_recopies)
-- [BackupGracefulModeTests.test_global_resume_requested_before_pause_confirmation_is_not_lost](#backupgracefulmodetests-test_global_resume_requested_before_pause_confirmation_is_not_lost)
+- [BackupGracefulModeTests.test_global_stop_waits_and_can_restart_without_recopies](#backupgracefulmodetests-test_global_stop_waits_and_can_restart_without_recopies)
+- [BackupGracefulModeTests.test_global_resume_waits_for_confirmed_paused_status](#backupgracefulmodetests-test_global_resume_waits_for_confirmed_paused_status)
 - [BackupGracefulModeTests.test_restart_waits_for_safe_boundary_and_starts_new_execution](#backupgracefulmodetests-test_restart_waits_for_safe_boundary_and_starts_new_execution)
 - [BackupGracefulModeTests.test_stop_already_paused_job_preserves_safe_checkpoint](#backupgracefulmodetests-test_stop_already_paused_job_preserves_safe_checkpoint)
-- [BackupGracefulModeTests.test_cancel_is_cooperative_and_resumable](#backupgracefulmodetests-test_cancel_is_cooperative_and_resumable)
+- [BackupGracefulModeTests.test_cancel_is_cooperative_and_restartable](#backupgracefulmodetests-test_cancel_is_cooperative_and_restartable)
 - [BackupGracefulModeTests.test_abrupt_exit_is_not_presented_as_safe_checkpoint](#backupgracefulmodetests-test_abrupt_exit_is_not_presented_as_safe_checkpoint)
 - [BackupGracefulModeTests.test_parameter_is_boolean_and_old_plans_keep_protection](#backupgracefulmodetests-test_parameter_is_boolean_and_old_plans_keep_protection)
 - [BackupGracefulModeTests.test_editor_checkbox_saves_loads_and_defaults_to_protection](#backupgracefulmodetests-test_editor_checkbox_saves_loads_and_defaults_to_protection)
@@ -75,48 +75,48 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_pause_waits_for_current_file_and_selected_resume_uses_checkpoint -v
 ```
 
-<a id="backupgracefulmodetests-test_global_stop_waits_and_can_resume_without_recopies"></a>
+<a id="backupgracefulmodetests-test_global_stop_waits_and_can_restart_without_recopies"></a>
 
-## `BackupGracefulModeTests.test_global_stop_waits_and_can_resume_without_recopies`
+## `BackupGracefulModeTests.test_global_stop_waits_and_can_restart_without_recopies`
 
-**Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_global_stop_waits_and_can_resume_without_recopies`.
+**Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_global_stop_waits_and_can_restart_without_recopies`.
 
 **Código:** [test_backup_graceful_mode.py, linha 117](../../tests/test_backup_graceful_mode.py#L117).
 
-**Objetivo:** Parar o Worker de forma cooperativa neste modo.
+**Objetivo:** Reexecutar backup cooperativo com reinício individual seguido de reinício global.
 
 **Condições de entrada:** Backup real bloqueado no segundo arquivo.
 
-**Como é feito:** Solicitar stop global; comprovar que execução continua até liberar barreira; aguardar Worker terminar e retomar job.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Solicitar stop global; comprovar que execução continua até liberar barreira; aguardar Worker terminar e reiniciar job.
 
-**Condições de saída e aprovação:** Status STOPPED e safe_checkpoint=true após confirmação; retomada conclui sem recópias.
+**Condições de saída e aprovação:** Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_global_stop_waits_and_can_resume_without_recopies -v
+python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_global_stop_waits_and_can_restart_without_recopies -v
 ```
 
-<a id="backupgracefulmodetests-test_global_resume_requested_before_pause_confirmation_is_not_lost"></a>
+<a id="backupgracefulmodetests-test_global_resume_waits_for_confirmed_paused_status"></a>
 
-## `BackupGracefulModeTests.test_global_resume_requested_before_pause_confirmation_is_not_lost`
+## `BackupGracefulModeTests.test_global_resume_waits_for_confirmed_paused_status`
 
-**Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_global_resume_requested_before_pause_confirmation_is_not_lost`.
+**Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_global_resume_waits_for_confirmed_paused_status`.
 
-**Código:** [test_backup_graceful_mode.py, linha 131](../../tests/test_backup_graceful_mode.py#L131).
+**Código:** [test_backup_graceful_mode.py, linha 134](../../tests/test_backup_graceful_mode.py#L134).
 
-**Objetivo:** Preservar uma solicitação de retomada recebida durante pausa pendente.
+**Objetivo:** Exigir confirmação da pausa segura antes de Retomar.
 
 **Condições de entrada:** Backup real aguardando terminar o arquivo atual.
 
-**Como é feito:** Solicitar pause e imediatamente resume global; liberar a cópia e aguardar conclusão.
+**Como é feito:** Solicitar pausa com cópia bloqueada; chamar resume e exigir ValueError. Liberar arquivo, aguardar status paused e fim do subprocesso; chamar resume novamente.
 
-**Condições de saída e aprovação:** Checkpoint de pausa é confirmado e reenfileiramento automático conclui o mesmo job sem repetir cópias.
+**Condições de saída e aprovação:** Retomar é recusado durante preparação; após confirmar pausa, job conclui e não recopia os dois arquivos publicados.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_global_resume_requested_before_pause_confirmation_is_not_lost -v
+python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_global_resume_waits_for_confirmed_paused_status -v
 ```
 
 <a id="backupgracefulmodetests-test_restart_waits_for_safe_boundary_and_starts_new_execution"></a>
@@ -125,7 +125,7 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 
 **Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_restart_waits_for_safe_boundary_and_starts_new_execution`.
 
-**Código:** [test_backup_graceful_mode.py, linha 140](../../tests/test_backup_graceful_mode.py#L140).
+**Código:** [test_backup_graceful_mode.py, linha 145](../../tests/test_backup_graceful_mode.py#L145).
 
 **Objetivo:** Reiniciar somente depois de obter um ponto seguro.
 
@@ -147,15 +147,15 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 
 **Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_stop_already_paused_job_preserves_safe_checkpoint`.
 
-**Código:** [test_backup_graceful_mode.py, linha 152](../../tests/test_backup_graceful_mode.py#L152).
+**Código:** [test_backup_graceful_mode.py, linha 157](../../tests/test_backup_graceful_mode.py#L157).
 
-**Objetivo:** Converter pausa já confirmada em parada sem perder a retomada.
+**Objetivo:** Separar parada/cancelamento de pausa no backup cooperativo.
 
 **Condições de entrada:** Job real pausado e subprocesso já encerrado em ponto seguro.
 
-**Como é feito:** Parar o job selecionado, inspecionar estado e solicitar resume.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar o job selecionado, inspecionar estado e solicitar restart.
 
-**Condições de saída e aprovação:** STOPPED e checkpoint seguro preservado; retomada conclui.
+**Condições de saída e aprovação:** Checkpoint seguro permanece válido, mas Retomar é recusado em stopped/canceled; Reiniciar conclui uma nova operação incremental. As cópias concluídas continuam sendo aproveitadas pela lógica incremental.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
@@ -163,26 +163,26 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_stop_already_paused_job_preserves_safe_checkpoint -v
 ```
 
-<a id="backupgracefulmodetests-test_cancel_is_cooperative_and_resumable"></a>
+<a id="backupgracefulmodetests-test_cancel_is_cooperative_and_restartable"></a>
 
-## `BackupGracefulModeTests.test_cancel_is_cooperative_and_resumable`
+## `BackupGracefulModeTests.test_cancel_is_cooperative_and_restartable`
 
-**Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_cancel_is_cooperative_and_resumable`.
+**Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_cancel_is_cooperative_and_restartable`.
 
-**Código:** [test_backup_graceful_mode.py, linha 164](../../tests/test_backup_graceful_mode.py#L164).
+**Código:** [test_backup_graceful_mode.py, linha 172](../../tests/test_backup_graceful_mode.py#L172).
 
-**Objetivo:** Cancelar sem encerrar à força uma cópia em andamento.
+**Objetivo:** Separar parada/cancelamento de pausa no backup cooperativo.
 
 **Condições de entrada:** Backup real bloqueado no arquivo atual.
 
-**Como é feito:** Solicitar cancel, conferir status ainda running; liberar cópia, aguardar canceled e retomar.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Solicitar cancel, conferir status ainda running; liberar cópia, aguardar canceled e reiniciar.
 
-**Condições de saída e aprovação:** Checkpoint seguro após cancelamento confirmado; retomada conclui com sucesso.
+**Condições de saída e aprovação:** Checkpoint seguro permanece válido, mas Retomar é recusado em stopped/canceled; Reiniciar conclui uma nova operação incremental. As cópias concluídas continuam sendo aproveitadas pela lógica incremental.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_cancel_is_cooperative_and_resumable -v
+python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k BackupGracefulModeTests.test_cancel_is_cooperative_and_restartable -v
 ```
 
 <a id="backupgracefulmodetests-test_abrupt_exit_is_not_presented_as_safe_checkpoint"></a>
@@ -191,7 +191,7 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 
 **Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_abrupt_exit_is_not_presented_as_safe_checkpoint`.
 
-**Código:** [test_backup_graceful_mode.py, linha 174](../../tests/test_backup_graceful_mode.py#L174).
+**Código:** [test_backup_graceful_mode.py, linha 185](../../tests/test_backup_graceful_mode.py#L185).
 
 **Objetivo:** Recusar retomada segura após queda no modo desprotegido.
 
@@ -213,7 +213,7 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 
 **Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_parameter_is_boolean_and_old_plans_keep_protection`.
 
-**Código:** [test_backup_graceful_mode.py, linha 196](../../tests/test_backup_graceful_mode.py#L196).
+**Código:** [test_backup_graceful_mode.py, linha 207](../../tests/test_backup_graceful_mode.py#L207).
 
 **Objetivo:** Exigir booleano explícito e preservar proteção em planos antigos.
 
@@ -235,7 +235,7 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 
 **Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_editor_checkbox_saves_loads_and_defaults_to_protection`.
 
-**Código:** [test_backup_graceful_mode.py, linha 205](../../tests/test_backup_graceful_mode.py#L205).
+**Código:** [test_backup_graceful_mode.py, linha 216](../../tests/test_backup_graceful_mode.py#L216).
 
 **Objetivo:** Persistir a nova opção pelo editor Tk real.
 
@@ -257,15 +257,15 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 
 **Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_execution_override_disables_recovery_without_plan_option`.
 
-**Código:** [test_backup_graceful_mode.py, linha 242](../../tests/test_backup_graceful_mode.py#L242).
+**Código:** [test_backup_graceful_mode.py, linha 253](../../tests/test_backup_graceful_mode.py#L253).
 
 **Objetivo:** Desabilitar a proteção pela execução mesmo sem opção no plano.
 
 **Condições de entrada:** Plano sem disable_abrupt_recovery; Worker e cópia bloqueada reais.
 
-**Como é feito:** Enfileirar com override true, conferir snapshot, parar com segurança, retomar e comparar plano original.
+**Como é feito:** Enfileirar com override sem campo no plano; parar cooperativamente, confirmar checkpoint e tentar Retomar, que deve falhar. Reiniciar e aguardar conclusão.
 
-**Condições de saída e aprovação:** Sem JSONs por operação; retomada sem recópias; plano original byte a byte intacto.
+**Condições de saída e aprovação:** Override fica no snapshot e plano original não muda; checkpoint seguro sem SQLite/diário. Retomar é recusado após parada; reinício incremental conclui sem novas cópias dos dois arquivos já publicados.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
@@ -279,7 +279,7 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 
 **Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_execution_override_can_restore_protection_without_editing_plan`.
 
-**Código:** [test_backup_graceful_mode.py, linha 260](../../tests/test_backup_graceful_mode.py#L260).
+**Código:** [test_backup_graceful_mode.py, linha 273](../../tests/test_backup_graceful_mode.py#L273).
 
 **Objetivo:** Reativar a proteção pela execução mesmo quando o plano a desabilita.
 
@@ -301,7 +301,7 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 
 **Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_execution_screen_checkbox_overrides_missing_or_existing_plan_option`.
 
-**Código:** [test_backup_graceful_mode.py, linha 277](../../tests/test_backup_graceful_mode.py#L277).
+**Código:** [test_backup_graceful_mode.py, linha 290](../../tests/test_backup_graceful_mode.py#L290).
 
 **Objetivo:** Expor a opção independente do plano na tela operacional real.
 
@@ -323,7 +323,7 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 
 **Identificador:** `test_backup_graceful_mode.BackupGracefulModeTests.test_main_window_waits_for_safe_shutdown`.
 
-**Código:** [test_backup_graceful_mode.py, linha 328](../../tests/test_backup_graceful_mode.py#L328).
+**Código:** [test_backup_graceful_mode.py, linha 341](../../tests/test_backup_graceful_mode.py#L341).
 
 **Objetivo:** Aguardar o checkpoint antes de destruir a janela principal.
 
@@ -331,7 +331,7 @@ python -B -m unittest discover -s tests -p test_backup_graceful_mode.py -k Backu
 
 **Como é feito:** Executar MainApp.destroy e observar reagendamento e solicitação de stop.
 
-**Condições de saída e aprovação:** Stop solicitado uma vez; fechamento reagendado por after(200), sem abandonar a espera pelo checkpoint.
+**Condições de saída e aprovação:** Fechamento chama stop(preserve_paused=True), marca espera segura e agenda nova tentativa em 200 ms, preservando eventual pausa em andamento.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 

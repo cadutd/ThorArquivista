@@ -30,11 +30,11 @@ python -B -m unittest discover -s tests -p test_copy_lifecycle.py -v
 - [CopyFunctionalTests.test_unrecognized_control_directory_is_preserved](#copyfunctionaltests-test_unrecognized_control_directory_is_preserved)
 - [CopyFunctionalTests.test_readonly_files_can_be_copied_restarted_and_recovered](#copyfunctionaltests-test_readonly_files_can_be_copied_restarted_and_recovered)
 - [CopyLifecycleTests.test_pause_resume_same_process](#copylifecycletests-test_pause_resume_same_process)
-- [CopyLifecycleTests.test_stop_and_resume_reuses_confirmed_copies](#copylifecycletests-test_stop_and_resume_reuses_confirmed_copies)
+- [CopyLifecycleTests.test_stop_requires_restart_and_copies_again](#copylifecycletests-test_stop_requires_restart_and_copies_again)
 - [CopyLifecycleTests.test_restart_paused_job_copies_again](#copylifecycletests-test_restart_paused_job_copies_again)
-- [CopyLifecycleTests.test_resume_detects_modified_source_and_destination](#copylifecycletests-test_resume_detects_modified_source_and_destination)
-- [CopyLifecycleTests.test_error_and_canceled_jobs_resume](#copylifecycletests-test_error_and_canceled_jobs_resume)
-- [CopyLifecycleTests.test_global_restart_restarts_resumed_copy](#copylifecycletests-test_global_restart_restarts_resumed_copy)
+- [CopyLifecycleTests.test_restart_detects_modified_source_and_destination](#copylifecycletests-test_restart_detects_modified_source_and_destination)
+- [CopyLifecycleTests.test_error_and_canceled_jobs_restart](#copylifecycletests-test_error_and_canceled_jobs_restart)
+- [CopyLifecycleTests.test_global_restart_repeats_individual_copy_restart](#copylifecycletests-test_global_restart_repeats_individual_copy_restart)
 - [CopyLifecycleTests.test_duplicate_paths_rejected_by_ui_and_script_lock](#copylifecycletests-test_duplicate_paths_rejected_by_ui_and_script_lock)
 - [CopyLifecycleTests.test_invalid_form_does_not_enqueue](#copylifecycletests-test_invalid_form_does_not_enqueue)
 - [CopyLifecycleTests.test_actual_copy_screen_only_enqueues_and_worker_controls](#copylifecycletests-test_actual_copy_screen_only_enqueues_and_worker_controls)
@@ -347,26 +347,26 @@ python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyFunctio
 python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecycleTests.test_pause_resume_same_process -v
 ```
 
-<a id="copylifecycletests-test_stop_and_resume_reuses_confirmed_copies"></a>
+<a id="copylifecycletests-test_stop_requires_restart_and_copies_again"></a>
 
-## `CopyLifecycleTests.test_stop_and_resume_reuses_confirmed_copies`
+## `CopyLifecycleTests.test_stop_requires_restart_and_copies_again`
 
-**Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_stop_and_resume_reuses_confirmed_copies`.
+**Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_stop_requires_restart_and_copies_again`.
 
 **Código:** [test_copy_lifecycle.py, linha 273](../../tests/test_copy_lifecycle.py#L273).
 
-**Objetivo:** Reutilizar cópia confirmada após parada.
+**Objetivo:** Exigir Reiniciar para cópia após parada.
 
 **Condições de entrada:** Job bloqueado e inode de a no primeiro destino capturado.
 
-**Como é feito:** Parar, retomar e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar, reiniciar e liberar barreira.
 
-**Condições de saída e aprovação:** stopped intermediário; done final, inode de a preservado e uma tentativa de leitura de a.
+**Condições de saída e aprovação:** Retomar é recusado; reinício confere todos os destinos. a.txt é copiado novamente, possui novo inode no primeiro destino e registra duas tentativas.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecycleTests.test_stop_and_resume_reuses_confirmed_copies -v
+python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecycleTests.test_stop_requires_restart_and_copies_again -v
 ```
 
 <a id="copylifecycletests-test_restart_paused_job_copies_again"></a>
@@ -375,7 +375,7 @@ python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecyc
 
 **Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_restart_paused_job_copies_again`.
 
-**Código:** [test_copy_lifecycle.py, linha 282](../../tests/test_copy_lifecycle.py#L282).
+**Código:** [test_copy_lifecycle.py, linha 285](../../tests/test_copy_lifecycle.py#L285).
 
 **Objetivo:** Recopiar arquivos ao reiniciar job pausado.
 
@@ -391,70 +391,70 @@ python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecyc
 python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecycleTests.test_restart_paused_job_copies_again -v
 ```
 
-<a id="copylifecycletests-test_resume_detects_modified_source_and_destination"></a>
+<a id="copylifecycletests-test_restart_detects_modified_source_and_destination"></a>
 
-## `CopyLifecycleTests.test_resume_detects_modified_source_and_destination`
+## `CopyLifecycleTests.test_restart_detects_modified_source_and_destination`
 
-**Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_resume_detects_modified_source_and_destination`.
+**Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_restart_detects_modified_source_and_destination`.
 
-**Código:** [test_copy_lifecycle.py, linha 289](../../tests/test_copy_lifecycle.py#L289).
+**Código:** [test_copy_lifecycle.py, linha 292](../../tests/test_copy_lifecycle.py#L292).
 
-**Objetivo:** Revalidar origem e destino modificados antes da retomada.
+**Objetivo:** Exigir Reiniciar para cópia após parada.
 
 **Condições de entrada:** Cópia parada; a na origem passa a changed e a no segundo destino a damaged.
 
-**Como é feito:** Retomar e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Reiniciar e liberar barreira.
 
-**Condições de saída e aprovação:** done; ambos os destinos e manifestos correspondem ao conteúdo atual da origem.
+**Condições de saída e aprovação:** Retomar é recusado; reinício confere todos os destinos. a.txt é copiado novamente, possui novo inode no primeiro destino e registra duas tentativas.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecycleTests.test_resume_detects_modified_source_and_destination -v
+python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecycleTests.test_restart_detects_modified_source_and_destination -v
 ```
 
-<a id="copylifecycletests-test_error_and_canceled_jobs_resume"></a>
+<a id="copylifecycletests-test_error_and_canceled_jobs_restart"></a>
 
-## `CopyLifecycleTests.test_error_and_canceled_jobs_resume`
+## `CopyLifecycleTests.test_error_and_canceled_jobs_restart`
 
-**Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_error_and_canceled_jobs_resume`.
+**Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_error_and_canceled_jobs_restart`.
 
-**Código:** [test_copy_lifecycle.py, linha 297](../../tests/test_copy_lifecycle.py#L297).
+**Código:** [test_copy_lifecycle.py, linha 303](../../tests/test_copy_lifecycle.py#L303).
 
-**Objetivo:** Retomar jobs error e canceled preservando cópias confirmadas.
+**Objetivo:** Exigir Reiniciar para cópia com erro ou cancelado.
 
 **Condições de entrada:** Job parado com a confirmado em dois destinos.
 
-**Como é feito:** Definir error/canceled, retomar até running e parar para cada estado; retomar definitivamente.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Definir error/canceled, reiniciar até running e parar para cada estado; reiniciar definitivamente.
 
-**Condições de saída e aprovação:** done, cópias corretas e apenas uma leitura de a ao longo do cenário.
+**Condições de saída e aprovação:** Cada solicitação Retomar é recusada; Reiniciar permite novas execuções até conclusão. a.txt é tentado ao menos duas vezes; nenhum resultado parcial é publicado como completo.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecycleTests.test_error_and_canceled_jobs_resume -v
+python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecycleTests.test_error_and_canceled_jobs_restart -v
 ```
 
-<a id="copylifecycletests-test_global_restart_restarts_resumed_copy"></a>
+<a id="copylifecycletests-test_global_restart_repeats_individual_copy_restart"></a>
 
-## `CopyLifecycleTests.test_global_restart_restarts_resumed_copy`
+## `CopyLifecycleTests.test_global_restart_repeats_individual_copy_restart`
 
-**Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_global_restart_restarts_resumed_copy`.
+**Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_global_restart_repeats_individual_copy_restart`.
 
-**Código:** [test_copy_lifecycle.py, linha 309](../../tests/test_copy_lifecycle.py#L309).
+**Código:** [test_copy_lifecycle.py, linha 320](../../tests/test_copy_lifecycle.py#L320).
 
-**Objetivo:** Recomeçar cópia por reinício global.
+**Objetivo:** Reexecutar cópia com reinício individual seguido de reinício global.
 
-**Condições de entrada:** Job parado e retomado até segunda leitura de b.
+**Condições de entrada:** Job parado e reiniciado até segunda leitura de b.
 
-**Como é feito:** Chamar worker.restart e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Chamar worker.restart e liberar barreira.
 
-**Condições de saída e aprovação:** done, cópias corretas e a lido duas vezes.
+**Condições de saída e aprovação:** Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecycleTests.test_global_restart_restarts_resumed_copy -v
+python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecycleTests.test_global_restart_repeats_individual_copy_restart -v
 ```
 
 <a id="copylifecycletests-test_duplicate_paths_rejected_by_ui_and_script_lock"></a>
@@ -463,7 +463,7 @@ python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecyc
 
 **Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_duplicate_paths_rejected_by_ui_and_script_lock`.
 
-**Código:** [test_copy_lifecycle.py, linha 318](../../tests/test_copy_lifecycle.py#L318).
+**Código:** [test_copy_lifecycle.py, linha 332](../../tests/test_copy_lifecycle.py#L332).
 
 **Objetivo:** Impedir concorrência para os mesmos destinos.
 
@@ -485,7 +485,7 @@ python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecyc
 
 **Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_invalid_form_does_not_enqueue`.
 
-**Código:** [test_copy_lifecycle.py, linha 325](../../tests/test_copy_lifecycle.py#L325).
+**Código:** [test_copy_lifecycle.py, linha 339](../../tests/test_copy_lifecycle.py#L339).
 
 **Objetivo:** Rejeitar formulário inválido sem criar jobs.
 
@@ -507,7 +507,7 @@ python -B -m unittest discover -s tests -p test_copy_lifecycle.py -k CopyLifecyc
 
 **Identificador:** `test_copy_lifecycle.CopyLifecycleTests.test_actual_copy_screen_only_enqueues_and_worker_controls`.
 
-**Código:** [test_copy_lifecycle.py, linha 332](../../tests/test_copy_lifecycle.py#L332).
+**Código:** [test_copy_lifecycle.py, linha 346](../../tests/test_copy_lifecycle.py#L346).
 
 **Objetivo:** Usar tela Copiar para enfileirar e botões reais do Worker para gerir.
 

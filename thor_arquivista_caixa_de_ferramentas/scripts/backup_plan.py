@@ -41,6 +41,10 @@ except ImportError:
 from backup_manifest_build import build_manifest
 from backup_manifest_diff import diff_manifests
 try:
+    from .backup_source_manifest import SourceManifest
+except ImportError:
+    from backup_source_manifest import SourceManifest
+try:
     from .backup_runtime import BackupTransactions, RepositoryLock, fingerprint, PAUSED_EXIT, graceful_only
 except ImportError:
     from backup_runtime import BackupTransactions, RepositoryLock, fingerprint, PAUSED_EXIT, graceful_only
@@ -64,6 +68,13 @@ def emit_progress(done: int, total: int, marks: list[tuple[int, int]], next_mark
         print(f"[INFO] {label} {percent:g}%: processados {done}/{total}; faltam {total - done} ({100 - percent:g}%)", flush=True)
         next_mark += 1
     return next_mark
+
+
+def copy_progress_percent(done: int, total: int) -> float:
+    # A rounded percentage must not say 100% while a copy is still pending.
+    if not total or done >= total:
+        return 100.0
+    return min(99.9, 100 * done / total)
 
 
 def parse_args() -> argparse.Namespace:
@@ -306,7 +317,36 @@ class BackupRunner:
         dest_entries = read_source_manifests(self.dest, self.algo)
         updated = dict(dest_entries)
         self.manifest_entries = updated
-        work = [("same", p) for p in diff["same"]] + [("new", p) for p in diff["new"]] + [("changed", p) for p in diff["changed"]]
+        work = []
+        verified = {}
+        verify_total = len(diff["same"])
+        verify_marks, verify_mark = progress_marks(verify_total), 0
+        if verify_total:
+            self.log(f"[INFO] Conferindo integridade no destino: {verify_total} arquivos antes de definir o total de copias.")
+        for verify_index, payload_path in enumerate(diff["same"], 1):
+            self.check_stop()
+            try:
+                current = self.dest / payload_path
+                status = "changed"
+                if current.is_file():
+                    before = signature(current)
+                    actual = digest_file(current, self.algo)
+                    if signature(current) != before:
+                        raise RuntimeError(f"Destino alterado durante conferencia: {payload_path}")
+                    if actual == source_entries[payload_path]:
+                        status = "same"
+                        verified[payload_path] = before
+                work.append((status, payload_path))
+            except Exception as exc:
+                self.record_row({"path": payload_path, "status": "failed", "detail": str(exc)})
+                raise
+            if self.progress:
+                verify_mark = emit_progress(verify_index, verify_total, verify_marks, verify_mark, "Conferencia destino")
+            self.check_stop()
+        work += [("new", p) for p in diff["new"]] + [("changed", p) for p in diff["changed"]]
+        total_copies = sum(status != "same" for status, _ in work)
+        copied_now = 0
+        self.log(f"[INFO] Arquivos a copiar nesta etapa: {total_copies}; inalterados conferidos: {len(verified)}.")
         total = len(work)
         marks = progress_marks(total) if total else []
         next_mark = 0
@@ -321,8 +361,8 @@ class BackupRunner:
             try:
                 source_digest = source_entries[payload_path]
                 current = self.dest / payload_path
-                if status == "same" and (not current.is_file() or digest_file(current, self.algo) != source_digest):
-                    status = "changed"
+                if status == "same" and (not current.is_file() or signature(current) != verified[payload_path]):
+                    raise RuntimeError(f"Destino alterado apos conferencia: {payload_path}")
                 if status == "same":
                     self.record_row({"path": payload_path, "status": "same", "digest_after": source_entries[payload_path]})
                     self.completed.add(payload_path)
@@ -330,7 +370,8 @@ class BackupRunner:
                     src = self.source_for_payload_path(payload_path, sources)
                     dst = self.dest / Path(payload_path)
                     old_digest = updated.get(payload_path, "")
-                    self.log(f"[INFO] Copiando: {payload_path}")
+                    percent = copy_progress_percent(copied_now, total_copies)
+                    self.log(f"[INFO] Copiando arquivo {copied_now + 1} de um total de {total_copies} arquivos: {payload_path} | copias concluidas: {copied_now}/{total_copies} ({percent:.1f}%)")
                     transaction, operation = self.transactions.apply(
                         src, payload_path, source_digest, old_digest, self.run_id, copy_file)
                     version_path = operation.get("archive") or ""
@@ -356,7 +397,9 @@ class BackupRunner:
                     self.dirty_roots.add(payload_path.split("/", 1)[0])
                     self.pending_operations.append((transaction, operation))
                     self.flush_manifests()
-                    self.log(f"[INFO] Cópia confirmada e verificada: {payload_path}")
+                    copied_now += 1
+                    percent = copy_progress_percent(copied_now, total_copies)
+                    self.log(f"[INFO] Cópia confirmada e verificada: {payload_path} | copias concluidas: {copied_now}/{total_copies} ({percent:.1f}%); faltam {total_copies - copied_now}.")
                 self.completed.add(payload_path)
                 self.state["ultimo_arquivo_concluido"] = payload_path
                 if self.progress:
@@ -418,6 +461,17 @@ class BackupRunner:
             self.prepare()
             sources = self.sources
             source_entries: dict[str, str] = {}
+            source_stats = {}
+            source_manifest = SourceManifest(
+                self.state_path.with_name(self.name + ".source-manifest.json"),
+                execution=self.run_id, plan=fingerprint(self.plan), algorithm=self.algo,
+                reference=self.state.get("source_manifest") if self.resume else None, fallback=self.hashes)
+            if self.resume:
+                if source_manifest.reference is not None:
+                    self.log("[INFO] Manifesto de origem integro carregado; reutilizando hashes dos arquivos com metadados inalterados.")
+                else:
+                    reason = source_manifest.problem or "manifesto completo nao registrado nesta execucao"
+                    self.log(f"[WARN] Manifesto de origem indisponivel para reutilizacao ({reason}); reavaliando origem.")
 
             for source in sources:
                 root = Path(source["path"]).resolve()
@@ -431,11 +485,15 @@ class BackupRunner:
                     ignore_hidden=self.ignore_hidden,
                     follow_symlinks=self.follow_symlinks,
                     progress=self.progress,
-                    checkpoint=self.hashes, signatures=self.source_signatures, stop_check=self.check_stop,
+                    checkpoint=source_manifest, signatures=self.source_signatures, stop_check=self.check_stop,
                 )
                 source_entries.update(entries)
+                source_stats.update({key: self.source_signatures[str(root / key[len(prefix) + 1:])] for key in entries})
             if self.hashes:
                 self.hashes.flush(force=True)
+            self.state["source_manifest"] = source_manifest.publish(source_entries, source_stats)
+            self.save_state("RUNNING")
+            self.log(f"[INFO] Manifesto de origem pronto: {len(source_entries)} arquivos; hashes reutilizados: {source_manifest.reused}; hashes recalculados: {source_manifest.calculated}.")
             previous_entries = read_source_manifests(self.dest, self.algo)
 
             diff = diff_manifests(source_entries, previous_entries)

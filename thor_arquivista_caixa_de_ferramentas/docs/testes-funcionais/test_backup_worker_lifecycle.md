@@ -20,19 +20,19 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -v
 - [BackupRecoveryTests.test_wrong_copy_preserves_live_file_and_does_not_version_partial](#backuprecoverytests-test_wrong_copy_preserves_live_file_and_does_not_version_partial)
 - [BackupRecoveryTests.test_unchanged_source_repairs_corrupt_or_missing_destination](#backuprecoverytests-test_unchanged_source_repairs_corrupt_or_missing_destination)
 - [BackupWorkerLifecycleTests.test_copy_progress_is_visible_before_subprocess_finishes](#backupworkerlifecycletests-test_copy_progress_is_visible_before_subprocess_finishes)
-- [BackupWorkerLifecycleTests.test_pause_resume_same_process_and_stop_resume_same_execution](#backupworkerlifecycletests-test_pause_resume_same_process_and_stop_resume_same_execution)
-- [BackupWorkerLifecycleTests.test_cancel_resume_and_restart_keep_job_id](#backupworkerlifecycletests-test_cancel_resume_and_restart_keep_job_id)
+- [BackupWorkerLifecycleTests.test_pause_resume_same_process_and_stop_restart_new_execution](#backupworkerlifecycletests-test_pause_resume_same_process_and_stop_restart_new_execution)
+- [BackupWorkerLifecycleTests.test_cancel_requires_restart_and_keeps_job_id](#backupworkerlifecycletests-test_cancel_requires_restart_and_keeps_job_id)
 - [BackupWorkerLifecycleTests.test_plan_snapshot_survives_edit_and_duplicate_destination_is_refused](#backupworkerlifecycletests-test_plan_snapshot_survives_edit_and_duplicate_destination_is_refused)
 - [BackupWorkerLifecycleTests.test_repository_lock_blocks_backup_and_verification_without_state_change](#backupworkerlifecycletests-test_repository_lock_blocks_backup_and_verification_without_state_change)
 - [BackupWorkerLifecycleTests.test_cooperative_pause_is_not_completed_and_scoped_stop_is_cleared_on_resume](#backupworkerlifecycletests-test_cooperative_pause_is_not_completed_and_scoped_stop_is_cleared_on_resume)
-- [BackupWorkerLifecycleTests.test_pending_stopped_before_start_can_resume](#backupworkerlifecycletests-test_pending_stopped_before_start_can_resume)
+- [BackupWorkerLifecycleTests.test_pending_stopped_before_start_can_restart](#backupworkerlifecycletests-test_pending_stopped_before_start_can_restart)
 - [BackupWorkerLifecycleTests.test_pending_stopped_with_previous_completed_backup_can_start](#backupworkerlifecycletests-test_pending_stopped_with_previous_completed_backup_can_start)
 - [BackupWorkerLifecycleTests.test_global_restart_starts_new_backup_execution](#backupworkerlifecycletests-test_global_restart_starts_new_backup_execution)
-- [BackupWorkerLifecycleTests.test_verify_pause_stop_resume_preserves_report_and_child_hash_checkpoint](#backupworkerlifecycletests-test_verify_pause_stop_resume_preserves_report_and_child_hash_checkpoint)
+- [BackupWorkerLifecycleTests.test_verify_pause_stop_requires_restart_and_new_reports](#backupworkerlifecycletests-test_verify_pause_stop_requires_restart_and_new_reports)
 - [BackupWorkerLifecycleTests.test_verify_restart_changes_execution_and_rechecks_files](#backupworkerlifecycletests-test_verify_restart_changes_execution_and_rechecks_files)
 - [BackupWorkerLifecycleTests.test_verify_divergence_completes_with_warning](#backupworkerlifecycletests-test_verify_divergence_completes_with_warning)
-- [BackupWorkerLifecycleTests.test_failed_backup_can_resume_and_repair_changed_source](#backupworkerlifecycletests-test_failed_backup_can_resume_and_repair_changed_source)
-- [BackupWorkerLifecycleTests.test_verify_invalid_origin_is_operational_error_and_can_resume](#backupworkerlifecycletests-test_verify_invalid_origin_is_operational_error_and_can_resume)
+- [BackupWorkerLifecycleTests.test_failed_backup_can_restart_and_repair_changed_source](#backupworkerlifecycletests-test_failed_backup_can_restart_and_repair_changed_source)
+- [BackupWorkerLifecycleTests.test_verify_invalid_origin_is_operational_error_and_can_restart](#backupworkerlifecycletests-test_verify_invalid_origin_is_operational_error_and_can_restart)
 - [BackupWorkerLifecycleTests.test_tampered_materialized_plan_is_rejected](#backupworkerlifecycletests-test_tampered_materialized_plan_is_rejected)
 - [BackupWorkerLifecycleTests.test_actual_backup_screen_enqueues_and_worker_buttons_control](#backupworkerlifecycletests-test_actual_backup_screen_enqueues_and_worker_buttons_control)
 - [BackupWorkerLifecycleTests.test_actual_verify_screen_enqueues_and_worker_buttons_control](#backupworkerlifecycletests-test_actual_verify_screen_enqueues_and_worker_buttons_control)
@@ -117,7 +117,7 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 
 **Como é feito:** Iniciar backup com progresso; aguardar logs de 50% e de cópia de b.txt sem liberar a barreira; comprovar subprocesso vivo e job running; liberar cópia e aguardar done.
 
-**Condições de saída e aprovação:** Log informa 1/2 processado e 50% restante antes do término; não anuncia 100% prematuramente; ao concluir registra 2/2 e 0% restante.
+**Condições de saída e aprovação:** Antes de liberar b, o subprocesso está ativo e os logs mostram Backup 50%, cópia 2 de 2 em andamento e cópias concluídas 1/2 (50%), sem 100%. Após liberar, o backup termina e ambos os percentuais chegam a 100%.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
@@ -125,48 +125,48 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_copy_progress_is_visible_before_subprocess_finishes -v
 ```
 
-<a id="backupworkerlifecycletests-test_pause_resume_same_process_and_stop_resume_same_execution"></a>
+<a id="backupworkerlifecycletests-test_pause_resume_same_process_and_stop_restart_new_execution"></a>
 
-## `BackupWorkerLifecycleTests.test_pause_resume_same_process_and_stop_resume_same_execution`
+## `BackupWorkerLifecycleTests.test_pause_resume_same_process_and_stop_restart_new_execution`
 
-**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pause_resume_same_process_and_stop_resume_same_execution`.
+**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pause_resume_same_process_and_stop_restart_new_execution`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 187](../../tests/test_backup_worker_lifecycle.py#L187).
+**Código:** [test_backup_worker_lifecycle.py, linha 190](../../tests/test_backup_worker_lifecycle.py#L190).
 
-**Objetivo:** Manter processo na pausa e execução na retomada após stop.
+**Objetivo:** Retomar pausa no mesmo processo e exigir novo backup após parada.
 
 **Condições de entrada:** Worker com plano temporário, a copiado e b bloqueado; run_id capturado.
 
-**Como é feito:** Pausar, retomar conferindo mesmo objeto de processo; parar, retomar e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Pausar, reiniciar conferindo mesmo objeto de processo; parar, reiniciar e liberar barreira.
 
-**Condições de saída e aprovação:** Estados persistidos PAUSED/paused, RUNNING e STOPPED; final COMPLETED, mesmo run_id, uma cópia de a e linhas docs/a e docs/b no estado.
+**Condições de saída e aprovação:** Pausa e Retomar mantêm processo; Parar grava STOPPED e impede Retomar. Reiniciar usa novo run_id, conclui, preserva os arquivos e tenta a.txt uma vez pela lógica incremental.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_pause_resume_same_process_and_stop_resume_same_execution -v
+python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_pause_resume_same_process_and_stop_restart_new_execution -v
 ```
 
-<a id="backupworkerlifecycletests-test_cancel_resume_and_restart_keep_job_id"></a>
+<a id="backupworkerlifecycletests-test_cancel_requires_restart_and_keeps_job_id"></a>
 
-## `BackupWorkerLifecycleTests.test_cancel_resume_and_restart_keep_job_id`
+## `BackupWorkerLifecycleTests.test_cancel_requires_restart_and_keeps_job_id`
 
-**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_cancel_resume_and_restart_keep_job_id`.
+**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_cancel_requires_restart_and_keeps_job_id`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 206](../../tests/test_backup_worker_lifecycle.py#L206).
+**Código:** [test_backup_worker_lifecycle.py, linha 212](../../tests/test_backup_worker_lifecycle.py#L212).
 
-**Objetivo:** Cancelar, retomar e reiniciar mantendo identidade do job.
+**Objetivo:** Manter o ID do job ao reiniciar após cancelamento.
 
 **Condições de entrada:** Backup ativo e run_id inicial capturado.
 
-**Como é feito:** Cancelar, conferir checkpoint, retomar até RUNNING, pedir restart e concluir. A retomada usa barreira explícita resume_gate/hold_resume após prepare para manter RUNNING observável, inclusive quando o diário recupera todas as cópias rapidamente.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Cancelar, conferir checkpoint, reiniciar até RUNNING, pedir restart e concluir.
 
-**Condições de saída e aprovação:** Estado CANCELED na etapa intermediária; run_id final diferente e apenas um job na fila, preservando a identidade do registro.
+**Condições de saída e aprovação:** Retomar é recusado após cancelar; reinícios alcançam RUNNING e conclusão com novo run_id, mantendo um único job na fila.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_cancel_resume_and_restart_keep_job_id -v
+python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_cancel_requires_restart_and_keeps_job_id -v
 ```
 
 <a id="backupworkerlifecycletests-test_plan_snapshot_survives_edit_and_duplicate_destination_is_refused"></a>
@@ -175,7 +175,7 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 
 **Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_plan_snapshot_survives_edit_and_duplicate_destination_is_refused`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 220](../../tests/test_backup_worker_lifecycle.py#L220).
+**Código:** [test_backup_worker_lifecycle.py, linha 229](../../tests/test_backup_worker_lifecycle.py#L229).
 
 **Objetivo:** Executar snapshot do plano e bloquear destino duplicado.
 
@@ -197,7 +197,7 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 
 **Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_repository_lock_blocks_backup_and_verification_without_state_change`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 230](../../tests/test_backup_worker_lifecycle.py#L230).
+**Código:** [test_backup_worker_lifecycle.py, linha 239](../../tests/test_backup_worker_lifecycle.py#L239).
 
 **Objetivo:** Bloquear backup e verificação concorrentes sem alterar o estado.
 
@@ -219,7 +219,7 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 
 **Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_cooperative_pause_is_not_completed_and_scoped_stop_is_cleared_on_resume`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 239](../../tests/test_backup_worker_lifecycle.py#L239).
+**Código:** [test_backup_worker_lifecycle.py, linha 248](../../tests/test_backup_worker_lifecycle.py#L248).
 
 **Objetivo:** Tratar STOP cooperativo como pausa e limpar sinal na retomada.
 
@@ -235,26 +235,26 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_cooperative_pause_is_not_completed_and_scoped_stop_is_cleared_on_resume -v
 ```
 
-<a id="backupworkerlifecycletests-test_pending_stopped_before_start_can_resume"></a>
+<a id="backupworkerlifecycletests-test_pending_stopped_before_start_can_restart"></a>
 
-## `BackupWorkerLifecycleTests.test_pending_stopped_before_start_can_resume`
+## `BackupWorkerLifecycleTests.test_pending_stopped_before_start_can_restart`
 
-**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pending_stopped_before_start_can_resume`.
+**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pending_stopped_before_start_can_restart`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 250](../../tests/test_backup_worker_lifecycle.py#L250).
+**Código:** [test_backup_worker_lifecycle.py, linha 259](../../tests/test_backup_worker_lifecycle.py#L259).
 
-**Objetivo:** Retomar backup parado antes do início.
+**Objetivo:** Iniciar por Reiniciar um backup parado antes da primeira execução.
 
 **Condições de entrada:** Job enfileirado com Worker ainda não executando.
 
-**Como é feito:** Solicitar stop e resume; liberar barreira de cópia.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Solicitar stop e restart; liberar barreira de cópia.
 
-**Condições de saída e aprovação:** Job termina done; o teste não confere explicitamente o estado intermediário.
+**Condições de saída e aprovação:** Retomar é recusado; Reiniciar conclui sem tentar retomar execução inexistente. Quando há backup anterior, a alteração de b.txt é copiada incrementalmente.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_pending_stopped_before_start_can_resume -v
+python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_pending_stopped_before_start_can_restart -v
 ```
 
 <a id="backupworkerlifecycletests-test_pending_stopped_with_previous_completed_backup_can_start"></a>
@@ -263,15 +263,15 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 
 **Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_pending_stopped_with_previous_completed_backup_can_start`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 256](../../tests/test_backup_worker_lifecycle.py#L256).
+**Código:** [test_backup_worker_lifecycle.py, linha 268](../../tests/test_backup_worker_lifecycle.py#L268).
 
-**Objetivo:** Retomar novo incremental parado antes de iniciar com histórico anterior.
+**Objetivo:** Iniciar por Reiniciar um backup parado antes da primeira execução.
 
 **Condições de entrada:** Backup prévio concluído; origem b alterada para new incremental; novo job pendente.
 
-**Como é feito:** Parar e retomar novo job; liberar barreira e concluir.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar e reiniciar novo job; liberar barreira e concluir.
 
-**Condições de saída e aprovação:** Backup inicial retorna 0; novo job done e destino b contém new incremental.
+**Condições de saída e aprovação:** Retomar é recusado; Reiniciar conclui sem tentar retomar execução inexistente. Quando há backup anterior, a alteração de b.txt é copiada incrementalmente.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
@@ -285,7 +285,7 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 
 **Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_global_restart_starts_new_backup_execution`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 265](../../tests/test_backup_worker_lifecycle.py#L265).
+**Código:** [test_backup_worker_lifecycle.py, linha 280](../../tests/test_backup_worker_lifecycle.py#L280).
 
 **Objetivo:** Criar nova execução ao reiniciar globalmente backup pausado.
 
@@ -301,26 +301,26 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_global_restart_starts_new_backup_execution -v
 ```
 
-<a id="backupworkerlifecycletests-test_verify_pause_stop_resume_preserves_report_and_child_hash_checkpoint"></a>
+<a id="backupworkerlifecycletests-test_verify_pause_stop_requires_restart_and_new_reports"></a>
 
-## `BackupWorkerLifecycleTests.test_verify_pause_stop_resume_preserves_report_and_child_hash_checkpoint`
+## `BackupWorkerLifecycleTests.test_verify_pause_stop_requires_restart_and_new_reports`
 
-**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_pause_stop_resume_preserves_report_and_child_hash_checkpoint`.
+**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_pause_stop_requires_restart_and_new_reports`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 288](../../tests/test_backup_worker_lifecycle.py#L288).
+**Código:** [test_backup_worker_lifecycle.py, linha 303](../../tests/test_backup_worker_lifecycle.py#L303).
 
-**Objetivo:** Preservar execução, diretório de relatório e checkpoint filho na retomada da verificação.
+**Objetivo:** Exigir nova execução da verificação após parar um job pausado.
 
 **Condições de entrada:** Backup válido; BACKUP_VERIFY bloqueado em b com hash de a salvo no checkpoint filho.
 
-**Como é feito:** Pausar e parar verificação, conferir estados e retomar; liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Pausar e parar verificação, conferir estados e reiniciar; liberar barreira.
 
-**Condições de saída e aprovação:** PAUSED e STOPPED persistidos; final done, run_id e report_directory originais mantidos, a lido uma vez e reports não vazio.
+**Condições de saída e aprovação:** Checkpoint passa PAUSED para STOPPED ao parar; Retomar é recusado. Reiniciar cria novo run_id e diretório de relatório, recalcula a.txt duas vezes e conclui com relatórios.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_verify_pause_stop_resume_preserves_report_and_child_hash_checkpoint -v
+python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_verify_pause_stop_requires_restart_and_new_reports -v
 ```
 
 <a id="backupworkerlifecycletests-test_verify_restart_changes_execution_and_rechecks_files"></a>
@@ -329,7 +329,7 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 
 **Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_restart_changes_execution_and_rechecks_files`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 302](../../tests/test_backup_worker_lifecycle.py#L302).
+**Código:** [test_backup_worker_lifecycle.py, linha 320](../../tests/test_backup_worker_lifecycle.py#L320).
 
 **Objetivo:** Reiniciar verificação criando nova execução e relendo arquivos.
 
@@ -351,7 +351,7 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 
 **Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_divergence_completes_with_warning`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 310](../../tests/test_backup_worker_lifecycle.py#L310).
+**Código:** [test_backup_worker_lifecycle.py, linha 328](../../tests/test_backup_worker_lifecycle.py#L328).
 
 **Objetivo:** Concluir verificação com divergências sem falha operacional.
 
@@ -367,48 +367,48 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_verify_divergence_completes_with_warning -v
 ```
 
-<a id="backupworkerlifecycletests-test_failed_backup_can_resume_and_repair_changed_source"></a>
+<a id="backupworkerlifecycletests-test_failed_backup_can_restart_and_repair_changed_source"></a>
 
-## `BackupWorkerLifecycleTests.test_failed_backup_can_resume_and_repair_changed_source`
+## `BackupWorkerLifecycleTests.test_failed_backup_can_restart_and_repair_changed_source`
 
-**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_failed_backup_can_resume_and_repair_changed_source`.
+**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_failed_backup_can_restart_and_repair_changed_source`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 316](../../tests/test_backup_worker_lifecycle.py#L316).
+**Código:** [test_backup_worker_lifecycle.py, linha 334](../../tests/test_backup_worker_lifecycle.py#L334).
 
-**Objetivo:** Retomar backup com erro após origem mudar durante cópia.
+**Objetivo:** Reiniciar backup/verificação após corrigir uma falha operacional.
 
 **Condições de entrada:** Backup ativo bloqueado após copiar b.
 
-**Como é feito:** Alterar origem b para changed during copy, liberar e aguardar error; retomar.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Alterar origem b para changed during copy, liberar e aguardar error; reiniciar.
 
-**Condições de saída e aprovação:** Checkpoint FAILED na primeira conclusão; final done no mesmo run_id e destino b atualizado com o novo conteúdo.
+**Condições de saída e aprovação:** Retomar é recusado no estado error. Após correção, Reiniciar conclui com novo run_id; os dados/relatórios correspondem à origem corrigida.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_failed_backup_can_resume_and_repair_changed_source -v
+python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_failed_backup_can_restart_and_repair_changed_source -v
 ```
 
-<a id="backupworkerlifecycletests-test_verify_invalid_origin_is_operational_error_and_can_resume"></a>
+<a id="backupworkerlifecycletests-test_verify_invalid_origin_is_operational_error_and_can_restart"></a>
 
-## `BackupWorkerLifecycleTests.test_verify_invalid_origin_is_operational_error_and_can_resume`
+## `BackupWorkerLifecycleTests.test_verify_invalid_origin_is_operational_error_and_can_restart`
 
-**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_invalid_origin_is_operational_error_and_can_resume`.
+**Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_verify_invalid_origin_is_operational_error_and_can_restart`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 328](../../tests/test_backup_worker_lifecycle.py#L328).
+**Código:** [test_backup_worker_lifecycle.py, linha 349](../../tests/test_backup_worker_lifecycle.py#L349).
 
-**Objetivo:** Tratar pasta de backup ausente como erro operacional recuperável.
+**Objetivo:** Reiniciar backup/verificação após corrigir uma falha operacional.
 
 **Condições de entrada:** Backup válido; pasta docs renomeada para saved-docs.
 
-**Como é feito:** Enfileirar verificação, aguardar error/FAILED; restaurar docs e retomar.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Enfileirar verificação, aguardar error/FAILED; restaurar docs e reiniciar.
 
-**Condições de saída e aprovação:** Primeira execução FAILED; retomada conclui done com mesmo run_id.
+**Condições de saída e aprovação:** Retomar é recusado no estado error. Após correção, Reiniciar conclui com novo run_id; os dados/relatórios correspondem à origem corrigida.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_verify_invalid_origin_is_operational_error_and_can_resume -v
+python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k BackupWorkerLifecycleTests.test_verify_invalid_origin_is_operational_error_and_can_restart -v
 ```
 
 <a id="backupworkerlifecycletests-test_tampered_materialized_plan_is_rejected"></a>
@@ -417,15 +417,15 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 
 **Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_tampered_materialized_plan_is_rejected`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 341](../../tests/test_backup_worker_lifecycle.py#L341).
+**Código:** [test_backup_worker_lifecycle.py, linha 365](../../tests/test_backup_worker_lifecycle.py#L365).
 
-**Objetivo:** Rejeitar snapshot do plano adulterado.
+**Objetivo:** Recusar plano materializado adulterado também ao reiniciar.
 
 **Condições de entrada:** Backup ativo parado e plano materializado em .worker-plans.
 
-**Como é feito:** Sobrescrever snapshot com JSON vazio, retomar e aguardar erro.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Sobrescrever snapshot com JSON vazio, reiniciar e aguardar erro.
 
-**Condições de saída e aprovação:** Job error; checkpoint da operação continua STOPPED, sem avançar a execução do plano adulterado.
+**Condições de saída e aprovação:** Retomar é recusado; reinício detecta adulteração e termina em error, mantendo checkpoint anterior STOPPED.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
@@ -439,7 +439,7 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 
 **Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_actual_backup_screen_enqueues_and_worker_buttons_control`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 407](../../tests/test_backup_worker_lifecycle.py#L407).
+**Código:** [test_backup_worker_lifecycle.py, linha 434](../../tests/test_backup_worker_lifecycle.py#L434).
 
 **Objetivo:** Enfileirar backup pela tela real e controlar exclusivamente pelo Worker.
 
@@ -461,7 +461,7 @@ python -B -m unittest discover -s tests -p test_backup_worker_lifecycle.py -k Ba
 
 **Identificador:** `test_backup_worker_lifecycle.BackupWorkerLifecycleTests.test_actual_verify_screen_enqueues_and_worker_buttons_control`.
 
-**Código:** [test_backup_worker_lifecycle.py, linha 410](../../tests/test_backup_worker_lifecycle.py#L410).
+**Código:** [test_backup_worker_lifecycle.py, linha 437](../../tests/test_backup_worker_lifecycle.py#L437).
 
 **Objetivo:** Enfileirar verificação pela tela real e controlar pelo Worker.
 

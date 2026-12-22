@@ -295,14 +295,17 @@ build_bag.main()
         self.finish()
         self.assertEqual(process.returncode, 0)
 
-    def test_stop_and_resume_move_preserves_source_until_completion(self):
+    def test_stop_and_restart_move_preserves_source_until_completion(self):
         self.start("move")
         self.stop()
         self.assertTrue((self.src / "a.txt").exists())
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
         self.assertFalse((self.src / "a.txt").exists())
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 1)
+        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
+
 
     def test_restart_paused_job_rebuilds(self):
         self.start()
@@ -311,26 +314,34 @@ build_bag.main()
         self.finish()
         self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
 
-    def test_resume_rebuilds_changed_or_damaged_file(self):
+    def test_restart_rebuilds_changed_or_damaged_file(self):
         self.start()
         self.stop()
         stage = next(self.dst.parent.glob(".bag.bagit-work-*"))
         (stage / "data/a.txt").write_bytes(b"damaged")
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
         self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
 
-    def test_error_and_canceled_jobs_resume(self):
+
+    def test_error_and_canceled_jobs_restart(self):
         self.start()
         self.stop()
         for status in ("error", "canceled"):
             self.store.set_status(self.jid, status)
-            self.worker.control_job(self.jid, "resume")
+            with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+                self.worker.control_job(self.jid, "resume")
+            self.worker.control_job(self.jid, "restart")
             self.wait_for(lambda: self.store.get_job_status(self.jid) == "running")
             self.stop()
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.finish()
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 1)
+        self.assertGreaterEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
+
 
     def test_duplicate_destination_rejected_by_ui_and_script(self):
         self.start()
@@ -339,14 +350,17 @@ build_bag.main()
         self.cli("--restart", rc=2)
         self.finish()
 
-    def test_global_restart_rebuilds_resumed_bag(self):
+    def test_global_restart_rebuilds_restarted_bag(self):
         self.start()
         self.stop()
-        self.worker.control_job(self.jid, "resume")
+        with self.assertRaisesRegex(ValueError, "Somente jobs pausados"):
+            self.worker.control_job(self.jid, "resume")
+        self.worker.control_job(self.jid, "restart")
         self.wait_for(lambda: (self.base / "attempts").read_text().splitlines().count("b.txt") == 2)
         self.worker.restart()
         self.finish()
-        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 2)
+        self.assertEqual((self.base / "attempts").read_text().splitlines().count("a.txt"), 3)
+
 
     def test_actual_bag_screen_only_enqueues_and_worker_controls_job(self):
         import gc

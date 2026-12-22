@@ -1,6 +1,6 @@
 # Thor Arquivista - Caixa de Ferramentas de Preservação Digital
 
-Aplicativo desktop em Python para executar tarefas comuns de preservação digital: manifestos BagIt, verificação de fixidez, geração de pacote BagIt, cópia validada, backup preservacional com manifestos por origem, análise/tratamento de duplicatas, exclusão de duplicatas por manifesto e conversão PREMIS.
+Aplicativo desktop em Python para executar tarefas comuns de preservação digital: manifestos BagIt, comparação de manifestos por hash, verificação de fixidez, geração de pacote BagIt, cópia validada, backup preservacional com manifestos por origem, análise/tratamento de duplicatas, exclusão de duplicatas por manifesto e conversão PREMIS.
 
 O aplicativo usa Tkinter com `ttkbootstrap`, executa tarefas em fila local e grava o estado em arquivos JSON na própria pasta do projeto. A janela principal abre centralizada no monitor ativo.
 
@@ -16,6 +16,7 @@ O aplicativo usa Tkinter com `ttkbootstrap`, executa tarefas em fila local e gra
 - [Proteção contra interrupção abrupta e desgaste de SSDs](#proteção-contra-interrupção-abrupta-e-desgaste-de-ssds)
 - [Manual da Interface](#manual-da-interface)
 - [Tarefas > Gerar Manifesto (Hash)](#tarefas--gerar-manifesto-hash)
+- [Tarefas > Comparar manifestos](#tarefas--comparar-manifestos)
 - [Tarefas > Verificar Fixidez](#tarefas--verificar-fixidez)
 - [Tarefas > Gerar Pacote BagIt](#tarefas--gerar-pacote-bagit)
 - [Tarefas > Validar Pacote BagIt](#tarefas--validar-pacote-bagit)
@@ -151,7 +152,7 @@ Considere o disco onde os **checkpoints** ficam: ele pode ser diferente da orige
 | Validar Pacote BagIt | Resultados SQLite junto ao relatório externo ao pacote. |
 | Copiar | Checkpoint e registro de temporários em `<destino>.thor-copy/`, por destino. |
 | Inventário de Acervos Digitais | Observações intermediárias e contadores persistidos no banco local, por lotes. |
-| Backup Preservacional | Diário JSON por operação e bancos de cache/progresso no repositório de backup. |
+| Backup Preservacional | Diário JSON por operação, bancos de cache/progresso e manifesto completo de origem no repositório de backup. |
 
 Marcar **Desabilitar proteção contra interrupção abrupta** reduz essas gravações de recuperação, com as diferenças descritas em cada função. Manifestos, relatórios, dados copiados, logs e a base definitiva do inventário continuam sendo gravados conforme a operação. No inventário, o progresso passa a ocupar RAM e a publicação definitiva mantém WAL/FULL. No backup, pausa/parada segura ainda gera checkpoint; nas demais funções, depois de parada ou queda é necessário reiniciar ou criar nova operação.
 
@@ -190,7 +191,7 @@ Exemplo por linha de comando:
 python scripts/hash_files.py --raiz "D:/acervo" --saida "D:/acervo/manifest-sha256.txt" --algo sha256 --ignore-hidden --progress
 ```
 
-A tela Gerar Manifesto apenas configura e enfileira novas gerações. Os botões do topo de **Visualização > Controle do Worker** controlam o Worker e sua fila: Pausar suspende a execução, Retomar continua o processo pausado e Parar encerra o processamento. Reiniciar reenfileira os jobs recuperáveis e recalcula os arquivos. Não há controles individuais no rodapé; retomadas por checkpoint continuam disponíveis pela CLI com `--resume`.
+A tela Gerar Manifesto apenas configura e enfileira novas gerações. Os botões do topo de **Visualização > Controle do Worker** controlam o Worker e sua fila: Pausar suspende a execução, Retomar continua o processo pausado e Parar encerra o processamento. Reiniciar reenfileira os jobs recuperáveis e recalcula os arquivos. Não há controles individuais no rodapé; retomadas por checkpoint estão disponíveis selecionando um job **Pausado** e clicando em **Retomar** no topo do Controle do Worker, ou pela CLI com `--resume`.
 
 Por padrão, o checkpoint `<saida>.checkpoint.sqlite3` guarda os hashes concluídos. Ao retomar,
 arquivos novos ou alterados são calculados novamente e arquivos removidos deixam
@@ -205,6 +206,29 @@ na varredura. Mantenha os auxiliares ao lado da saída para permitir a retomada.
 Com a proteção desabilitada, o checkpoint anterior não é consultado nem alterado. Pausar e retomar o mesmo processo continua funcionando; depois de Parar, cancelar, fechar o processo ou ocorrer uma queda, use **Reiniciar** para recalcular todos os hashes. A saída anterior só é substituída quando o novo manifesto está completo, e a trava continua impedindo gerações simultâneas.
 
 Na CLI, use `--disable-abrupt-recovery`. Combiná-lo com `--resume` é recusado; use `--restart` nesse modo. A opção não altera as configurações de proteção das outras funções.
+
+### Tarefas > Comparar manifestos
+
+Script usado: `scripts/compare_manifests.py`.
+
+Selecione **Manifesto A** e **Manifesto B** e clique em **Executar**. A execução ocorre pelo Worker e gera um relatório TXT, que pode ser aberto pelo botão **Ver relatório**. O popup é centralizado. O campo **Relatório (.txt)** permite escolher o destino; se omitido, usa `<nome-de-B>.comparacao-manifestos.txt` na pasta do manifesto B.
+
+A existência é comparada pelo **hash do conteúdo**: um conteúdo renomeado ou movido continua presente; o mesmo caminho com hash diferente é considerado outro conteúdo. Os arquivos originais não são acessados e seus hashes não são recalculados. Os dois manifestos devem ter sido gerados com o mesmo algoritmo. Algoritmos conhecidos pelo nome do TXT ou declarados no JSON e comprimentos incompatíveis são recusados; quando o nome do TXT não informa o algoritmo, é responsabilidade do operador confirmar essa compatibilidade.
+
+São aceitos TXT UTF-8 no formato `<hash>  <caminho>` (manifestos BagIt, saída de Gerar Manifesto, prefixo GNU binário, tabulações, comentários e BOM) e o manifesto completo de origem JSON versão 1 do backup. A comparação é baseada nos valores registrados, sem verificar a integridade dos arquivos originais nem validar o checksum externo de um manifesto JSON.
+
+O relatório contém sempre:
+
+- Total de arquivos distintos em A e em B.
+- Total de arquivos de B cujo hash não aparece em A e total de arquivos de A cujo hash não aparece em B.
+- Total de duplicatas encontradas em A e em B.
+- Listagem completa dos arquivos de B cujo conteúdo não existe em A.
+
+**Gerar listagem de duplicatas do manifesto A** e **Gerar listagem de duplicatas do manifesto B** são opções independentes, **desmarcadas por padrão**. As contagens de duplicatas são calculadas mesmo sem as listas. Um grupo de N caminhos distintos com o mesmo hash tem **N−1 duplicatas adicionais**; o relatório também informa quantos grupos e quantos arquivos participam desses grupos. Ao habilitar uma lista, todos os caminhos dos grupos são exibidos, sem presumir qual é o original.
+
+A existência de conteúdo não exige o mesmo número de cópias: se A tem três caminhos com um hash e B tem um, esse hash existe nos dois; as duplicatas são contabilizadas separadamente em cada manifesto. Linhas idênticas do mesmo caminho/hash não contam como novos arquivos e são informadas como repetidas; hashes conflitantes no mesmo caminho geram erro. Caminhos são normalizados para `/`, preservando distinção de maiúsculas/minúsculas. Manifestos vazios são aceitos.
+
+Diferenças encontradas são um resultado normal, com retorno 0. Erros de leitura, algoritmo ou publicação retornam 2; interrupção retorna 130. Uma trava impede publicação concorrente, e o relatório anterior só é substituído após gravação completa. Entradas e auxiliares coincidentes são recusados para não sobrescrever os manifestos. Não há checkpoint por arquivo; depois de encerrar uma execução, use Reiniciar para refazer a comparação.
 
 ### Tarefas > Verificar Fixidez
 
@@ -470,7 +494,9 @@ Campos e ações principais:
 - **Verificar integridade**: enfileira `BACKUP_VERIFY`, que encontra os manifestos por origem e identifica seus algoritmos automaticamente.
 - **Histórico**: lista checkpoints, relatórios, manifestos atuais e históricos.
 
-No **Controle do Worker**, selecione o job para acompanhar o log em tempo real. A etapa de cópia informa o arquivo em processamento, a confirmação após verificação e o percentual de arquivos processados e restantes. Exemplo: `Backup 50%: processados 1/2; faltam 1 (50%)`. O percentual inclui a conferência dos arquivos inalterados; mede quantidade de arquivos, não bytes nem tempo estimado. Arquivos grandes só avançam o percentual após concluir a cópia e a verificação.
+No **Controle do Worker**, o log informa a ordem de cada transferência: `Copiando arquivo 2 de um total de 10 arquivos: docs/exemplo.txt`. Informa também as cópias já confirmadas, o percentual e quantas faltam. O total inclui apenas arquivos que precisam ser copiados nesta etapa, inclusive reparos de destino ausente/corrompido; exclui os inalterados válidos. Na retomada, a contagem começa em 1 entre as cópias ainda necessárias. O percentual chega a 100% somente depois de confirmar e verificar a última cópia.
+
+O percentual é por **quantidade de arquivos**, não por bytes nem tempo: um arquivo grande pode demorar mais que muitos pequenos. A conferência do destino aparece em uma fase própria antes de definir o total de cópias. O progresso geral `Backup X%` continua incluindo itens inalterados, enquanto `copias concluidas: X/Y` mede somente transferências.
 
 #### Backup incremental a partir da segunda execução
 
@@ -487,7 +513,19 @@ A partir da segunda execução, basta executar novamente o plano usando o mesmo 
 
 A cópia é incremental por arquivo. Uma nova execução recalcula os hashes; a retomada reutiliza hashes de origens inalteradas e confere o conteúdo no destino.
 
+#### Manifesto completo de origem na retomada
+
+Antes de iniciar as cópias, o backup salva `thor-backup/checkpoints/<nome>.source-manifest.json`: um manifesto completo dos hashes e metadados de todos os arquivos selecionados na origem. O checkpoint guarda seu checksum SHA-256. Esse arquivo é diferente dos manifestos em `thor-backup/manifests/`, que representam somente arquivos já confirmados no destino e podem estar incompletos durante o backup.
+
+Ao **Retomar**, verifica a integridade do arquivo e seu vínculo com a execução, o plano e o algoritmo. Reenumera a origem e compara tamanho, datas e identificação dos arquivos: os hashes dos arquivos inalterados são reutilizados, sem reler seu conteúdo. Arquivos novos ou com metadados alterados têm hashes calculados; removidos deixam a seleção atual. Isso funciona com a proteção abrupta habilitada ou desabilitada. O log informa quantos hashes foram reutilizados e recalculados.
+
+Manifesto ausente, corrompido ou incompatível provoca reconstrução segura, aproveitando o cache SQLite válido quando disponível. Jobs antigos sem esse manifesto completo precisam criá-lo na primeira retomada. **Executar/Reiniciar** inicia nova execução e recalcula a origem; não reutiliza esse arquivo da execução anterior.
+
+O manifesto completo é gravado de uma só vez e não é regravado em retomadas sem alterações. Mesmo no modo sem proteção abrupta, existe essa gravação antes da cópia, além do estado e dos resultados finais; ela não cria diário nem checkpoint periódico por arquivo e não substitui a exigência de uma pausa segura para retomar. O arquivo cresce conforme a seleção e os metadados registrados. Reutilizar hashes por metadados não é uma nova prova de fixidez da origem: alterações de conteúdo que preservem todos esses metadados podem passar despercebidas. Use nova execução/verificação completa quando precisar reler o conteúdo.
+
 #### Checkpoint somente em pausa ou parada segura
+
+**Pausar** mantém o job **Pausado** após confirmar o ponto seguro; durante a preparação, ele continua Em execução. **Retomar** só é permitido para jobs pausados. **Parar** deixa o job **Parado**, e nesse estado é necessário **Reiniciar**, mesmo que exista checkpoint. Reiniciar cria nova execução incremental, podendo aproveitar dados já válidos no destino. Fechar o Thor preserva uma pausa confirmada e aguarda uma pausa segura ainda pendente.
 
 Na própria tela **Backup Preservacional**, marque **Desabilitar proteção contra interrupção abrupta** para não criar JSONs por operação em `checkpoints/operations`. A opção está sempre disponível, mesmo quando não existe no plano. A escolha da tela prevalece apenas no job enfileirado, sem alterar o arquivo JSON. Ao abrir um plano, o valor existente é usado como seleção inicial; desmarcar permite reativar a proteção para aquela execução. O editor do plano também permite definir esse valor padrão em `options.disable_abrupt_recovery`; sem o campo, a proteção fica ativa por padrão.
 
@@ -540,7 +578,7 @@ E:/Backup/
 
 `thor-backup` é um nome reservado. Nomes de origem que colidam após normalização, inclusive diferenças apenas de maiúsculas e minúsculas, são recusados. Origem e destino não podem estar contidos um no outro. Destinos da estrutura anterior não são convertidos automaticamente: escolha um novo destino para iniciar nesse formato, mantendo o backup existente preservado.
 
-A gestão de `BACKUP_PLAN` e `BACKUP_VERIFY` ocorre pelos controles globais do topo de **Controle do Worker**. Pausar suspende a árvore de processos; Retomar continua o Worker pausado; Parar encerra o processamento e preserva checkpoints; Reiniciar reenfileira jobs recuperáveis e começa nova execução, preservando arquivos e versões anteriores. Retomadas por checkpoint após parada continuam disponíveis pela CLI com `--resume`.
+A gestão de `BACKUP_PLAN` e `BACKUP_VERIFY` ocorre pelos controles globais do topo de **Controle do Worker**. Pausar suspende a árvore de processos; Retomar continua o Worker pausado; Parar encerra o processamento e preserva checkpoints; Reiniciar reenfileira jobs recuperáveis e começa nova execução, preservando arquivos e versões anteriores. Na interface, **Retomar** só atende jobs **Pausados**; após **Parar**, use **Reiniciar**. A CLI conserva a recuperação explícita por checkpoint com `--resume`.
 
 O plano é fixado ao enfileirar, incluindo destino e origens. Editar seu JSON depois não muda o job. A tela de backup apenas valida, enfileira e consulta o histórico; destino e nome refletem o plano. Uma trava por repositório impede backup e verificação simultâneos. O diário em `thor-backup/checkpoints/operations/` permite recuperar publicações interrompidas sem tratar cópias parciais como versões válidas.
 
@@ -794,7 +832,7 @@ Uso:
 - copiar logs para a área de transferência;
 - exportar o conteúdo atual da janela de logs para um arquivo `.txt`.
 
-Os cinco botões do topo controlam o Worker e a fila, sem depender da seleção na grade. Retomar continua o Worker pausado; após Parar, Reiniciar reenfileira os jobs recuperáveis. Os controles do rodapé foram removidos. O botão **Fechar aba** fica no topo e fecha a tela e seu popup Ambiente, mantendo o Worker em funcionamento.
+Os botões do topo controlam o Worker e a fila. **Pausar** deixa o job Pausado; **Retomar** continua o Worker pausado ou um único job pausado selecionado na grade, com suporte a recuperação. Jobs parados, com erro ou cancelados não podem ser retomados: use **Reiniciar** para uma nova execução. No backup, uma pausa cooperativa mantém Em execução até confirmar o checkpoint seguro; nesse intervalo, Retomar fica desabilitado. Depois apresenta Pausado e permite retomada. O fechamento normal preserva a pausa, em vez de convertê-la em parada. Os controles do rodapé foram removidos. **Fechar aba** fecha apenas a tela e o popup Ambiente, mantendo o Worker em funcionamento.
 
 O popup Ambiente é centralizado no monitor da janela principal, pode permanecer aberto enquanto os controles são usados e atualiza os valores automaticamente. As contagens são **Pendentes, Em execução, Pausados, Parados, Concluídos, Com erro e Cancelados**. O combo **Filtrar** usa esses mesmos rótulos e a opção **Todos**; o botão **Ambiente** tem a mesma cor de **Reiniciar**. O intervalo configurado continua válido ao fechar e reabrir o popup.
 
@@ -811,6 +849,7 @@ A interface gráfica usa estes scripts:
 | Painel | Script |
 |---|---|
 | Gerar Manifesto (Hash) | `scripts/hash_files.py` |
+| Comparar manifestos | `scripts/compare_manifests.py` |
 | Verificar Fixidez | `scripts/verify_fixity.py` |
 | Gerar Pacote BagIt | `scripts/build_bag.py` |
 | Validar Pacote BagIt | `scripts/validate_bag.py` |

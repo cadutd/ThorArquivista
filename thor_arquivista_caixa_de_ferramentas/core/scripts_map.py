@@ -382,6 +382,21 @@ def _args_acervo_inventory(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
     return args
 
 
+def _args_compare_manifests(p: Dict[str, Any], cfg: AppConfig) -> list[str]:
+    if any(type(p.get(flag, False)) is not bool for flag in ("list_duplicates_a", "list_duplicates_b")):
+        raise ValueError("As opções de listagem devem ser booleanas.")
+    if not p.get("manifesto_a") or not p.get("manifesto_b"):
+        raise ValueError("Informe os manifestos A e B.")
+    args = ["--manifesto-a", str(p["manifesto_a"]), "--manifesto-b", str(p["manifesto_b"])]
+    if p.get("report_file"):
+        args += ["--relatorio", str(p["report_file"])]
+    if p.get("list_duplicates_a", False):
+        args.append("--listar-duplicatas-a")
+    if p.get("list_duplicates_b", False):
+        args.append("--listar-duplicatas-b")
+    return args
+
+
 def get_scripts_map() -> ScriptsMap:
     """
     Retorna o mapeamento de jobs para scripts e seus builders de argumentos.
@@ -402,6 +417,7 @@ def get_scripts_map() -> ScriptsMap:
                 *(["--disable-abrupt-recovery"] if p.get("disable_abrupt_recovery") else []),
             ]
         ),
+        "COMPARE_MANIFESTS": ("compare_manifests.py", _args_compare_manifests),
         "VERIFY_FIXITY": (
             "verify_fixity.py",
             _args_verify_fixity,

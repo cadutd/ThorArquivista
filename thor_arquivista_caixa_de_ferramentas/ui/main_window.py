@@ -49,6 +49,7 @@ from core.worker import Worker
 from ui.panels.premis_view import create_panel as panel_premis_view
 from ui.panels.hash_manifest import create_panel as panel_hash
 from ui.panels.verify_fixity import create_panel as panel_fixity
+from ui.panels.compare_manifests import create_panel as panel_compare_manifests
 from ui.panels.build_bag import create_panel as panel_bag
 from ui.panels.validate_bag import create_panel as panel_validate_bag
 from ui.panels.build_sip import create_panel as panel_sip
@@ -187,6 +188,7 @@ class MainApp(tb.Window):
         # Menus → Painéis
         # =====================
         menu_tarefas.add_command(label="Gerar Manifesto (Hash)", command=lambda: _open("Gerar Manifesto", panel_hash))
+        menu_tarefas.add_command(label="Comparar manifestos", command=lambda: _open("Comparar manifestos", panel_compare_manifests))
         menu_tarefas.add_command(label="Verificar Fixidez", command=lambda: _open("Verificar Fixidez", panel_fixity))
         menu_tarefas.add_command(label="Gerar Pacote BagIt", command=lambda: _open("Gerar Pacote BagIt", panel_bag))
         menu_tarefas.add_command(label="Validar Pacote BagIt", command=lambda: _open("Validar Pacote BagIt", panel_validate_bag))
@@ -239,7 +241,7 @@ class MainApp(tb.Window):
     def destroy(self):
         if self.worker and self.worker.is_alive():
             if not getattr(self, "_waiting_safe_close", False):
-                self.worker.stop()
+                self.worker.stop(preserve_paused=True)
             if self.worker.graceful_backup_pending():
                 self._waiting_safe_close = True
                 self._status.configure(text="Aguardando concluir o arquivo atual e gravar checkpoint seguro antes de fechar.")

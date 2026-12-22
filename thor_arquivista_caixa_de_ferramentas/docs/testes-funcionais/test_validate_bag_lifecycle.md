@@ -28,15 +28,15 @@ python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -v
 - [BagValidationFunctionalTests.test_duplicate_manifest_entries_are_invalid](#bagvalidationfunctionaltests-test_duplicate_manifest_entries_are_invalid)
 - [BagValidationFunctionalTests.test_algorithm_filter_and_unsupported_algorithm](#bagvalidationfunctionaltests-test_algorithm_filter_and_unsupported_algorithm)
 - [BagValidationLifecycleTests.test_pause_and_resume_same_process](#bagvalidationlifecycletests-test_pause_and_resume_same_process)
-- [BagValidationLifecycleTests.test_stop_and_resume_reuses_completed_file](#bagvalidationlifecycletests-test_stop_and_resume_reuses_completed_file)
+- [BagValidationLifecycleTests.test_stop_requires_restart_and_revalidates_files](#bagvalidationlifecycletests-test_stop_requires_restart_and_revalidates_files)
 - [BagValidationLifecycleTests.test_restart_paused_job_rechecks_everything](#bagvalidationlifecycletests-test_restart_paused_job_rechecks_everything)
 - [BagValidationLifecycleTests.test_changed_file_while_paused_cannot_produce_valid_result](#bagvalidationlifecycletests-test_changed_file_while_paused_cannot_produce_valid_result)
 - [BagValidationLifecycleTests.test_structure_changed_while_paused_is_rechecked_without_tagmanifest](#bagvalidationlifecycletests-test_structure_changed_while_paused_is_rechecked_without_tagmanifest)
-- [BagValidationLifecycleTests.test_invalid_job_can_resume_after_repair](#bagvalidationlifecycletests-test_invalid_job_can_resume_after_repair)
-- [BagValidationLifecycleTests.test_error_and_canceled_jobs_resume](#bagvalidationlifecycletests-test_error_and_canceled_jobs_resume)
-- [BagValidationLifecycleTests.test_global_restart_rechecks_resumed_validation](#bagvalidationlifecycletests-test_global_restart_rechecks_resumed_validation)
+- [BagValidationLifecycleTests.test_invalid_job_can_restart_after_repair](#bagvalidationlifecycletests-test_invalid_job_can_restart_after_repair)
+- [BagValidationLifecycleTests.test_error_and_canceled_jobs_restart](#bagvalidationlifecycletests-test_error_and_canceled_jobs_restart)
+- [BagValidationLifecycleTests.test_global_restart_rechecks_restarted_validation](#bagvalidationlifecycletests-test_global_restart_rechecks_restarted_validation)
 - [BagValidationLifecycleTests.test_duplicate_report_rejected_by_ui_and_script](#bagvalidationlifecycletests-test_duplicate_report_rejected_by_ui_and_script)
-- [BagValidationLifecycleTests.test_pending_job_can_be_stopped_and_resumed](#bagvalidationlifecycletests-test_pending_job_can_be_stopped_and_resumed)
+- [BagValidationLifecycleTests.test_pending_job_can_be_stopped_and_restarted](#bagvalidationlifecycletests-test_pending_job_can_be_stopped_and_restarted)
 - [BagValidationLifecycleTests.test_panel_rejects_invalid_inputs](#bagvalidationlifecycletests-test_panel_rejects_invalid_inputs)
 - [BagValidationLifecycleTests.test_actual_validation_screen_only_enqueues_and_worker_manages_job](#bagvalidationlifecycletests-test_actual_validation_screen_only_enqueues_and_worker_manages_job)
 
@@ -304,26 +304,26 @@ python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k Bag
 python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_pause_and_resume_same_process -v
 ```
 
-<a id="bagvalidationlifecycletests-test_stop_and_resume_reuses_completed_file"></a>
+<a id="bagvalidationlifecycletests-test_stop_requires_restart_and_revalidates_files"></a>
 
-## `BagValidationLifecycleTests.test_stop_and_resume_reuses_completed_file`
+## `BagValidationLifecycleTests.test_stop_requires_restart_and_revalidates_files`
 
-**Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_stop_and_resume_reuses_completed_file`.
+**Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_stop_requires_restart_and_revalidates_files`.
 
 **Código:** [test_validate_bag_lifecycle.py, linha 227](../../tests/test_validate_bag_lifecycle.py#L227).
 
-**Objetivo:** Retomar validação parada usando arquivo já verificado.
+**Objetivo:** Exigir Reiniciar para validação BagIt após parada.
 
 **Condições de entrada:** a salvo, b bloqueado e relatório previous.
 
-**Como é feito:** Parar e confirmar preservação do relatório; retomar e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Parar e confirmar preservação do relatório; reiniciar e liberar barreira.
 
-**Condições de saída e aprovação:** stopped intermediário; done e VÁLIDO ao final; uma tentativa de a.
+**Condições de saída e aprovação:** Retomar é recusado e reinício publica validação correta. O arquivo a.txt é revalidado duas vezes no cenário com execução anterior; job parado ainda pendente começa do início.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_stop_and_resume_reuses_completed_file -v
+python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_stop_requires_restart_and_revalidates_files -v
 ```
 
 <a id="bagvalidationlifecycletests-test_restart_paused_job_rechecks_everything"></a>
@@ -332,7 +332,7 @@ python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k Bag
 
 **Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_restart_paused_job_rechecks_everything`.
 
-**Código:** [test_validate_bag_lifecycle.py, linha 234](../../tests/test_validate_bag_lifecycle.py#L234).
+**Código:** [test_validate_bag_lifecycle.py, linha 237](../../tests/test_validate_bag_lifecycle.py#L237).
 
 **Objetivo:** Reverificar tudo ao reiniciar validação pausada.
 
@@ -354,7 +354,7 @@ python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k Bag
 
 **Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_changed_file_while_paused_cannot_produce_valid_result`.
 
-**Código:** [test_validate_bag_lifecycle.py, linha 241](../../tests/test_validate_bag_lifecycle.py#L241).
+**Código:** [test_validate_bag_lifecycle.py, linha 244](../../tests/test_validate_bag_lifecycle.py#L244).
 
 **Objetivo:** Impedir validação positiva de arquivo alterado durante pausa.
 
@@ -376,7 +376,7 @@ python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k Bag
 
 **Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_structure_changed_while_paused_is_rechecked_without_tagmanifest`.
 
-**Código:** [test_validate_bag_lifecycle.py, linha 249](../../tests/test_validate_bag_lifecycle.py#L249).
+**Código:** [test_validate_bag_lifecycle.py, linha 252](../../tests/test_validate_bag_lifecycle.py#L252).
 
 **Objetivo:** Reavaliar cabeçalho alterado durante pausa mesmo sem tagmanifest.
 
@@ -392,70 +392,70 @@ python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k Bag
 python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_structure_changed_while_paused_is_rechecked_without_tagmanifest -v
 ```
 
-<a id="bagvalidationlifecycletests-test_invalid_job_can_resume_after_repair"></a>
+<a id="bagvalidationlifecycletests-test_invalid_job_can_restart_after_repair"></a>
 
-## `BagValidationLifecycleTests.test_invalid_job_can_resume_after_repair`
+## `BagValidationLifecycleTests.test_invalid_job_can_restart_after_repair`
 
-**Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_invalid_job_can_resume_after_repair`.
+**Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_invalid_job_can_restart_after_repair`.
 
-**Código:** [test_validate_bag_lifecycle.py, linha 258](../../tests/test_validate_bag_lifecycle.py#L258).
+**Código:** [test_validate_bag_lifecycle.py, linha 261](../../tests/test_validate_bag_lifecycle.py#L261).
 
-**Objetivo:** Retomar validação inválida depois de reparar o pacote.
+**Objetivo:** Reiniciar validação inválida após reparo do payload.
 
 **Condições de entrada:** Job parado após a confirmado.
 
-**Como é feito:** Corromper a, retomar e concluir inválido; restaurar a e retomar novamente.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Corromper a, reiniciar e concluir inválido; restaurar a e reiniciar novamente.
 
-**Condições de saída e aprovação:** Primeira conclusão error/INVÁLIDO; segunda done/VÁLIDO.
+**Condições de saída e aprovação:** Retomar é recusado tanto em stopped quanto em error; primeiro reinício publica INVÁLIDO, reparo seguido de novo reinício publica VÁLIDO.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_invalid_job_can_resume_after_repair -v
+python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_invalid_job_can_restart_after_repair -v
 ```
 
-<a id="bagvalidationlifecycletests-test_error_and_canceled_jobs_resume"></a>
+<a id="bagvalidationlifecycletests-test_error_and_canceled_jobs_restart"></a>
 
-## `BagValidationLifecycleTests.test_error_and_canceled_jobs_resume`
+## `BagValidationLifecycleTests.test_error_and_canceled_jobs_restart`
 
-**Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_error_and_canceled_jobs_resume`.
+**Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_error_and_canceled_jobs_restart`.
 
-**Código:** [test_validate_bag_lifecycle.py, linha 268](../../tests/test_validate_bag_lifecycle.py#L268).
+**Código:** [test_validate_bag_lifecycle.py, linha 276](../../tests/test_validate_bag_lifecycle.py#L276).
 
-**Objetivo:** Retomar validação nos estados error e canceled.
+**Objetivo:** Exigir Reiniciar para validação BagIt com erro ou cancelado.
 
 **Condições de entrada:** Job parado, com a salvo.
 
-**Como é feito:** Alternar cada estado, retomar até running e parar; concluir com nova retomada.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Alternar cada estado, reiniciar até running e parar; concluir com nova reinicialização.
 
-**Condições de saída e aprovação:** done/VÁLIDO e uma tentativa de a.
+**Condições de saída e aprovação:** Cada solicitação Retomar é recusada; Reiniciar permite novas execuções até conclusão. a.txt é tentado ao menos duas vezes; nenhum resultado parcial é publicado como completo.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_error_and_canceled_jobs_resume -v
+python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_error_and_canceled_jobs_restart -v
 ```
 
-<a id="bagvalidationlifecycletests-test_global_restart_rechecks_resumed_validation"></a>
+<a id="bagvalidationlifecycletests-test_global_restart_rechecks_restarted_validation"></a>
 
-## `BagValidationLifecycleTests.test_global_restart_rechecks_resumed_validation`
+## `BagValidationLifecycleTests.test_global_restart_rechecks_restarted_validation`
 
-**Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_global_restart_rechecks_resumed_validation`.
+**Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_global_restart_rechecks_restarted_validation`.
 
-**Código:** [test_validate_bag_lifecycle.py, linha 280](../../tests/test_validate_bag_lifecycle.py#L280).
+**Código:** [test_validate_bag_lifecycle.py, linha 293](../../tests/test_validate_bag_lifecycle.py#L293).
 
-**Objetivo:** Refazer verificações após reinício global.
+**Objetivo:** Reexecutar validação BagIt com reinício individual seguido de reinício global.
 
-**Condições de entrada:** Job parado e retomado até segunda tentativa de b.
+**Condições de entrada:** Job parado e reiniciado até segunda tentativa de b.
 
-**Como é feito:** Chamar worker.restart e liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Chamar worker.restart e liberar barreira.
 
-**Condições de saída e aprovação:** done/VÁLIDO e duas tentativas de a.
+**Condições de saída e aprovação:** Retomar é recusado após parada; o reinício individual e o global recalculam a.txt, que é tentado três vezes ao todo; operação final conclui.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_global_restart_rechecks_resumed_validation -v
+python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_global_restart_rechecks_restarted_validation -v
 ```
 
 <a id="bagvalidationlifecycletests-test_duplicate_report_rejected_by_ui_and_script"></a>
@@ -464,7 +464,7 @@ python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k Bag
 
 **Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_duplicate_report_rejected_by_ui_and_script`.
 
-**Código:** [test_validate_bag_lifecycle.py, linha 289](../../tests/test_validate_bag_lifecycle.py#L289).
+**Código:** [test_validate_bag_lifecycle.py, linha 305](../../tests/test_validate_bag_lifecycle.py#L305).
 
 **Objetivo:** Bloquear relatório de validação concorrente.
 
@@ -480,26 +480,26 @@ python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k Bag
 python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_duplicate_report_rejected_by_ui_and_script -v
 ```
 
-<a id="bagvalidationlifecycletests-test_pending_job_can_be_stopped_and_resumed"></a>
+<a id="bagvalidationlifecycletests-test_pending_job_can_be_stopped_and_restarted"></a>
 
-## `BagValidationLifecycleTests.test_pending_job_can_be_stopped_and_resumed`
+## `BagValidationLifecycleTests.test_pending_job_can_be_stopped_and_restarted`
 
-**Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_pending_job_can_be_stopped_and_resumed`.
+**Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_pending_job_can_be_stopped_and_restarted`.
 
-**Código:** [test_validate_bag_lifecycle.py, linha 296](../../tests/test_validate_bag_lifecycle.py#L296).
+**Código:** [test_validate_bag_lifecycle.py, linha 312](../../tests/test_validate_bag_lifecycle.py#L312).
 
-**Objetivo:** Parar job ainda pendente e retomá-lo.
+**Objetivo:** Exigir Reiniciar para validação BagIt após parada.
 
 **Condições de entrada:** Job enfileirado sem Worker iniciado; relatório previous existente.
 
-**Como é feito:** Solicitar stop, conferir que barreira nunca foi atingida e depois resume; liberar barreira.
+**Como é feito:** Solicitar Retomar quando o job está parado, com erro ou cancelado e exigir ValueError. Solicitar stop, conferir que barreira nunca foi atingida e depois restart; liberar barreira.
 
-**Condições de saída e aprovação:** stopped e previous preservado antes da execução; final done/VÁLIDO.
+**Condições de saída e aprovação:** Retomar é recusado e reinício publica validação correta. O arquivo a.txt é revalidado duas vezes no cenário com execução anterior; job parado ainda pendente começa do início.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
 ```powershell
-python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_pending_job_can_be_stopped_and_resumed -v
+python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k BagValidationLifecycleTests.test_pending_job_can_be_stopped_and_restarted -v
 ```
 
 <a id="bagvalidationlifecycletests-test_panel_rejects_invalid_inputs"></a>
@@ -508,7 +508,7 @@ python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k Bag
 
 **Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_panel_rejects_invalid_inputs`.
 
-**Código:** [test_validate_bag_lifecycle.py, linha 303](../../tests/test_validate_bag_lifecycle.py#L303).
+**Código:** [test_validate_bag_lifecycle.py, linha 322](../../tests/test_validate_bag_lifecycle.py#L322).
 
 **Objetivo:** Rejeitar parâmetros inválidos do painel sem enfileirar.
 
@@ -530,7 +530,7 @@ python -B -m unittest discover -s tests -p test_validate_bag_lifecycle.py -k Bag
 
 **Identificador:** `test_validate_bag_lifecycle.BagValidationLifecycleTests.test_actual_validation_screen_only_enqueues_and_worker_manages_job`.
 
-**Código:** [test_validate_bag_lifecycle.py, linha 310](../../tests/test_validate_bag_lifecycle.py#L310).
+**Código:** [test_validate_bag_lifecycle.py, linha 329](../../tests/test_validate_bag_lifecycle.py#L329).
 
 **Objetivo:** Enfileirar validação pela tela e gerir por botões reais do Worker.
 
