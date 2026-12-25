@@ -7,6 +7,12 @@ import sys
 from pathlib import Path
 
 
+try:
+    from .backup_common import configure_utf8_output
+except ImportError:
+    from backup_common import configure_utf8_output
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Lista histórico e checkpoint de um backup preservacional.")
     p.add_argument("--destino", required=True, help="Pasta de destino do backup.")
@@ -23,6 +29,7 @@ def _load_json(path: Path):
 
 
 def main() -> int:
+    configure_utf8_output()
     args = parse_args()
     dest = Path(args.destino).resolve()
     tb = dest / "thor-backup"

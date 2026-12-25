@@ -827,12 +827,16 @@ Uso:
 - listar jobs por status; o filtro inicial é **Todos**;
 - cancelar jobs pendentes;
 - executar ações em lote por seletor, como reenfileirar jobs com erro, reenfileirar todos e limpar jobs por status;
-- limpar jobs pendentes, em execução, concluídos, com erro ou cancelados;
+- limpar jobs pendentes, em execução, pausados, parados, concluídos, com erro ou cancelados;
 - abrir logs detalhados de cada job;
 - copiar logs para a área de transferência;
 - exportar o conteúdo atual da janela de logs para um arquivo `.txt`.
 
 Os botões do topo controlam o Worker e a fila. **Pausar** deixa o job Pausado; **Retomar** continua o Worker pausado ou um único job pausado selecionado na grade, com suporte a recuperação. Jobs parados, com erro ou cancelados não podem ser retomados: use **Reiniciar** para uma nova execução. No backup, uma pausa cooperativa mantém Em execução até confirmar o checkpoint seguro; nesse intervalo, Retomar fica desabilitado. Depois apresenta Pausado e permite retomada. O fechamento normal preserva a pausa, em vez de convertê-la em parada. Os controles do rodapé foram removidos. **Fechar aba** fecha apenas a tela e o popup Ambiente, mantendo o Worker em funcionamento.
+
+A coluna **Status** da tabela mostra **Pendente**, **Em execução**, **Pausado**, **Parado**, **Concluído**, **Com erro** e **Cancelado**. A tradução é apenas visual: os identificadores internos e os filtros continuam compatíveis com jobs existentes.
+
+O seletor **Ação em lote** oferece **Limpar pendentes**, **Limpar em execução**, **Limpar pausados**, **Limpar parados**, **Limpar concluídos**, **Limpar com erro** e **Limpar cancelados**, além das opções de reenfileiramento. A limpeza remove registros e logs da fila, preservando arquivos de origem, backups e checkpoints. As ações pedem confirmação quando há registros. **Limpar pausados** preserva o job com processo ainda ativo; use **Parar** e depois **Limpar parados** para removê-lo sem abandonar o controle do processo.
 
 O popup Ambiente é centralizado no monitor da janela principal, pode permanecer aberto enquanto os controles são usados e atualiza os valores automaticamente. As contagens são **Pendentes, Em execução, Pausados, Parados, Concluídos, Com erro e Cancelados**. O combo **Filtrar** usa esses mesmos rótulos e a opção **Todos**; o botão **Ambiente** tem a mesma cor de **Reiniciar**. O intervalo configurado continua válido ao fechar e reabrir o popup.
 
@@ -968,6 +972,15 @@ Campos:
 ---
 
 ## Solução de Problemas
+
+### Backup interrompido com erro `charmap` e nomes Unicode
+
+No Windows, a codificação cp1252 não representa certos caracteres, como o til combinante U+0303 em nomes de arquivos. Uma tentativa de escrever esse nome no log podia interromper o backup com `UnicodeEncodeError`, mesmo após a etapa de manifesto terminar.
+
+O backup preservacional, a verificação, o gerador avulso de manifesto e o relatório consolidado configuram stdout/stderr em UTF-8. O Worker também define UTF-8 no ambiente e na leitura dos subprocessos de backup; o verificador filho herda essa configuração. Nomes são mantidos como estão, sem renomear arquivos nem converter acentos entre formas Unicode.
+
+Após atualizar, reabra o Thor para carregar o Worker corrigido e use **Reiniciar** no Controle do Worker, conservando o mesmo plano e destino. O reinício segue as regras incrementais e de preservação do backup. **Retomar** permanece exclusivo dos jobs pausados. A correção vale nos dois modos de proteção contra interrupção abrupta e não altera essa escolha.
+
 
 **O app não abre**
 

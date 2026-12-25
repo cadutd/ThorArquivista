@@ -37,6 +37,17 @@ STATUS_LABELS = {
     "canceled": "Cancelados",
 }
 
+STATUS_ROW_LABELS = {
+    "pending": "Pendente", "running": "Em execução", "paused": "Pausado",
+    "stopped": "Parado", "done": "Concluído", "error": "Com erro", "canceled": "Cancelado",
+}
+
+CLEANUP_ACTIONS = {
+    "Limpar pendentes": "pending", "Limpar em execução": "running",
+    "Limpar pausados": "paused", "Limpar parados": "stopped",
+    "Limpar concluídos": "done", "Limpar com erro": "error", "Limpar cancelados": "canceled",
+}
+
 STATUS_FILTERS = {label: status for status, label in STATUS_LABELS.items()}
 
 
@@ -133,15 +144,7 @@ def create_panel(app, enqueue_cb):
         actions_row2,
         textvariable=batch_action,
         state="readonly",
-        values=[
-            "Limpar pendentes",
-            "Limpar em execução",
-            "Limpar executados",
-            "Limpar com erro",
-            "Limpar cancelados",
-            "Reenfileirar erros",
-            "Reenfileirar todos",
-        ],
+        values=[*CLEANUP_ACTIONS, "Reenfileirar erros", "Reenfileirar todos"],
         width=24,
     ).pack(side=LEFT)
     ttk.Button(
@@ -315,7 +318,7 @@ def _refresh_jobs(app, tree, status_filter):
         st = j.get("status", "")
         created = j.get("created_at", "")
         params = j.get("params", {})
-        tree.insert("", "end", iid=jid, values=(jid, jtype, st, created, _pretty_params(params)))
+        tree.insert("", "end", iid=jid, values=(jid, jtype, STATUS_ROW_LABELS.get(st, st), created, _pretty_params(params)))
     remaining = [jid for jid in selected if tree.exists(jid)]
     if remaining:
         tree.selection_set(remaining)
@@ -437,7 +440,7 @@ def _do_clear_pending(app, tree, filt_var):
 def _do_clear_running(app, tree, filt_var):
     confirm = messagebox.askyesno(
         "Limpar jobs em execução",
-        "Remover jobs com status running apenas limpa os registros da fila; "
+        "Remover jobs com status Em execução apenas limpa os registros da fila; "
         "isso não interrompe processos que já tenham sido iniciados.\n\n"
         "Deseja limpar os jobs em execução?",
         parent=app,
@@ -450,11 +453,27 @@ def _do_clear_running(app, tree, filt_var):
     _refresh_jobs(app, tree, filt_var.get())
 
 
+def _do_clear_paused(app, tree, filt_var):
+    if not _confirm_clear_status(app, "paused", "pausados"):
+        return
+    n = app.worker.clear_paused()
+    app._status.configure(text=f"Removidos {n} job(s) pausados. Jobs com processo ativo foram preservados.")
+    _refresh_jobs(app, tree, filt_var.get())
+
+
+def _do_clear_stopped(app, tree, filt_var):
+    if not _confirm_clear_status(app, "stopped", "parados"):
+        return
+    n = app.worker.clear_stopped()
+    app._status.configure(text=f"Removidos {n} job(s) parados.")
+    _refresh_jobs(app, tree, filt_var.get())
+
+
 def _do_clear_done(app, tree, filt_var):
-    if not _confirm_clear_status(app, "done", "executados"):
+    if not _confirm_clear_status(app, "done", "concluídos"):
         return
     n = app.worker.clear_done()
-    app._status.configure(text=f"Removidos {n} job(s) executados.")
+    app._status.configure(text=f"Removidos {n} job(s) concluídos.")
     _refresh_jobs(app, tree, filt_var.get())
 
 
@@ -478,6 +497,9 @@ def _do_batch_action(app, tree, filt_var, action: str):
     actions = {
         "Limpar pendentes": _do_clear_pending,
         "Limpar em execução": _do_clear_running,
+        "Limpar pausados": _do_clear_paused,
+        "Limpar parados": _do_clear_stopped,
+        "Limpar concluídos": _do_clear_done,
         "Limpar executados": _do_clear_done,
         "Limpar com erro": _do_clear_error,
         "Limpar cancelados": _do_clear_canceled,
@@ -496,12 +518,10 @@ def _confirm_clear_status(app, status: str, label: str) -> bool:
     total = counts.get(status, 0)
     if total == 0:
         return True
-    return messagebox.askyesno(
-        "Limpar jobs",
-        f"Esta ação removerá {total} job(s) {label} e seus logs.\n\n"
-        "Deseja continuar?",
-        parent=app,
-    )
+    text = f"Esta ação removerá até {total} job(s) {label} e seus logs.\n\n"
+    if status == "paused":
+        text += "Jobs pausados com processo ativo serão preservados; use Parar antes de limpá-los.\n\n"
+    return messagebox.askyesno("Limpar jobs", text + "Deseja continuar?", parent=app)
 
 
 def _do_cancel_selected(app, tree, filt_var):

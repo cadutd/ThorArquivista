@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +14,13 @@ from typing import Any, Iterable
 
 CHUNK = 1024 * 1024
 LINE_RE = re.compile(r"^([A-Fa-f0-9]+)\s+(.*?)\s*$")
+
+
+def configure_utf8_output() -> None:
+    """Keep Unicode paths intact in console output and redirected subprocess pipes."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
 
 def utc_now() -> str:

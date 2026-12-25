@@ -837,7 +837,7 @@
     "purpose": "Validar botões reais, grade e filtros da tela do Worker.",
     "preconditions": "Tk disponível, fila temporária e fixture real.",
     "procedure": "Invocar Iniciar/Pausar/Retomar/Parar/Reiniciar; concluir; atualizar grade duas vezes com seleção; inspecionar filtros.",
-    "postconditions": "Estados paused/running/stopped, duas inicializações e done; seleção preservada, grade mostra done e filtros incluem Pausados/Parados. SKIP se Tk falhar."
+    "postconditions": "JobStore percorre paused/running/stopped/done, com duas inicializações; seleção preservada, grade mostra Concluído em português e filtros incluem Pausados/Parados. Os identificadores internos continuam em inglês. SKIP se Tk falhar."
   },
   "test_backup_gui.BackupGuiTests.test_preservation_backup_operational_screen_exposes_all_actions": {
     "purpose": "Conferir controles da tela operacional de backup.",
@@ -1077,7 +1077,7 @@
     "purpose": "Exibir ambiente e contadores em português em um único popup.",
     "preconditions": "Fila temporária com 1 pendente, 2 running, 3 paused, 4 stopped, 5 done, 6 error e 7 canceled; sem iniciar processos.",
     "procedure": "Abrir Ambiente pelo botão real; conferir seções, caminhos e valores associados aos rótulos; clicar Ambiente novamente. Selecionar cada opção traduzida de Filtrar e invocar Atualizar, comparando quantidade de linhas e status interno; voltar a Todos.",
-    "postconditions": "Campos Estado, intervalo, Ambiente e Contagem presentes; caminhos corretos; Pendentes/Em execução/Pausados/Parados/Concluídos/Com erro/Cancelados mostram 1 a 7; segunda abertura reutiliza a janela, sem duplicá-la. Combo oferece oito opções em português; cada filtro retorna somente o status correspondente e Todos restaura os 28 registros."
+    "postconditions": "Campos Estado, intervalo, Ambiente e Contagem presentes; caminhos corretos; Pendentes/Em execução/Pausados/Parados/Concluídos/Com erro/Cancelados mostram 1 a 7; segunda abertura reutiliza a janela, sem duplicá-la. Combo oferece oito opções em português; cada filtro retorna somente o status correspondente e Todos restaura os 28 registros. As linhas da tabela exibem Pendente, Em execução, Pausado, Parado, Concluído, Com erro e Cancelado, mantendo filtros e chaves internas originais."
   },
   "test_worker_control.WorkerEnvironmentUiTests.test_environment_updates_during_real_worker_controls": {
     "purpose": "Atualizar estado e contagens do popup durante execução real.",
@@ -2176,5 +2176,65 @@
     "preconditions": "JSON Thor versão 1 com hash SHA-256 e B em TXT.",
     "procedure": "Comparar conteúdo renomeado entre formatos; repetir com versão desconhecida, algoritmo inválido e digest inválido.",
     "postconditions": "JSON/TXT gera três ausências em B e nenhuma em A; schemas e hashes inválidos causam ValueError."
+  },
+  "test_backup_unicode.BackupUnicodeTests.test_cli_backup_preserves_decomposed_unicode_under_cp1252_in_both_modes": {
+    "purpose": "Impedir falha charmap ao registrar acento combinado e Unicode no backup CLI.",
+    "preconditions": "Origem/destino temporários com nomes Unicode e arquivo contendo U+0303; ambiente PYTHONIOENCODING=cp1252 e PYTHONUTF8=0.",
+    "procedure": "Executar backup por subprocesso com progresso nos modos protegido e sem proteção; decodificar stdout/stderr estritamente como UTF-8.",
+    "postconditions": "Retorno 0 nos dois modos, nome original íntegro nos logs e manifestos, dados copiados corretamente e estado COMPLETED."
+  },
+  "test_backup_unicode.BackupUnicodeTests.test_real_worker_keeps_unicode_in_logs_under_cp1252_in_both_modes": {
+    "purpose": "Manter codificação consistente entre produtor e leitor dos logs do Worker.",
+    "preconditions": "Fila temporária, scripts reais e ambiente herdado cp1252.",
+    "procedure": "Enfileirar backup nos dois modos de proteção; aguardar done e conferir logs e arquivos.",
+    "postconditions": "Jobs concluídos; nomes decompostos/CJK preservados nos logs sem caracteres de substituição; bytes de origem/destino correspondem."
+  },
+  "test_backup_unicode.BackupUnicodeTests.test_cli_verification_child_reports_unicode_corruption_under_cp1252": {
+    "purpose": "Propagar UTF-8 para o verificador de fixidez filho na CLI.",
+    "preconditions": "Backup válido com arquivo Unicode corrompido no destino.",
+    "procedure": "Executar backup_verify com ambiente cp1252 e progresso, capturando bytes como UTF-8.",
+    "postconditions": "Retorno 1 por divergência real, com nome Unicode legível no stdout e sem erro charmap."
+  },
+  "test_backup_unicode.BackupUnicodeTests.test_worker_verification_decodes_unicode_from_child": {
+    "purpose": "Decodificar corretamente logs da verificação pelo Worker.",
+    "preconditions": "Worker real com backup concluído, arquivo Unicode corrompido e ambiente cp1252.",
+    "procedure": "Enfileirar BACKUP_VERIFY e aguardar conclusão.",
+    "postconditions": "Job done com aviso de divergências; nome original aparece no log sem substituição ou charmap; processos encerrados no cleanup."
+  },
+  "test_backup_unicode.BackupUnicodeTests.test_standalone_manifest_and_report_accept_cp1252_environment": {
+    "purpose": "Proteger entradas CLI auxiliares do backup contra codificação legada.",
+    "preconditions": "Origem e nomes de saída com U+0303 e CJK; ambiente cp1252.",
+    "procedure": "Gerar manifesto avulso; executar backup; emitir relatório consolidado e interpretar JSON do stdout.",
+    "postconditions": "Todos retornam 0; stdout UTF-8 válido; manifesto preserva nome decomposto; JSON aponta para destino Unicode exato."
+  },
+  "test_backup_unicode.BackupUnicodeTests.test_failure_message_preserves_unicode_and_reports_real_error": {
+    "purpose": "Evitar que erro de codificação oculte uma falha real de origem.",
+    "preconditions": "Plano temporário com caminho Unicode cuja raiz foi movida.",
+    "procedure": "Executar backup CLI com ambiente cp1252.",
+    "postconditions": "Retorno 2 por Origem inválida; stderr contém caminho Unicode original e não menciona charmap."
+  },
+  "test_backup_unicode.BackupUnicodeTests.test_restart_recovers_partial_backup_after_legacy_charmap_failure": {
+    "purpose": "Reiniciar backup parcial afetado pela falha antiga sem apagar o destino.",
+    "preconditions": "Dois modos de proteção; primeira cópia ASCII e segunda com acento combinado.",
+    "procedure": "Simular comportamento legado usando BackupRunner sob stream cp1252 estrito; confirmar falha charmap após primeira cópia; executar CLI corrigida com --restart no mesmo destino.",
+    "postconditions": "A simulação retorna 2 com charmap e primeiro arquivo preservado; reinício corrigido retorna 0 e mantém nomes e conteúdos exatos das duas origens."
+  },
+  "test_worker_control.WorkerEnvironmentUiTests.test_batch_cleanup_offers_all_statuses_and_removes_only_matching_jobs": {
+    "purpose": "Oferecer limpeza de todos os status pela tela real.",
+    "preconditions": "Dois jobs por cada um dos sete estados, logs em cada job, arquivo marcador e painel Tk real.",
+    "procedure": "Selecionar cada opção do combo Ação em lote e invocar Executar com confirmação simulada positiva; comparar IDs e logs antes/depois.",
+    "postconditions": "As sete opções correspondem a todos os status do Worker; somente jobs/logs do estado escolhido são removidos, arquivo marcador preservado e nenhum erro de callback."
+  },
+  "test_worker_control.WorkerEnvironmentUiTests.test_canceling_cleanup_preserves_paused_stopped_records_and_logs": {
+    "purpose": "Preservar registros e logs quando limpeza é cancelada.",
+    "preconditions": "Jobs pausado e parado com logs em fila temporária, painel Tk real.",
+    "procedure": "Selecionar Limpar pausados e Limpar parados, recusando a confirmação.",
+    "postconditions": "Diálogo chamado em cada ação, status/logs intactos e nenhum erro de callback."
+  },
+  "test_worker_control.WorkerEnvironmentUiTests.test_clear_paused_preserves_suspended_process_and_resets_safe_pause_reference": {
+    "purpose": "Não abandonar processo suspenso nem conservar referência a job apagado.",
+    "preconditions": "Worker e processo reais pausados; depois, referência a um job pausado inativo simula pausa segura confirmada.",
+    "procedure": "Limpar pausados com processo vivo; retomar e concluir. Criar registro pausado inativo, removê-lo e retomar fila global.",
+    "postconditions": "Processo ativo e job/logs permanecem; registro inativo é removido, referência interna é liberada e retomada global funciona."
   }
 }

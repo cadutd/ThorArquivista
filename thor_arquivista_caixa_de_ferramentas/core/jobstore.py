@@ -185,7 +185,7 @@ class JobStore:
                     counts[st] += 1
             return counts
 
-    def clear_by_status(self, status: str) -> int:
+    def clear_by_status(self, status: str, *, exclude_ids: tuple[str, ...] = ()) -> int:
         """
         Remove permanentemente jobs com determinado status.
         Retorna a quantidade removida. Também remove os logs desses jobs.
@@ -194,7 +194,7 @@ class JobStore:
             raise ValueError(f"status inválido: {status}")
         with self._locked_rw(self) as db:
             before = len(db["jobs"])
-            to_remove_ids = {j["_id"] for j in db["jobs"] if j.get("status") == status}
+            to_remove_ids = {j["_id"] for j in db["jobs"] if j.get("status") == status and j["_id"] not in exclude_ids}
             db["jobs"] = [j for j in db["jobs"] if j["_id"] not in to_remove_ids]
             for jid in to_remove_ids:
                 db["logs"].pop(jid, None)

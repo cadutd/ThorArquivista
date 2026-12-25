@@ -201,6 +201,19 @@ class Worker:
         """Remove todos os jobs 'running'. Retorna quantos removeu."""
         return self.jobstore.clear_by_status('running')
 
+    def clear_paused(self) -> int:
+        """Clear paused records without abandoning a currently suspended process."""
+        with self._control:
+            excluded = (self._active_job_id,) if self._active_job_id else ()
+            removed = self.jobstore.clear_by_status("paused", exclude_ids=excluded)
+            if self._backup_paused_job and self.jobstore.get_job_status(self._backup_paused_job) is None:
+                self._backup_auto_resume.discard(self._backup_paused_job)
+                self._backup_paused_job = None
+            return removed
+
+    def clear_stopped(self) -> int:
+        return self.jobstore.clear_by_status("stopped")
+
     def clear_done(self) -> int:
         """Remove todos os jobs 'done'. Retorna quantos removeu."""
         return self.jobstore.clear_by_status('done')
@@ -505,7 +518,9 @@ class Worker:
                 self._process = WorkerProcess(
                     cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                     text=True, bufsize=1,
-                    **({"encoding": "utf-8", "errors": "replace"} if job_type in ("ACERVO_INVENTORY", "COMPARE_MANIFESTS") else {}),
+                    **({"encoding": "utf-8", "errors": "replace",
+                        "env": dict(os.environ, PYTHONIOENCODING="utf-8")}
+                       if job_type in ("ACERVO_INVENTORY", "COMPARE_MANIFESTS", "BACKUP_PLAN", "BACKUP_VERIFY", "BACKUP_REPORT") else {}),
                 )
                 proc = self._process.process
                 try:

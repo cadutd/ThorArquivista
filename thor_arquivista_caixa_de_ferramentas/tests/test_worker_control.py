@@ -6,7 +6,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from core.config import AppConfig
 from core.jobstore import JobStore
@@ -284,7 +284,7 @@ class WorkerControlTests(unittest.TestCase):
             tree.selection_set(jid)
             panel._refresh_jobs(window, tree, "todos")
             self.assertEqual(tree.selection(), (jid,))
-            self.assertEqual(tree.item(jid, "values")[2], "done")
+            self.assertEqual(tree.item(jid, "values")[2], "Concluído")
             filters = [w for w in widgets if isinstance(w, ttk.Combobox)]
             self.assertTrue(any("Pausados" in w.cget("values") and "Parados" in w.cget("values")
                                 for w in filters))
@@ -396,7 +396,7 @@ class WorkerEnvironmentUiTests(unittest.TestCase):
             filters.set(label)
             self.buttons["Atualizar"].invoke()
             self.assertEqual(len(tree.get_children()), total)
-            self.assertTrue(all(tree.item(item, "values")[2] == status for item in tree.get_children()))
+            self.assertTrue(all(tree.item(item, "values")[2] == panel.STATUS_ROW_LABELS[status] for item in tree.get_children()))
         filters.set("Todos")
         self.buttons["Atualizar"].invoke()
         self.assertEqual(len(tree.get_children()), 28)
@@ -444,6 +444,68 @@ class WorkerEnvironmentUiTests(unittest.TestCase):
         self.assertEqual(self.window._main_nb.tabs(), ())
         self.assertFalse(popup.winfo_exists())
         self.callback_error.assert_not_called()
+
+    def test_batch_cleanup_offers_all_statuses_and_removes_only_matching_jobs(self):
+        import ttkbootstrap as ttk
+        by_status = {}
+        for status in panel.STATUS_LABELS:
+            ids = [self.store.add_job("TEST", {}) for _ in range(2)]
+            for jid in ids:
+                self.store.set_status(jid, status)
+                self.store.add_log(jid, "retained until cleanup")
+            by_status[status] = ids
+        marker = self.root / "preserved-file.txt"
+        marker.write_text("data")
+        combo = next(w for w in self.descendants(self.page) if isinstance(w,ttk.Combobox) and "Limpar pendentes" in w.cget("values"))
+        expected = {"Limpar pendentes":"pending", "Limpar em execução":"running", "Limpar pausados":"paused",
+            "Limpar parados":"stopped", "Limpar concluídos":"done", "Limpar com erro":"error", "Limpar cancelados":"canceled"}
+        self.assertEqual(set(expected.values()),set(panel.STATUS_LABELS))
+        self.assertTrue(set(expected).issubset(set(combo.cget("values"))))
+        for action,status in expected.items():
+            with self.subTest(status=status),patch.object(panel.messagebox,"askyesno",return_value=True):
+                previous = {j["_id"] for j in self.store.list_jobs()}
+                combo.set(action)
+                self.buttons["Executar"].invoke()
+                remaining = {j["_id"] for j in self.store.list_jobs()}
+                self.assertEqual(previous-remaining,set(by_status[status]))
+                for jid in by_status[status]:self.assertEqual(self.store.get_logs(jid),[])
+                self.assertEqual(marker.read_text(),"data")
+        self.callback_error.assert_not_called()
+
+    def test_canceling_cleanup_preserves_paused_stopped_records_and_logs(self):
+        import ttkbootstrap as ttk
+        combo = next(w for w in self.descendants(self.page) if isinstance(w,ttk.Combobox) and "Limpar pausados" in w.cget("values"))
+        for status,label in (("paused","Limpar pausados"),("stopped","Limpar parados")):
+            jid=self.store.add_job("TEST",{})
+            self.store.set_status(jid,status)
+            self.store.add_log(jid,"keep")
+            before=self.store.get_logs(jid)
+            with patch.object(panel.messagebox,"askyesno",return_value=False) as confirm:
+                combo.set(label);self.buttons["Executar"].invoke()
+                confirm.assert_called_once()
+            self.assertEqual(self.store.get_job_status(jid),status)
+            self.assertEqual(self.store.get_logs(jid),before)
+        self.callback_error.assert_not_called()
+
+    def test_clear_paused_preserves_suspended_process_and_resets_safe_pause_reference(self):
+        jid,root=WorkerControlTests.running(self)
+        self.worker.pause()
+        process=self.worker._process.process
+        self.assertEqual(self.worker.clear_paused(),0)
+        self.assertEqual(self.store.get_job_status(jid),"paused")
+        self.assertIsNone(process.poll())
+        self.worker.resume()
+        (root/"finish").touch()
+        self.wait_for(lambda:self.store.get_job_status(jid)=="done" and self.worker._active_job_id is None)
+        inactive=self.store.add_job("TEST",{})
+        self.store.set_status(inactive,"paused")
+        self.worker._backup_paused_job=inactive
+        self.worker._pause_event.set()
+        self.assertEqual(self.worker.clear_paused(),1)
+        self.assertIsNone(self.worker._backup_paused_job)
+        self.assertIsNone(self.store.get_job_status(inactive))
+        self.worker.resume()
+        self.assertFalse(self.worker.is_paused())
 
 
 if __name__ == "__main__":

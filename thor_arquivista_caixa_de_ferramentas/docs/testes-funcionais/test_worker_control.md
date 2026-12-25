@@ -2,7 +2,7 @@
 
 [Voltar ao catálogo](README.md)
 
-Total: **20 testes**.
+Total: **23 testes**.
 
 ## Preparação e método comuns
 
@@ -36,6 +36,9 @@ python -B -m unittest discover -s tests -p test_worker_control.py -v
 - [WorkerEnvironmentUiTests.test_environment_shows_paths_and_translated_counts_without_duplicates](#workerenvironmentuitests-test_environment_shows_paths_and_translated_counts_without_duplicates)
 - [WorkerEnvironmentUiTests.test_environment_updates_during_real_worker_controls](#workerenvironmentuitests-test_environment_updates_during_real_worker_controls)
 - [WorkerEnvironmentUiTests.test_refresh_interval_survives_reopen_and_popup_closes_with_panel](#workerenvironmentuitests-test_refresh_interval_survives_reopen_and_popup_closes_with_panel)
+- [WorkerEnvironmentUiTests.test_batch_cleanup_offers_all_statuses_and_removes_only_matching_jobs](#workerenvironmentuitests-test_batch_cleanup_offers_all_statuses_and_removes_only_matching_jobs)
+- [WorkerEnvironmentUiTests.test_canceling_cleanup_preserves_paused_stopped_records_and_logs](#workerenvironmentuitests-test_canceling_cleanup_preserves_paused_stopped_records_and_logs)
+- [WorkerEnvironmentUiTests.test_clear_paused_preserves_suspended_process_and_resets_safe_pause_reference](#workerenvironmentuitests-test_clear_paused_preserves_suspended_process_and_resets_safe_pause_reference)
 
 <a id="workercontroltests-test_start_pending_jobs_and_complete_in_order"></a>
 
@@ -381,7 +384,7 @@ python -B -m unittest discover -s tests -p test_worker_control.py -k WorkerContr
 
 **Como é feito:** Invocar Iniciar/Pausar/Retomar/Parar/Reiniciar; concluir; atualizar grade duas vezes com seleção; inspecionar filtros.
 
-**Condições de saída e aprovação:** Estados paused/running/stopped, duas inicializações e done; seleção preservada, grade mostra done e filtros incluem Pausados/Parados. SKIP se Tk falhar.
+**Condições de saída e aprovação:** JobStore percorre paused/running/stopped/done, com duas inicializações; seleção preservada, grade mostra Concluído em português e filtros incluem Pausados/Parados. Os identificadores internos continuam em inglês. SKIP se Tk falhar.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
@@ -425,7 +428,7 @@ python -B -m unittest discover -s tests -p test_worker_control.py -k WorkerEnvir
 
 **Como é feito:** Abrir Ambiente pelo botão real; conferir seções, caminhos e valores associados aos rótulos; clicar Ambiente novamente. Selecionar cada opção traduzida de Filtrar e invocar Atualizar, comparando quantidade de linhas e status interno; voltar a Todos.
 
-**Condições de saída e aprovação:** Campos Estado, intervalo, Ambiente e Contagem presentes; caminhos corretos; Pendentes/Em execução/Pausados/Parados/Concluídos/Com erro/Cancelados mostram 1 a 7; segunda abertura reutiliza a janela, sem duplicá-la. Combo oferece oito opções em português; cada filtro retorna somente o status correspondente e Todos restaura os 28 registros.
+**Condições de saída e aprovação:** Campos Estado, intervalo, Ambiente e Contagem presentes; caminhos corretos; Pendentes/Em execução/Pausados/Parados/Concluídos/Com erro/Cancelados mostram 1 a 7; segunda abertura reutiliza a janela, sem duplicá-la. Combo oferece oito opções em português; cada filtro retorna somente o status correspondente e Todos restaura os 28 registros. As linhas da tabela exibem Pendente, Em execução, Pausado, Parado, Concluído, Com erro e Cancelado, mantendo filtros e chaves internas originais.
 
 **Executar somente este caso, a partir da raiz do projeto:**
 
@@ -475,4 +478,70 @@ python -B -m unittest discover -s tests -p test_worker_control.py -k WorkerEnvir
 
 ```powershell
 python -B -m unittest discover -s tests -p test_worker_control.py -k WorkerEnvironmentUiTests.test_refresh_interval_survives_reopen_and_popup_closes_with_panel -v
+```
+
+<a id="workerenvironmentuitests-test_batch_cleanup_offers_all_statuses_and_removes_only_matching_jobs"></a>
+
+## `WorkerEnvironmentUiTests.test_batch_cleanup_offers_all_statuses_and_removes_only_matching_jobs`
+
+**Identificador:** `test_worker_control.WorkerEnvironmentUiTests.test_batch_cleanup_offers_all_statuses_and_removes_only_matching_jobs`.
+
+**Código:** [test_worker_control.py, linha 448](../../tests/test_worker_control.py#L448).
+
+**Objetivo:** Oferecer limpeza de todos os status pela tela real.
+
+**Condições de entrada:** Dois jobs por cada um dos sete estados, logs em cada job, arquivo marcador e painel Tk real.
+
+**Como é feito:** Selecionar cada opção do combo Ação em lote e invocar Executar com confirmação simulada positiva; comparar IDs e logs antes/depois.
+
+**Condições de saída e aprovação:** As sete opções correspondem a todos os status do Worker; somente jobs/logs do estado escolhido são removidos, arquivo marcador preservado e nenhum erro de callback.
+
+**Executar somente este caso, a partir da raiz do projeto:**
+
+```powershell
+python -B -m unittest discover -s tests -p test_worker_control.py -k WorkerEnvironmentUiTests.test_batch_cleanup_offers_all_statuses_and_removes_only_matching_jobs -v
+```
+
+<a id="workerenvironmentuitests-test_canceling_cleanup_preserves_paused_stopped_records_and_logs"></a>
+
+## `WorkerEnvironmentUiTests.test_canceling_cleanup_preserves_paused_stopped_records_and_logs`
+
+**Identificador:** `test_worker_control.WorkerEnvironmentUiTests.test_canceling_cleanup_preserves_paused_stopped_records_and_logs`.
+
+**Código:** [test_worker_control.py, linha 475](../../tests/test_worker_control.py#L475).
+
+**Objetivo:** Preservar registros e logs quando limpeza é cancelada.
+
+**Condições de entrada:** Jobs pausado e parado com logs em fila temporária, painel Tk real.
+
+**Como é feito:** Selecionar Limpar pausados e Limpar parados, recusando a confirmação.
+
+**Condições de saída e aprovação:** Diálogo chamado em cada ação, status/logs intactos e nenhum erro de callback.
+
+**Executar somente este caso, a partir da raiz do projeto:**
+
+```powershell
+python -B -m unittest discover -s tests -p test_worker_control.py -k WorkerEnvironmentUiTests.test_canceling_cleanup_preserves_paused_stopped_records_and_logs -v
+```
+
+<a id="workerenvironmentuitests-test_clear_paused_preserves_suspended_process_and_resets_safe_pause_reference"></a>
+
+## `WorkerEnvironmentUiTests.test_clear_paused_preserves_suspended_process_and_resets_safe_pause_reference`
+
+**Identificador:** `test_worker_control.WorkerEnvironmentUiTests.test_clear_paused_preserves_suspended_process_and_resets_safe_pause_reference`.
+
+**Código:** [test_worker_control.py, linha 490](../../tests/test_worker_control.py#L490).
+
+**Objetivo:** Não abandonar processo suspenso nem conservar referência a job apagado.
+
+**Condições de entrada:** Worker e processo reais pausados; depois, referência a um job pausado inativo simula pausa segura confirmada.
+
+**Como é feito:** Limpar pausados com processo vivo; retomar e concluir. Criar registro pausado inativo, removê-lo e retomar fila global.
+
+**Condições de saída e aprovação:** Processo ativo e job/logs permanecem; registro inativo é removido, referência interna é liberada e retomada global funciona.
+
+**Executar somente este caso, a partir da raiz do projeto:**
+
+```powershell
+python -B -m unittest discover -s tests -p test_worker_control.py -k WorkerEnvironmentUiTests.test_clear_paused_preserves_suspended_process_and_resets_safe_pause_reference -v
 ```

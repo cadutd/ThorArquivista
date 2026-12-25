@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from backup_common import digest_file, iter_files, relposix, write_manifest
+from backup_common import configure_utf8_output, digest_file, iter_files, relposix, write_manifest
 
 
 def progress_marks(total: int) -> list[tuple[int, int]]:
@@ -95,6 +95,7 @@ def build_manifest(
 
 
 def main() -> int:
+    configure_utf8_output()
     args = parse_args()
     try:
         entries = build_manifest(

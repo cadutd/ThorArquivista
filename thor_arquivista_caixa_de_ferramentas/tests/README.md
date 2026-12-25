@@ -12,7 +12,7 @@ python -B -m unittest discover -s tests -p test_acervo_inventory*.py -v
 
 ## Documentação de cada teste
 
-O [catálogo completo dos 363 testes](../docs/testes-funcionais/README.md) descreve objetivo, condições de entrada, procedimento, condições de saída, comando individual e referência ao código. Cada módulo informa preparação comum, uso de arquivos/processos reais ou simulações e condições de SKIP.
+O [catálogo completo dos 373 testes](../docs/testes-funcionais/README.md) descreve objetivo, condições de entrada, procedimento, condições de saída, comando individual e referência ao código. Cada módulo informa preparação comum, uso de arquivos/processos reais ou simulações e condições de SKIP.
 
 A fonte das descrições é `functional_test_catalog.json`, compartilhada com o relatório HTML. Para regenerar ou conferir a documentação sem executar os testes:
 
@@ -307,3 +307,7 @@ Os testes de execução também verificam a opção de recuperação na tela de 
 `test_backup_source_manifest.py` cobre manifesto completo de origem, reutilização sem recálculo, metadados alterados, compatibilidade com checkpoints antigos, corrupção, vínculo de execução, falha de publicação, múltiplas raízes e ordem/percentual das cópias efetivas. O teste de progresso no Worker também verifica a contagem antes de o subprocesso terminar.
 
 `test_compare_manifests.py` cobre comparação por hash, seis contagens, listagens opcionais, grupos duplicados, TXT/JSON, erros de entrada, relatório atômico, proteção dos manifestos, trava, saída padrão, Worker/PREMIS, menu e tela Tk com opções desmarcadas por padrão.
+
+`test_backup_unicode.py` reproduz o erro charmap com til combinante U+0303 sob cp1252 e verifica UTF-8 nos logs CLI/Worker, verificação em processo filho, manifesto/relatório auxiliares e reinício após falha parcial, nos dois modos de proteção.
+
+Os testes de `WorkerEnvironmentUiTests` também verificam tradução dos status na tabela, limpeza dos sete estados pelo combo real, confirmação recusada e preservação de processos pausados ativos.

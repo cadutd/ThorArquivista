@@ -2,15 +2,16 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 try:
-    from .backup_common import append_premis, read_json, read_manifest, run_id, write_json, utc_now, safe_name
+    from .backup_common import configure_utf8_output, append_premis, read_json, read_manifest, run_id, write_json, utc_now, safe_name
     from .backup_runtime import RepositoryLock
 except ImportError:
-    from backup_common import append_premis, read_json, read_manifest, run_id, write_json, utc_now, safe_name
+    from backup_common import configure_utf8_output, append_premis, read_json, read_manifest, run_id, write_json, utc_now, safe_name
     from backup_runtime import RepositoryLock
 
 VERIFY_SCRIPT = Path(__file__).resolve().with_name("verify_fixity.py")
@@ -31,6 +32,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    configure_utf8_output()
     args = parse_args()
     dest = Path(args.destino).resolve()
     try:
@@ -112,7 +114,7 @@ def verify_origins(args, dest, report_dir, state_path, state):
                 cmd.append("--resume" if args.resume else "--restart")
                 if args.progress:
                     cmd.append("--progress")
-                rc = subprocess.call(cmd)
+                rc = subprocess.call(cmd, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
             else:
                 extras = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
                 text = f"Origem: {source_name}\nTotal no manifesto: 0\nArquivos extras: {len(extras)}\n" + "\n".join(extras)

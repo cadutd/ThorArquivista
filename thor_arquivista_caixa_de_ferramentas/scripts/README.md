@@ -724,6 +724,8 @@ Proteção:
 
 ## `backup_plan.py`
 
+Os logs do backup usam UTF-8, inclusive quando o ambiente do terminal define `PYTHONIOENCODING=cp1252`. O Worker configura tanto a saída do subprocesso quanto sua leitura; `backup_verify.py` propaga UTF-8 para o verificador filho. Os comandos avulsos `backup_manifest_build.py` e `backup_report.py` também configuram UTF-8. Isso evita `charmap` em nomes com caracteres combinantes (por exemplo U+0303), preservando o nome original. Depois de uma falha desse tipo, use **Reiniciar** no Worker ou `--restart` na CLI com o mesmo plano e destino.
+
 Com `--progress`, cada transferência informa `Copiando arquivo X de um total de Y arquivos`, cópias confirmadas, percentual por arquivos e quantidade restante. Y inclui reparos e apenas transferências necessárias nesta etapa; na retomada, a contagem recomeça entre as pendentes. A conferência dos arquivos inalterados no destino é mostrada separadamente. O percentual não estima bytes ou tempo.
 
 Na retomada, o manifesto completo `checkpoints/<nome>.source-manifest.json` evita recalcular hashes de origem com metadados inalterados. Sua integridade e vínculo à execução/plano/algoritmo são validados; arquivos novos/alterados são reavaliados. O arquivo é publicado atomicamente antes das cópias, inclusive sem proteção abrupta, e fica referenciado por SHA-256 no estado. Um manifesto ausente/inválido ou checkpoint antigo usa reconstrução segura; Reiniciar cria nova execução e recalcula os hashes. O manifesto do destino continua representando somente cópias confirmadas. Veja [detalhes e limites](../README.md#manifesto-completo-de-origem-na-retomada).

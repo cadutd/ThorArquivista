@@ -13,6 +13,7 @@ from typing import Any
 
 from backup_common import (
     append_premis,
+    configure_utf8_output,
     backup_report_summary,
     copy_file,
     destination,
@@ -551,6 +552,7 @@ class StopRequested(Exception):
 
 
 def main() -> int:
+    configure_utf8_output()
     args = parse_args()
     runner = BackupRunner(
         Path(args.config),
