@@ -151,7 +151,14 @@ def test_govbr_vincula_cadastrado_e_permite_visitante_sem_sobrescrever_dados(ctx
         assert denied.value.status_code == 403
 
 
-@pytest.mark.parametrize("claims", [{"sub":"00000000000"},{"sub":"abc"},{"sub":"52998224725","preferred_username":"11144477735"},{}])
+@pytest.mark.parametrize("claims", [
+    {"sub":"00000000000"}, {"sub":"abc"},
+    {"sub":"52998224725","preferred_username":"11144477735"},
+    {"sub":"opaque-sub","preferred_username":"52998224725","cpf":"11144477735"},
+    {"sub":"opaque-sub","preferred_username":"52998224725","unique_name":"11144477735"},
+    {"sub":"opaque-sub","preferred_username":"52998224725","cpf":"invalid"},
+    {},
+])
 def test_govbr_rejeita_identidade_invalida(claims):
     with SessionLocal() as db:
         with pytest.raises(HTTPException) as denied:
@@ -159,22 +166,27 @@ def test_govbr_rejeita_identidade_invalida(claims):
         assert denied.value.status_code == 401
 
 
-def test_callback_valida_nonce_e_cadastro(ctx,monkeypatch):
+@pytest.mark.parametrize("claim", ["preferred_username", "unique_name", "cpf"])
+def test_govbr_aceita_sub_opaco_com_cpf_consistente(claim):
+    cpf = cpf_teste()
+    with SessionLocal() as db:
+        identity = usuario_from_claims(db, {"sub": str(uuid.uuid4()), claim: cpf})
+        assert identity.cpf_consultivo == cpf
+        assert db.scalar(select(Usuario.id).where(Usuario.cpf == cpf)) is None
+
+
+def test_callback_valida_state_e_cadastro(ctx,monkeypatch):
     admin, _, _ = ctx
     data = payload()
     user = criar(admin,data)
     from app.api.v1 import auth
-    claims = {"sub":data["cpf"],"nonce":"nonce-correto"}
+    claims = {"sub":data["cpf"]}
     async def exchange(*args):
         return claims
     monkeypatch.setattr(auth,"exchange_code_for_claims",exchange)
     client = TestClient(create_app())
     client.cookies.set("thor_auth_state","state-correto")
-    client.cookies.set("thor_auth_verifier","verifier")
-    client.cookies.set("thor_auth_nonce","nonce-errado")
     path = "/api/v1/auth/govbr/callback?state=state-correto&code=code"
-    assert client.get(path,follow_redirects=False).status_code == 401
-    client.cookies.set("thor_auth_nonce","nonce-correto")
     response = client.get(path,follow_redirects=False)
     assert response.status_code == 307
     assert client.get("/api/v1/auth/me").json()["id"] == user["id"]

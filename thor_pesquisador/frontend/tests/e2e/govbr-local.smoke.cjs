@@ -1,8 +1,8 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
-const https = require("node:https"), crypto = require("node:crypto");
+const https = require("node:https");
 const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE || "@playwright/test");
 const base = "https://localhost:8443";
-assert.equal(process.env.THOR_E2E_LOCAL_GOVBR, "true", "Use somente o perfil local gov.br.");
+assert.equal(process.env.THOR_E2E_LOCAL_GOVBR, "true", "Use somente o perfil local CyberArk.");
 const ca = fs.readFileSync(path.resolve(__dirname, "../../../.local/govbr-root.crt"));
 
 async function tlsProbe() {
@@ -32,7 +32,7 @@ async function tlsProbe() {
   const page = await context.newPage(), errors = [];
   let authorization;
   page.on("pageerror", error => errors.push(error.message));
-  await context.route("https://sso.staging.acesso.gov.br/authorize?**", async route => {
+  await context.route("https://hml-prodesp.id.cyberark.cloud/run?**", async route => {
     authorization = new URL(route.request().url());
     await route.fulfill({ contentType: "text/html", body: "<h1>Provedor simulado</h1>" });
   });
@@ -40,18 +40,20 @@ async function tlsProbe() {
     await page.goto(base + "/login?next=%2Fconsulta");
     await page.getByRole("button", { name: "Entrar com GOV.BR", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Provedor simulado" })).toBeVisible();
-    assert.equal(authorization.searchParams.get("redirect_uri"), base + "/api/v1/auth/govbr/callback");
-    assert.equal(authorization.searchParams.get("response_type"), "code");
-    assert.equal(authorization.searchParams.get("code_challenge_method"), "S256");
-    assert.ok(authorization.searchParams.get("client_id") && authorization.searchParams.get("client_id") !== "change-me");
+    assert.equal(authorization.pathname, "/run");
+    assert.ok(authorization.searchParams.get("appkey"));
+    assert.ok(authorization.searchParams.get("customerId"));
+    assert.ok(authorization.searchParams.get("username"));
+    assert.equal(authorization.searchParams.get("iwa"), "false");
+    assert.equal(authorization.searchParams.get("submitUsername"), "true");
+    assert.ok(authorization.searchParams.get("state"));
+    assert.equal(authorization.searchParams.has("client_id"), false);
     assert.equal(authorization.searchParams.has("client_secret"), false);
     const cookies = await context.cookies(base);
-    for (const name of ["thor_auth_state", "thor_auth_nonce", "thor_auth_verifier", "thor_auth_return_to"]) {
+    for (const name of ["thor_auth_state", "thor_auth_return_to"]) {
       const cookie = cookies.find(item => item.name === name);
       assert.ok(cookie && cookie.secure && cookie.httpOnly && cookie.sameSite === "Lax", name);
     }
-    const verifier = cookies.find(cookie => cookie.name === "thor_auth_verifier").value;
-    assert.equal(authorization.searchParams.get("code_challenge"), crypto.createHash("sha256").update(verifier).digest("base64url"));
     await page.goto(base + "/login");
     await page.getByRole("button", { name: "Entrar em desenvolvimento", exact: true }).click();
     await page.waitForURL(base + "/dashboard");
@@ -65,6 +67,6 @@ async function tlsProbe() {
     assert.equal(await page.evaluate(async () => (await fetch("/api/v1/auth/logout", { method: "POST" })).status), 200);
     assert.equal(await page.evaluate(async () => (await fetch("/api/v1/auth/me")).status), 401);
     assert.deepEqual(errors, []);
-    console.log("PASS: certificado validado com CA local, mesma origem HTTPS, botao gov.br/PKCE/callback/cookies e sessao local. Provedor interceptado; nenhuma autenticacao real nem envio de segredo ao gov.br. Navegador com TLS normal: " + trusted);
+    console.log("PASS: certificado validado com CA local, mesma origem HTTPS, URL CyberArk /run, callback/cookies e sessao local. Provedor interceptado; nenhuma autenticacao real nem envio de segredo ao provedor. Navegador com TLS normal: " + trusted);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error.name + ": " + error.message.split("Call log:")[0].trim()); process.exitCode = 1; });

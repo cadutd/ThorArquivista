@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.provider_policy import validar_provedor_ambiente
 
 
 class Settings(BaseSettings):
@@ -19,19 +22,17 @@ class Settings(BaseSettings):
     session_cookie_domain: str | None = None
     session_cookie_secure: bool = False
     app_session_secret: str = "dev-change-me"
+    govbr_authentication_url: str = "https://hml-prodesp.id.cyberark.cloud/run"
     govbr_authorize_url: str = "https://hml-prodesp.id.cyberark.cloud/OAuth2/Authorize/apesp_hml"
     govbr_token_url: str = "https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml"
-    govbr_jwks_url: str = ""
     govbr_userinfo_url: str = "https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml"
-    govbr_authentication_url: str = "https://hml-prodesp.id.cyberark.cloud/run"
-    govbr_appkey: str = "65d8b079-bb7a-4158-b1e2-75731bc5f44d"
-    govbr_suffix_urls: str = "apesp_hml"
-    govbr_customer_id: str = "abc4967"
-    govbr_username: str = "user@idpsp"
-    govbr_client_id: str = "65d8b079-bb7a-4158-b1e2-75731bc5f44d"
+    govbr_appkey: str = ""
+    govbr_customer_id: str = ""
+    govbr_username: str = ""
+    govbr_client_id: str = ""
     govbr_client_secret: SecretStr = SecretStr("change-me")
     govbr_client_secret_file: str | None = None
-    govbr_redirect_uri: str = "http://10.6.40.57:8000/api/v1/auth/govbr/callback"
+    govbr_redirect_uri: str = "http://localhost:8000/api/v1/auth/govbr/callback"
     govbr_dev_login: bool = True
     dev_admin_enabled: bool = False
     auth_disabled_for_tests: bool = False
@@ -73,7 +74,7 @@ class Settings(BaseSettings):
                     raise ValueError("Arquivo de segredo gov.br invalido.")
                 value = path.read_text(encoding="utf-8").strip()
             except (OSError, UnicodeError):
-                raise ValueError("Arquivo de segredo gov.br indisponivel.") from None
+                raise ValueError("Arquivo de segredo CyberArk indisponivel.") from None
             if not value or value == "change-me":
                 raise ValueError("Arquivo de segredo gov.br nao configurado.")
             self.govbr_client_secret = SecretStr(value)
@@ -85,7 +86,28 @@ class Settings(BaseSettings):
             if self.app_env == "prod" and not self.session_cookie_secure:
                 raise ValueError("Cookie seguro e obrigatorio em producao.")
             if not self.govbr_client_id.strip() or self.govbr_client_id == "change-me" or self.govbr_client_secret.get_secret_value() in {"", "change-me"}:
-                raise ValueError("Configure as credenciais gov.br antes do rollout.")
+                raise ValueError("Configure as credenciais CyberArk antes do rollout.")
+            endpoints = (
+                self.govbr_authentication_url,
+                self.govbr_authorize_url,
+                self.govbr_token_url,
+                self.govbr_userinfo_url,
+            )
+            if any(urlsplit(url).scheme != "https" or not urlsplit(url).hostname for url in endpoints):
+                raise ValueError("Configure endpoints HTTPS validos do CyberArk.")
+            if urlsplit(self.govbr_authentication_url).path.rstrip("/") != "/run":
+                raise ValueError("O endpoint de inicio CyberArk deve terminar em /run.")
+            if not urlsplit(self.govbr_authorize_url).path.rstrip("/").startswith("/OAuth2/Authorize/"):
+                raise ValueError("O endpoint de autorizacao CyberArk deve usar /OAuth2/Authorize/.")
+            provider_host = urlsplit(self.govbr_authentication_url).netloc
+            if any(urlsplit(endpoint).netloc != provider_host for endpoint in endpoints[1:]):
+                raise ValueError("Os endpoints CyberArk devem pertencer ao mesmo provedor.")
+            for endpoint in endpoints:
+                validar_provedor_ambiente(self.app_env, endpoint)
+            if not all(value.strip() for value in (
+                self.govbr_appkey, self.govbr_customer_id, self.govbr_username
+            )):
+                raise ValueError("Configure appkey, customerId e username para o login CyberArk.")
             if self.app_env == "prod" and (
                 not self.public_app_url.startswith("https://")
                 or not self.govbr_redirect_uri.startswith("https://")

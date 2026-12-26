@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 import pytest
 from dotenv import dotenv_values
@@ -13,12 +14,19 @@ def entrada(ambiente="homolog"):
     for key in data:
         if "SUBSTITUIR" in data[key]:
             data[key] = "credencial-sintetica-para-testes"
+    provider = "https://prodesp.cyberark.cloud" if ambiente == "prod" else "https://hml-prodesp.id.cyberark.cloud"
     data.update(PUBLIC_APP_URL="https://portal.instituicao.gov.br",
                 API_BASE_URL="https://api.instituicao.gov.br/api/v1",
                 DATABASE_URL="postgresql+psycopg://test:password@postgres:5432/homolog",
                 MONGODB_URL="mongodb://test:password@mongo:27017/homolog",
                 REDIS_URL="redis://redis:6379/0", MEILISEARCH_URL="http://meili:7700",
-                S3_ENDPOINT_URL="https://storage.instituicao.gov.br")
+                S3_ENDPOINT_URL="https://storage.instituicao.gov.br",
+                GOVBR_AUTHENTICATION_URL=provider + "/run",
+                GOVBR_AUTHORIZE_URL=provider + "/OAuth2/Authorize/test",
+                GOVBR_TOKEN_URL=provider + "/OAuth2/Token/test",
+                GOVBR_USERINFO_URL=provider + "/OAuth2/UserInfo/test",
+                GOVBR_APPKEY="appkey-sintetica", GOVBR_CUSTOMER_ID="customer-sintetico",
+                GOVBR_USERNAME="user-sintetico")
     return data
 
 
@@ -35,8 +43,14 @@ def test_config_por_ambiente_sem_segredos_em_configmap(tmp_path, environment):
     assert f"GOVBR_DEV_LOGIN={str(environment == 'dev').lower()}\n" in config
     assert f"DEV_ADMIN_ENABLED={str(environment == 'dev').lower()}\n" in config
     assert "AUTH_DISABLED_FOR_TESTS=false\n" in config
-    provider = "sso.acesso.gov.br" if environment == "prod" else "sso.staging.acesso.gov.br"
+    provider = "prodesp.cyberark.cloud" if environment == "prod" else "hml-prodesp.id.cyberark.cloud"
     assert provider in config
+    private_text = (target / "secrets.env").read_text()
+    assert "GOVBR_APPKEY=" in private_text
+    assert "GOVBR_CUSTOMER_ID=" in private_text
+    assert "GOVBR_USERNAME=" in private_text
+    assert "GOVBR_AUTHENTICATION_URL=" in config
+    assert "GOVBR_AUTHORIZE_URL=" in config
     assert (target / ".env").exists() == (environment == "dev")
     assert private["APP_SESSION_SECRET"] not in json.dumps(result)
     if os.name != "nt":
@@ -91,6 +105,7 @@ def test_geracao_nao_sobrescreve_e_nao_rotaciona_segredo(tmp_path):
     ("REDIS_URL", "http://redis"), ("GOVBR_CLIENT_SECRET", "change-me"),
     ("APP_SESSION_SECRET", "short"), ("S3_FORCE_PATH_STYLE", "yes"),
     ("GOVBR_CLIENT_SECRET", "privado\nAPP_ENV=dev"),
+    ("GOVBR_AUTHORIZE_URL", "https://hml-prodesp.id.cyberark.cloud/authorize"),
     ("APP_ENV", "dev"), ("GOVBR_DEV_LOGIN", "true"), ("PUBLIC_APP_URL", None),
 ])
 def test_config_invalida_nao_cria_arquivos(tmp_path, key, value):
@@ -116,6 +131,28 @@ def test_producao_recusa_http(tmp_path, key):
     with pytest.raises(ValueError):
         gerar_config("prod", data, tmp_path / "novo")
     assert not (tmp_path / "novo").exists()
+
+
+@pytest.mark.parametrize("host", [
+    "hml-prodesp.id.cyberark.cloud",
+    "HML-PRODESP.ID.CYBERARK.CLOUD.",
+    "tenant.hml-prodesp.id.cyberark.cloud",
+])
+def test_producao_recusa_provedor_homologacao_sem_criar_arquivos(tmp_path, host):
+    data = entrada("prod")
+    for key in ("GOVBR_AUTHENTICATION_URL", "GOVBR_AUTHORIZE_URL", "GOVBR_TOKEN_URL", "GOVBR_USERINFO_URL"):
+        data[key] = "https://" + host + urlsplit(data[key]).path
+    with pytest.raises(ValueError, match="homologacao nao pode ser usado em producao"):
+        gerar_config("prod", data, tmp_path / "novo")
+    assert not (tmp_path / "novo").exists()
+
+
+def test_producao_aceita_provedor_configurado_sem_host_de_homologacao():
+    data = entrada("prod")
+    for key in ("GOVBR_AUTHENTICATION_URL", "GOVBR_AUTHORIZE_URL", "GOVBR_TOKEN_URL", "GOVBR_USERINFO_URL"):
+        data[key] = "https://identidade.instituicao.gov.br" + urlsplit(data[key]).path
+    config, _ = preparar_config("prod", data)
+    assert config["GOVBR_AUTHENTICATION_URL"] == "https://identidade.instituicao.gov.br/run"
 
 
 @pytest.mark.parametrize("environment", ["homolog", "prod"])

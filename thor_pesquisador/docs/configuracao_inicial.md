@@ -18,11 +18,62 @@ suficiente, sem instalar as dependencias backend. Tambem podem ser executados
 na imagem Python/backend com diretorio de saida montado. O comando administrador
 deve rodar na imagem backend da release, com ConfigMap/Secret ou env corretos.
 
-O gerador cria `config.env`, `secrets.env` e `frontend.env`. Em dev cria tambem
-`.env` compativel com o Docker Compose local. `frontend.env` informa a URL a
-passar como build arg `NEXT_PUBLIC_API_BASE_URL`; nao configura o build sozinho.
-`config.env`/`secrets.env` destinam-se aos generators Kustomize `envs`, nao sao
-scripts para `source`/`eval`. O segredo de sessao e aleatorio e nao e impresso.
+O gerador cria 31 variaveis em `config.env` (18), `secrets.env` (12) e
+`frontend.env` (1). Em dev cria tambem `.env` no diretorio de destino,
+compativel com o Docker Compose local; o script nao grava no `.env` da raiz. O
+`.env` da raiz do repositorio nao e exclusivo de dev: o Compose o carrega
+automaticamente quando nenhum `--env-file` e informado. Use-o apenas por
+convencao em dev e passe os arquivos do ambiente explicitamente nos comandos.
+
+Use `config.env` como ConfigMap e `secrets.env` como Secret nos generators
+Kustomize `envs`. Para Docker Compose, passe os tres arquivos gerados com
+`--env-file`, na ordem `config.env`, `secrets.env`, `frontend.env`; confirme
+que `docker compose --help` mostra `--env-file stringArray`. `frontend.env`
+fornece `NEXT_PUBLIC_API_BASE_URL` para o build do frontend. Nenhum desses
+arquivos e um script para `source`/`eval`.
+O Compose interpreta `$NOME` em valores nao protegidos de arquivos `--env-file`.
+Se algum segredo tiver `$` literal, use uma copia exclusiva para Compose e
+coloque esse valor entre aspas simples; mantenha os arquivos originais sem
+aspas para Kustomize.
+
+### Onde definir cada variavel gerada
+
+Os nomes abaixo sao exatamente as chaves dos arquivos de saida do gerador.
+As listas separam as configuracoes publicas, os segredos e a URL usada pelo
+frontend:
+
+| Arquivo | Variaveis | Uso |
+| --- | --- | --- |
+| `config.env` | `APP_ENV`, `AUTH_DISABLED_FOR_TESTS`, `CORS_ORIGINS`, `DEV_ADMIN_ENABLED`, `GOVBR_AUTHENTICATION_URL`, `GOVBR_AUTHORIZE_URL`, `GOVBR_DEV_LOGIN`, `GOVBR_REDIRECT_URI`, `GOVBR_TOKEN_URL`, `GOVBR_USERINFO_URL`, `MEILISEARCH_URL`, `MONGODB_DATABASE`, `PUBLIC_APP_URL`, `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_FORCE_PATH_STYLE`, `S3_REGION`, `SESSION_COOKIE_SECURE` | Configuracao nao secreta do backend e URLs do CyberArk. |
+| `secrets.env` | `APP_SESSION_SECRET`, `DATABASE_URL`, `GOVBR_APPKEY`, `GOVBR_CLIENT_ID`, `GOVBR_CLIENT_SECRET`, `GOVBR_CUSTOMER_ID`, `GOVBR_USERNAME`, `MEILISEARCH_API_KEY`, `MONGODB_URL`, `REDIS_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Credenciais, URLs com credenciais e chaves; proteger como Secret. |
+| `frontend.env` | `NEXT_PUBLIC_API_BASE_URL` | URL da API publica, passada ao build do frontend. |
+
+No JSON de entrada do `gerar-config`, informe `API_BASE_URL` (URL da API
+terminando em `/api/v1`): o gerador nao a grava diretamente; deriva dela
+`GOVBR_REDIRECT_URI` em `config.env` e `NEXT_PUBLIC_API_BASE_URL` em
+`frontend.env`. Tambem deriva `CORS_ORIGINS` de `PUBLIC_APP_URL` e
+`SESSION_COOKIE_SECURE` do protocolo da API. `APP_ENV`, `GOVBR_DEV_LOGIN`,
+`DEV_ADMIN_ENABLED` e `AUTH_DISABLED_FOR_TESTS` sao preenchidos pelo gerador,
+nao precisam ser adicionados ao JSON de entrada. `APP_SESSION_SECRET` e
+opcional na entrada; se omitido, e gerado aleatoriamente e escrito somente
+em `secrets.env`.
+
+Na homologacao CyberArk, a identidade e obtida sempre pelo endpoint
+`GOVBR_USERINFO_URL`. As configuracoes de token e UserInfo ficam em
+`config.env`:
+
+```dotenv
+GOVBR_TOKEN_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/Token/apesp_hml
+GOVBR_USERINFO_URL=https://hml-prodesp.id.cyberark.cloud/OAuth2/UserInfo/apesp_hml
+```
+
+O `GOVBR_CLIENT_ID`, `GOVBR_CLIENT_SECRET`, `GOVBR_APPKEY`,
+`GOVBR_CUSTOMER_ID` e `GOVBR_USERNAME` ficam em `secrets.env`.
+
+`config.env` e `secrets.env` sao arquivos gerados. Altere os valores no JSON
+privado de entrada e gere um novo diretorio de configuracao; nao reutilize nem
+sobrescreva arquivos ativos inadvertidamente. O segredo de sessao e aleatorio
+e nao e impresso.
 
 O destino precisa ser novo; o script nunca sobrescreve uma instalacao existente
 nem rotaciona segredos ao reexecutar. Se uma gravacao falhar, preserve/revise
@@ -82,18 +133,35 @@ institucional existente (>=32 caracteres), evitando rotacao nao planejada.
 | Login/admin local | habilitados | desabilitados | desabilitados |
 | AUTH_DISABLED_FOR_TESTS | false | false | false |
 | Cookie Secure | conforme HTTPS da API | conforme HTTPS da API | true |
-| Gov.br | staging | staging | producao |
-| Portal/API | HTTP/HTTPS | HTTP/HTTPS | HTTPS obrigatorio |
+| Provedor CyberArk | homologacao | homologacao | producao |
+| Portal/API | HTTP local permitido | HTTP ou HTTPS | HTTPS obrigatorio |
 
-Confirme as credenciais do ambiente antes de usar. Endpoints oficiais:
-[discovery homologacao](https://sso.staging.acesso.gov.br/.well-known/openid-configuration)
-e [discovery producao](https://sso.acesso.gov.br/.well-known/openid-configuration).
-O script nao envia credenciais nem autentica contra o gov.br ao gerar arquivos.
+Em homologacao, HTTP e aceito para o portal e a API. Quando a API usar HTTP,
+`SESSION_COOKIE_SECURE=false` e necessario para que o navegador envie o cookie
+de sessao; use HTTPS sempre que disponivel. Producao exige HTTPS no portal e
+callback e cookie Secure.
+
+O gerador e o backend recusam o host de homologacao
+`hml-prodesp.id.cyberark.cloud` (incluindo seus subdominios) quando `APP_ENV=prod`.
+Configure explicitamente os endpoints autorizados para producao; o bloqueio
+do host de HML nao substitui a validacao institucional do provedor configurado.
+Fora de desenvolvimento, as URLs PostgreSQL e MongoDB exigem usuario e senha.
+
+Confirme junto ao administrador Asper/CyberArk os endpoints autorizados,
+credenciais, callback registrado e identificadores por ambiente. O script nao
+envia credenciais nem autentica contra o provedor ao gerar arquivos. Em
+homologacao, o modelo usa o endpoint CyberArk `/run` e endpoints OAuth2
+especificos de homologacao, incluindo `/OAuth2/Authorize/apesp_hml`; em
+producao, substitua os placeholders pelos enderecos e credenciais fornecidos
+para esse ambiente. O fluxo retorna primeiro do `/run` para a callback, que
+inicia `/OAuth2/Authorize/` com `response_type=code`, `client_id`,
+`redirect_uri`, `scope=openid` e `state`; a callback recebe entao `code` e
+`state` para a troca segura do codigo.
 
 Associe `config.env` e `secrets.env` ao overlay privado do ambiente, como
 documentado no README. O REDIS_URL fica no Secret mesmo quando nao tem senha;
 nao o duplique no ConfigMap personalizado. Use o valor de `frontend.env` no
-build. Configure DNS/Routes/TLS e registre o callback gerado no gov.br.
+build. Configure DNS/Routes/TLS e registre o callback gerado no CyberArk.
 Provisione dependencias e bucket privado pela infraestrutura institucional;
 o script exige URLs PostgreSQL/Mongo autenticadas, mas nao testa sua conexao,
 certificados, permissao de bucket ou validade das credenciais.
@@ -156,6 +224,69 @@ Em producao troque tambem `--ambiente homolog` por `--ambiente prod`.
 Quando usar `exec -it` sem --arquivo, responda ao formulario interativo; nao
 misture `-t` com entrada de arquivo. Nao habilite flags dev para executar o script.
 
+### Recuperar HML com a conta reservada de desenvolvimento
+
+Use este procedimento somente quando o banco de HML tiver como unico ADMIN
+global ativo a conta reservada `desenvolvimento` (`cpf` e `govbr_sub` iguais a
+`00000000000`), sem vinculo gov.br utilizavel. O comando recusa qualquer outro
+ADMIN ativo, mais de um acesso ADMIN global, perfil ADMIN alterado, identidade
+conflitante ou migration pendente. Ele nao habilita login de desenvolvimento.
+
+Antes, confirme que o Compose ativo e o banco sao os de HML e faca um backup
+protegido do PostgreSQL. Crie `.local/admin.json` com os dados reais do
+administrador autorizado, com permissao restrita (`chmod 600 .local/admin.json`).
+Depois que a alteracao estiver no checkout HML, reconstrua somente o backend
+com as mesmas opcoes `-f`/`--env-file` usadas para iniciar esse Compose:
+
+```bash
+docker compose up -d --build --no-deps backend
+docker compose exec -T backend python -m app.scripts.configurar_sistema recuperar-admin-hml --help
+```
+
+Confirme que o primeiro comando terminou e que o help do segundo mostra
+`recuperar-admin-hml`. Entao, a partir da raiz desse checkout, execute:
+
+```bash
+docker compose exec -T backend python -m app.scripts.configurar_sistema recuperar-admin-hml --arquivo - --operador "Nome do operador / CHG-001" --confirmar < .local/admin.json
+```
+
+O comando cria ou reutiliza a conta real, concede ADMIN global, desativa a
+conta reservada, revoga suas sessoes e registra os dois eventos de recuperacao
+na mesma transacao. A conta antiga e mantida para historico; nao ha alteracao
+manual de CPF ou `govbr_sub`. Nenhuma senha, sessao ou vinculo gov.br e criado.
+O administrador deve entrar depois pelo gov.br usando o CPF cadastrado; o
+vinculo ocorre no primeiro login real. Se o comando recusar, pare e revise o
+estado do banco; nao tente corrigir com `UPDATE`/`DELETE` direto.
+
+### Corrigir identidade ADMIN de HML antes do primeiro login
+
+Se o administrador provisionado pela recuperacao acima nao consegue autenticar
+porque a identidade informada nao esta cadastrada no provedor de HML, primeiro
+escolha uma pessoa autorizada que tenha acesso gov.br/CyberArk habilitado nesse
+ambiente. O sistema nao pode criar nem contornar cadastro no provedor.
+
+Esse comando adicional so substitui o unico ADMIN global ativo quando ele ainda
+nao tem `govbr_sub` e a auditoria comprova que foi criado pelo comando
+`recuperar-admin-hml`. Se a pessoa ja fez login e vinculou a conta, se houver
+outro ADMIN ou se a origem nao puder ser comprovada, o comando recusa a
+operacao; nesse caso use o CRUD com um administrador acessivel ou trate a
+recuperacao como mudanca operacional revisada, sem SQL manual.
+
+Depois de atualizar o backend para a versao que contem o comando, fazer backup
+protegido e criar `.local/admin.json` com a identidade autorizada, execute:
+
+```bash
+docker compose exec -T backend python -m app.scripts.configurar_sistema corrigir-admin-hml-nao-vinculado --arquivo - --operador "Nome do operador / CHG-002" --confirmar --identidade-hml-confirmada < .local/admin.json
+```
+
+O comando cria ou reutiliza a conta de destino, concede ADMIN global,
+desativa a conta anterior, revoga as sessoes dela e registra a troca na
+auditoria, tudo na mesma transacao. A conta anterior fica preservada para
+historico; nenhuma senha, sessao ou vinculacao e fabricada. Use a flag
+`--identidade-hml-confirmada` somente depois de confirmar que a pessoa de
+destino esta autorizada e cadastrada no provedor de HML. O novo administrador
+deve entrar pelo provedor real de HML para vincular o CPF.
+
 ## Garantias e Limites
 
 - APP_ENV precisa coincidir com --ambiente; Settings e endpoints gov.br sao
@@ -168,7 +299,11 @@ misture `-t` com entrada de arquivo. Nao habilite flags dev para executar o scri
 - Reexecucao para a mesma conta ja ADMIN retorna ja_configurado, sem duplicar
   auditoria/concessao nem alterar nome/email/CPF. Conta existente consistente
   pode receber o primeiro ADMIN se ainda nao houver administrador ativo.
-- Outro administrador ativo impede nova promocao por este script; use o CRUD.
+- Outro administrador ativo impede o bootstrap normal; use o CRUD quando houver
+  um administrador acessivel ou o procedimento restrito de recuperacao HML
+  acima quando a unica conta ativa for a conta reservada de desenvolvimento.
+  A correcao da identidade so e permitida antes do primeiro vinculo e quando a
+  conta foi provisionada pela recuperacao registrada em auditoria.
   Usuarios bloqueados/excluidos, colisao CPF/username/email, vinculo inconsistente
   ou perfil ADMIN inativo/alterado sao recusados, sem reparo silencioso.
 - Nao redefine senha, nao reativa contas, nao emite sessao, nao cria massa,
@@ -185,10 +320,9 @@ docker compose -f docker-compose.test.yml up -d backend
 docker compose -f docker-compose.test.yml exec -T backend python -m pytest -q -p no:cacheprovider app/tests/test_configuracao_inicial.py app/tests/functional/test_bootstrap_inicial.py
 ```
 
-Validacao em Docker: 49 testes focados aprovados, incluindo configuracao
-dos tres ambientes, arquivos privados, idempotencia, guardas, conflitos e
-rollback se a auditoria falhar. Regressao completa: 732 testes backend e 76
-contratos frontend aprovados, build backend e smoke sem root/read-only.
+Os resultados historicos abaixo antecedem o comando de recuperacao HML e nao
+validam essa alteracao. Reexecute os testes focados acima em Compose isolado
+antes de publicar a nova release.
 O .env tambem foi validado em processo real de container com caracteres especiais
 sinteticos. Overlays homolog/prod e Job foram validados localmente, sem aplicar
 recursos. Nao equivale a rollout no cluster ou login gov.br real.

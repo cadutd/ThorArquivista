@@ -11,10 +11,13 @@ import sys
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
+from app.core.provider_policy import validar_provedor_ambiente
+
 
 AMBIENTES = ("dev", "homolog", "prod")
 SECRETS = {"DATABASE_URL", "MONGODB_URL", "REDIS_URL", "MEILISEARCH_API_KEY",
-           "GOVBR_CLIENT_ID", "GOVBR_CLIENT_SECRET", "APP_SESSION_SECRET",
+           "GOVBR_CLIENT_ID", "GOVBR_CLIENT_SECRET", "GOVBR_APPKEY",
+           "GOVBR_CUSTOMER_ID", "GOVBR_USERNAME", "APP_SESSION_SECRET",
            "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"}
 
 
@@ -23,6 +26,7 @@ def modelo(ambiente):
         raise ValueError("Ambiente invalido.")
     local = ambiente == "dev"
     scheme = "http" if ambiente in {"dev", "homolog"} else "https"
+    provider = "https://prodesp.cyberark.cloud" if ambiente == "prod" else "https://hml-prodesp.id.cyberark.cloud"
     return {
         "PUBLIC_APP_URL": "http://localhost:3000" if local else f"{scheme}://SUBSTITUIR-PORTAL",
         "API_BASE_URL": "http://localhost:8000/api/v1" if local else f"{scheme}://SUBSTITUIR-API/api/v1",
@@ -39,6 +43,19 @@ def modelo(ambiente):
         "S3_SECRET_ACCESS_KEY": "thor-minio-dev-only" if local else "SUBSTITUIR",
         "GOVBR_CLIENT_ID": "change-me" if local else "SUBSTITUIR",
         "GOVBR_CLIENT_SECRET": "change-me" if local else "SUBSTITUIR",
+        "GOVBR_AUTHENTICATION_URL": provider + "/run",
+        "GOVBR_AUTHORIZE_URL": (
+            provider + "/OAuth2/Authorize/apesp_hml" if ambiente != "prod" else "SUBSTITUIR"
+        ),
+        "GOVBR_TOKEN_URL": (
+            provider + "/OAuth2/Token/apesp_hml" if ambiente != "prod" else "SUBSTITUIR"
+        ),
+        "GOVBR_USERINFO_URL": (
+            provider + "/OAuth2/UserInfo/apesp_hml" if ambiente != "prod" else "SUBSTITUIR"
+        ),
+        "GOVBR_APPKEY": "" if local else "SUBSTITUIR",
+        "GOVBR_CUSTOMER_ID": "" if local else "SUBSTITUIR",
+        "GOVBR_USERNAME": "" if local else "SUBSTITUIR",
     }
 
 
@@ -72,7 +89,28 @@ def preparar_config(ambiente, entrada):
     local = ambiente == "dev"
     if not local and not all(_preenchido(v) for v in data.values()):
         raise ValueError("Substitua todos os exemplos por valores reais do ambiente.")
-    schemes = {"http", "https"} if ambiente in {"dev", "homolog"} else {"https"}
+    run_values = ("GOVBR_APPKEY", "GOVBR_CUSTOMER_ID", "GOVBR_USERNAME")
+    auth_endpoint = _url(data["GOVBR_AUTHENTICATION_URL"], {"https"})
+    if auth_endpoint.path.rstrip("/") != "/run":
+        raise ValueError("GOVBR_AUTHENTICATION_URL deve apontar para o endpoint CyberArk /run.")
+    validar_provedor_ambiente(ambiente, data["GOVBR_AUTHENTICATION_URL"])
+    authorize_endpoint = _url(data["GOVBR_AUTHORIZE_URL"], {"https"})
+    if not authorize_endpoint.path.rstrip("/").startswith("/OAuth2/Authorize/"):
+        raise ValueError("GOVBR_AUTHORIZE_URL deve apontar para /OAuth2/Authorize/.")
+    endpoints = [
+        data["GOVBR_AUTHORIZE_URL"],
+        data["GOVBR_TOKEN_URL"],
+        data["GOVBR_USERINFO_URL"],
+    ]
+    for endpoint in endpoints:
+        parsed = _url(endpoint, {"https"})
+        if parsed.netloc != auth_endpoint.netloc:
+            raise ValueError("Endpoints de autenticacao devem pertencer ao mesmo provedor CyberArk.")
+    if not local and not all(_preenchido(data[key]) for key in run_values):
+        raise ValueError("Configure appkey, customerId e username para o CyberArk /run.")
+    if local and any(data[key] for key in run_values) and not all(_preenchido(data[key]) for key in run_values):
+        raise ValueError("Configure appkey, customerId e username juntos para o CyberArk /run.")
+    schemes = {"http", "https"} if ambiente != "prod" else {"https"}
     portal = _url(data["PUBLIC_APP_URL"], schemes, publica=not local)
     api = _url(data["API_BASE_URL"], schemes, publica=not local)
     if (portal.path not in {"", "/"} or portal.query or portal.fragment or api.query or api.fragment
@@ -87,7 +125,7 @@ def preparar_config(ambiente, entrada):
                            "MONGODB_URL": {"mongodb", "mongodb+srv"}, "REDIS_URL": {"redis", "rediss"}}
         if parsed.scheme not in schemes_allowed[key] or not parsed.netloc:
             raise ValueError("URL de dependencia invalida: " + key)
-        if not local and key == "MONGODB_URL" and not (parsed.username and parsed.password):
+        if not local and key in {"DATABASE_URL", "MONGODB_URL"} and not (parsed.username and parsed.password):
             raise ValueError("Configure autenticacao da dependencia: " + key)
     for key in ("MEILISEARCH_URL", "S3_ENDPOINT_URL"):
         _url(data[key], {"http", "https"})
@@ -97,12 +135,10 @@ def preparar_config(ambiente, entrada):
     if len(session_secret) < 32 or not _preenchido(session_secret):
         raise ValueError("Segredo de sessao deve ser aleatorio e ter pelo menos 32 caracteres.")
     api_base = data.pop("API_BASE_URL").rstrip("/")
-    authority = "https://prodesp.cyberark.cloud" if ambiente == "prod" else "https://hml-prodesp.id.cyberark.cloud"
     data.update(APP_ENV=ambiente, PUBLIC_APP_URL=data["PUBLIC_APP_URL"].rstrip("/"),
                 CORS_ORIGINS=json.dumps([data["PUBLIC_APP_URL"].rstrip("/")]),
                 GOVBR_REDIRECT_URI=api_base + "/auth/govbr/callback",
-                GOVBR_AUTHORIZE_URL=authority + "/authorize", GOVBR_TOKEN_URL=authority + "/token",
-                GOVBR_JWKS_URL=authority + "/jwk", GOVBR_DEV_LOGIN=str(local).lower(),
+                GOVBR_DEV_LOGIN=str(local).lower(),
                 DEV_ADMIN_ENABLED=str(local).lower(), AUTH_DISABLED_FOR_TESTS="false",
                 SESSION_COOKIE_SECURE=str(ambiente == "prod" or api.scheme == "https").lower(),
                 APP_SESSION_SECRET=session_secret)
@@ -135,10 +171,13 @@ def validar_ambiente(config, ambiente, local=False):
     # Revalidate even when a caller supplies a previously constructed Settings object.
     type(config).model_validate(config.model_dump())
     if ambiente != "dev":
-        authority = "https://prodesp.cyberark.cloud" if ambiente == "prod" else "https://hml-prodesp.id.cyberark.cloud"
-        if any(getattr(config, key) != authority + suffix for key, suffix in (
-                ("govbr_authorize_url", "/authorize"), ("govbr_token_url", "/token"), ("govbr_jwks_url", "/jwk"))):
-            raise ValueError("Endpoints gov.br nao correspondem ao ambiente solicitado.")
+        provider = urlsplit(config.govbr_authentication_url)
+        validar_provedor_ambiente(ambiente, config.govbr_authentication_url)
+        if (provider.scheme != "https" or provider.path.rstrip("/") != "/run"
+                or (ambiente == "homolog" and provider.hostname != "hml-prodesp.id.cyberark.cloud")
+                or any(urlsplit(getattr(config, key)).netloc != provider.netloc for key in (
+                    "govbr_authorize_url", "govbr_token_url", "govbr_userinfo_url"))):
+            raise ValueError("Endpoints CyberArk nao correspondem ao ambiente solicitado.")
     if local and (ambiente != "dev" or not config.govbr_dev_login or not config.dev_admin_enabled):
         raise ValueError("Administrador local exige dev e os dois atalhos locais habilitados.")
 
@@ -219,6 +258,236 @@ def criar_administrador(db, config, ambiente, dados, operador, confirmar=False, 
         raise
 
 
+def recuperar_admin_hml(db, config, dados, operador, confirmar=False):
+    from sqlalchemy import delete, func, or_, select, text
+    from alembic.script import ScriptDirectory
+    from app.models import Usuario, AcessoInstrumento, Papel, Sessao
+    from app.schemas.usuario import UsuarioIn
+    from app.services.permissao_service import bloquear_administracao
+    from app.services.auditoria_service import registrar
+
+    validar_ambiente(config, "homolog")
+    if not confirmar or not isinstance(operador, str) or not 3 <= len(operador.strip()) <= 180 or any(
+            ord(c) < 32 or ord(c) == 127 for c in operador):
+        raise ValueError("Informe operador e --confirmar para autorizar a recuperacao.")
+
+    payload = UsuarioIn.model_validate(dados).model_dump()
+    if not payload["ativo"]:
+        raise ValueError("Administrador deve estar ativo.")
+    if payload["cpf"] == "00000000000" or payload["username"] == "desenvolvimento":
+        raise ValueError("Use a identidade real do administrador, nao a conta reservada de desenvolvimento.")
+
+    try:
+        expected = ScriptDirectory(str(Path(__file__).resolve().parents[2] / "alembic")).get_current_head()
+        if db.scalar(text("SELECT version_num FROM alembic_version")) != expected:
+            raise ValueError("Execute as migrations ate head antes da recuperacao.")
+
+        bloquear_administracao(db)
+        profile = db.get(Papel, "ADMIN")
+        if not profile or not profile.ativo or "*" not in profile.permissoes:
+            raise ValueError("Perfil ADMIN ausente, inativo ou alterado; revise as migrations e permissoes.")
+
+        active_admins = list(db.execute(
+            select(AcessoInstrumento, Usuario)
+            .join(Usuario, Usuario.id == AcessoInstrumento.usuario_id)
+            .join(Papel, Papel.nome == AcessoInstrumento.papel)
+            .where(
+                AcessoInstrumento.instrumento_id.is_(None),
+                Papel.ativo.is_(True),
+                Papel.permissoes.contains(["*"]),
+                Usuario.ativo.is_(True),
+                Usuario.excluido_em.is_(None),
+            )
+            .with_for_update()
+        ).all())
+        if len(active_admins) != 1:
+            raise ValueError("Recuperacao exige exatamente um unico administrador global ativo.")
+
+        old_grant, old_user = active_admins[0]
+        if (old_grant.papel != "ADMIN" or old_user.username != "desenvolvimento"
+                or old_user.cpf != "00000000000" or old_user.govbr_sub != "00000000000"):
+            raise ValueError("O administrador ativo nao e a conta reservada de desenvolvimento; nenhuma alteracao realizada.")
+
+        users = list(db.scalars(select(Usuario).where(or_(
+            Usuario.cpf == payload["cpf"],
+            func.lower(Usuario.username) == payload["username"],
+            Usuario.govbr_sub == payload["cpf"],
+        )).with_for_update()))
+        if len(users) > 1:
+            raise ValueError("CPF e username pertencem a contas diferentes; revise os cadastros.")
+        user = users[0] if users else None
+        if user:
+            if user.id == old_user.id or user.cpf != payload["cpf"] or user.username != payload["username"]:
+                raise ValueError("CPF ou username ja utilizado por outra identidade.")
+            if not user.ativo or user.excluido_em:
+                raise ValueError("Conta inativa ou excluida; a recuperacao nao reativa usuarios.")
+            if user.govbr_sub and user.govbr_sub != payload["cpf"]:
+                raise ValueError("Vinculo gov.br inconsistente; nenhuma alteracao realizada.")
+            if db.scalar(select(AcessoInstrumento.id).where(
+                    AcessoInstrumento.usuario_id == user.id,
+                    AcessoInstrumento.papel == "ADMIN").limit(1)):
+                raise ValueError("A conta de destino ja possui uma concessao ADMIN; revise o cadastro.")
+
+        if db.scalar(select(Usuario.id).where(
+                func.lower(Usuario.email) == payload["email"].lower(),
+                Usuario.id != user.id if user else True,
+        ).limit(1)):
+            raise ValueError("Email pertence a outra conta; revise a identidade antes da recuperacao.")
+
+        created = user is None
+        if not user:
+            user = Usuario(**payload)
+            db.add(user)
+            db.flush()
+
+        db.add(AcessoInstrumento(usuario_id=user.id, papel="ADMIN", instrumento_id=None, origem="MANUAL"))
+        old_user.ativo = False
+        db.execute(delete(Sessao).where(Sessao.usuario_id == old_user.id))
+        db.flush()
+
+        actor = SimpleNamespace(id=None, nome="Recuperacao HML: " + operador.strip())
+        registrar(db, "RECUPERACAO_ADMIN_HML", "usuario", user.id,
+                  detalhe={"papel": "ADMIN", "escopo": "GLOBAL", "resultado": "CONCEDIDO"},
+                  usuario=actor)
+        registrar(db, "RECUPERACAO_ADMIN_HML", "usuario", old_user.id,
+                  detalhe={"papel": "ADMIN", "escopo": "GLOBAL", "resultado": "CONTA_DEV_DESATIVADA"},
+                  usuario=actor)
+        result = {
+            "ambiente": "homolog",
+            "status": "recuperado",
+            "usuario_id": str(user.id),
+            "conta_desenvolvimento_desativada_id": str(old_user.id),
+            "usuario_criado": created,
+        }
+        db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        raise
+
+
+def corrigir_admin_hml_nao_vinculado(
+        db, config, dados, operador, confirmar=False, identidade_hml_confirmada=False):
+    from sqlalchemy import delete, func, or_, select, text
+    from alembic.script import ScriptDirectory
+    from app.models import Usuario, AcessoInstrumento, Papel, Sessao, AuditoriaGeral
+    from app.schemas.usuario import UsuarioIn
+    from app.services.permissao_service import bloquear_administracao
+    from app.services.auditoria_service import registrar
+
+    validar_ambiente(config, "homolog")
+    if not confirmar or not isinstance(operador, str) or not 3 <= len(operador.strip()) <= 180 or any(
+            ord(c) < 32 or ord(c) == 127 for c in operador):
+        raise ValueError("Informe operador e --confirmar para autorizar a correcao.")
+    if not identidade_hml_confirmada:
+        raise ValueError("Confirme que a identidade de destino esta autorizada e cadastrada no provedor de HML.")
+
+    payload = UsuarioIn.model_validate(dados).model_dump()
+    if not payload["ativo"]:
+        raise ValueError("Administrador deve estar ativo.")
+    if payload["cpf"] == "00000000000" or payload["username"] == "desenvolvimento":
+        raise ValueError("Use a identidade real do administrador, nao a conta reservada de desenvolvimento.")
+
+    try:
+        expected = ScriptDirectory(str(Path(__file__).resolve().parents[2] / "alembic")).get_current_head()
+        if db.scalar(text("SELECT version_num FROM alembic_version")) != expected:
+            raise ValueError("Execute as migrations ate head antes da correcao.")
+
+        bloquear_administracao(db)
+        profile = db.get(Papel, "ADMIN")
+        if not profile or not profile.ativo or "*" not in profile.permissoes:
+            raise ValueError("Perfil ADMIN ausente, inativo ou alterado; revise as migrations e permissoes.")
+
+        active_admins = list(db.execute(
+            select(AcessoInstrumento, Usuario)
+            .join(Usuario, Usuario.id == AcessoInstrumento.usuario_id)
+            .join(Papel, Papel.nome == AcessoInstrumento.papel)
+            .where(
+                AcessoInstrumento.instrumento_id.is_(None),
+                Papel.ativo.is_(True),
+                Papel.permissoes.contains(["*"]),
+                Usuario.ativo.is_(True),
+                Usuario.excluido_em.is_(None),
+            )
+            .with_for_update()
+        ).all())
+        if len(active_admins) != 1:
+            raise ValueError("Correcao exige exatamente um unico administrador global ativo.")
+
+        old_grant, old_user = active_admins[0]
+        if old_grant.papel != "ADMIN" or old_user.govbr_sub is not None:
+            raise ValueError("A conta ADMIN ja esta vinculada ou nao e elegivel para correcao automatica.")
+        recovery_recorded = db.scalar(select(AuditoriaGeral.id).where(
+            AuditoriaGeral.acao.in_(("RECUPERACAO_ADMIN_HML", "CORRECAO_ADMIN_HML")),
+            AuditoriaGeral.entidade == "usuario",
+            AuditoriaGeral.entidade_id == str(old_user.id),
+            AuditoriaGeral.detalhe.contains({
+                "papel": "ADMIN",
+                "escopo": "GLOBAL",
+                "resultado": "CONCEDIDO",
+            }),
+        ).limit(1))
+        if not recovery_recorded:
+            raise ValueError("A origem da conta ADMIN nao confirma recuperacao HML anterior; nenhuma alteracao realizada.")
+
+        users = list(db.scalars(select(Usuario).where(or_(
+            Usuario.cpf == payload["cpf"],
+            func.lower(Usuario.username) == payload["username"],
+            Usuario.govbr_sub == payload["cpf"],
+        )).with_for_update()))
+        if len(users) > 1:
+            raise ValueError("CPF e username pertencem a contas diferentes; revise os cadastros.")
+        user = users[0] if users else None
+        if user:
+            if user.id == old_user.id or user.cpf != payload["cpf"] or user.username != payload["username"]:
+                raise ValueError("CPF ou username ja utilizado por outra identidade.")
+            if not user.ativo or user.excluido_em:
+                raise ValueError("Conta inativa ou excluida; a correcao nao reativa usuarios.")
+            if user.govbr_sub and user.govbr_sub != payload["cpf"]:
+                raise ValueError("Vinculo gov.br inconsistente; nenhuma alteracao realizada.")
+            if db.scalar(select(AcessoInstrumento.id).where(
+                    AcessoInstrumento.usuario_id == user.id,
+                    AcessoInstrumento.papel == "ADMIN").limit(1)):
+                raise ValueError("A conta de destino ja possui uma concessao ADMIN; revise o cadastro.")
+
+        if db.scalar(select(Usuario.id).where(
+                func.lower(Usuario.email) == payload["email"].lower(),
+                Usuario.id != user.id if user else True,
+        ).limit(1)):
+            raise ValueError("Email pertence a outra conta; revise a identidade antes da correcao.")
+
+        created = user is None
+        if not user:
+            user = Usuario(**payload)
+            db.add(user)
+            db.flush()
+
+        db.add(AcessoInstrumento(usuario_id=user.id, papel="ADMIN", instrumento_id=None, origem="MANUAL"))
+        old_user.ativo = False
+        db.execute(delete(Sessao).where(Sessao.usuario_id == old_user.id))
+        db.flush()
+
+        actor = SimpleNamespace(id=None, nome="Correcao ADMIN HML: " + operador.strip())
+        registrar(db, "CORRECAO_ADMIN_HML", "usuario", user.id,
+                  detalhe={"papel": "ADMIN", "escopo": "GLOBAL", "resultado": "CONCEDIDO"},
+                  usuario=actor)
+        registrar(db, "CORRECAO_ADMIN_HML", "usuario", old_user.id,
+                  detalhe={"papel": "ADMIN", "escopo": "GLOBAL", "resultado": "CONTA_ANTERIOR_DESATIVADA"},
+                  usuario=actor)
+        result = {
+            "ambiente": "homolog",
+            "status": "corrigido",
+            "usuario_id": str(user.id),
+            "conta_anterior_desativada_id": str(old_user.id),
+            "usuario_criado": created,
+        }
+        db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        raise
+
+
 def _ler_json(arquivo):
     if arquivo == "-":
         raw = sys.stdin.read(65537)
@@ -245,6 +514,26 @@ def main(argv=None):
     admin.add_argument("--local", action="store_true", help="Conta reservada do login de desenvolvimento; apenas dev.")
     admin.add_argument("--operador", required=True, help="Identificacao do operador/ticket para auditoria.")
     admin.add_argument("--confirmar", action="store_true", required=True)
+    recovery = commands.add_parser(
+        "recuperar-admin-hml",
+        help="Substitui somente a conta ADMIN reservada de desenvolvimento em homologacao.",
+    )
+    recovery.add_argument("--arquivo", required=True, help="JSON privado com nome, username, cpf e email; - para stdin.")
+    recovery.add_argument("--operador", required=True, help="Identificacao do operador/ticket para auditoria.")
+    recovery.add_argument("--confirmar", action="store_true", required=True)
+    correction = commands.add_parser(
+        "corrigir-admin-hml-nao-vinculado",
+        help="Substitui o ADMIN HML criado pela recuperacao anterior, se ainda nao vinculado ao gov.br.",
+    )
+    correction.add_argument("--arquivo", required=True, help="JSON privado com nome, username, cpf e email; - para stdin.")
+    correction.add_argument("--operador", required=True, help="Identificacao do operador/ticket para auditoria.")
+    correction.add_argument("--confirmar", action="store_true", required=True)
+    correction.add_argument(
+        "--identidade-hml-confirmada",
+        action="store_true",
+        required=True,
+        help="Confirma que a pessoa de destino esta cadastrada e autorizada no provedor de HML.",
+    )
     args = parser.parse_args(argv)
     try:
         if args.comando == "modelo":
@@ -253,7 +542,7 @@ def main(argv=None):
             if not args.entrada and args.ambiente != "dev":
                 raise ValueError("Informe --entrada com a configuracao real do ambiente.")
             result = gerar_config(args.ambiente, _ler_json(args.entrada) if args.entrada else {}, args.destino)
-        else:
+        elif args.comando == "administrador":
             if args.local and args.arquivo:
                 raise ValueError("Nao combine --local e --arquivo.")
             if args.local:
@@ -269,6 +558,21 @@ def main(argv=None):
             from app.db.session import SessionLocal
             with SessionLocal() as db:
                 result = criar_administrador(db, settings, args.ambiente, data, args.operador, args.confirmar, args.local)
+        elif args.comando == "recuperar-admin-hml":
+            from app.core.config import settings
+            from app.db.session import SessionLocal
+            with SessionLocal() as db:
+                result = recuperar_admin_hml(
+                    db, settings, _ler_json(args.arquivo), args.operador, args.confirmar,
+                )
+        else:
+            from app.core.config import settings
+            from app.db.session import SessionLocal
+            with SessionLocal() as db:
+                result = corrigir_admin_hml_nao_vinculado(
+                    db, settings, _ler_json(args.arquivo), args.operador, args.confirmar,
+                    args.identidade_hml_confirmada,
+                )
     except (ValueError, OSError) as exc:
         # ValidationError and JSON parsing messages can contain personal data or secrets.
         message = str(exc) if type(exc) is ValueError else "Entrada/configuracao invalida ou arquivo indisponivel."

@@ -39,8 +39,8 @@ e-mail, ativo e observacoes. CPF e validado pelos digitos verificadores,
 normalizado para 11 digitos e unico; username e normalizado para minusculas.
 
 O ID_TOKEN tem assinatura, validade, audience e emissor verificados; o callback
-valida state e nonce. sub/preferred_username sao interpretados como CPF conforme
-o [roteiro tecnico oficial gov.br](https://acesso.gov.br/roteiro-tecnico/iniciarintegracao.html).
+valida state. sub/preferred_username sao interpretados como CPF conforme os
+claims documentados pelo administrador Asper/CyberArk.
 Usuario desconhecido recebe sessao consultiva, sem conta/perfil/concessao.
 Usuario inativo ou excluido nao recebe sessao, nem pode contornar o bloqueio
 como visitante. O primeiro login de usuario cadastrado vincula o cadastro,
@@ -70,6 +70,12 @@ Para primeiro administrador, sem outro administrador ativo:
 ```bash
 docker compose exec -T backend python -m app.editorial_cli register-admin --nome "NOME COMPLETO" --username administrador --cpf CPF_VALIDO --email EMAIL_VALIDO
 ```
+
+Se o unico administrador ativo em HML for a conta reservada de desenvolvimento,
+nao habilite o login dev nem altere o banco manualmente. Siga o procedimento
+restrito de [recuperacao do administrador HML](configuracao_inicial.md#recuperar-hml-com-a-conta-reservada-de-desenvolvimento).
+Se essa recuperacao ja concedeu ADMIN a uma identidade que ainda nao vinculou
+gov.br, consulte tambem [como corrigir a identidade antes do primeiro login](configuracao_inicial.md#corrigir-identidade-admin-de-hml-antes-do-primeiro-login).
 
 O cadastro permanece sem govbr_sub ate o primeiro login. O atalho local de
 desenvolvimento e isolado desse fluxo: usa a conta reservada 00000000000,
@@ -275,10 +281,10 @@ A guarda revalida ao navegar, retornar a aba/janela e a cada 60 segundos.
 Respostas 403 indicam falta de permissao e nao encerram uma sessao valida.
 
 O parametro next preserva caminho, filtros e fragmento da pagina solicitada.
-O login de desenvolvimento e o callback gov.br so aceitam destinos internos;
-enderecos externos e retornos para login sao recusados. No gov.br, o destino
-fica em cookie HttpOnly temporario e e revalidado no callback, mantendo state,
-nonce e demais verificacoes existentes. As APIs de registros publicados e
+O login de desenvolvimento e o callback CyberArk so aceitam destinos internos;
+enderecos externos e retornos para login sao recusados. No callback, o destino
+fica em cookie HttpOnly temporario e e revalidado, mantendo state e as
+verificacoes do token. As APIs de registros publicados e
 conteudo de imagens tambem exigem sessao desde a fase 6.
 
 O catalogo tem 57 permissoes: a fase 6 acrescenta

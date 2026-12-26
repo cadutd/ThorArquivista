@@ -27,8 +27,8 @@ Recursos nao elegiveis retornam 404 apos autenticar; ausencia de sessao retorna 
 
 ### Identidade e bloqueio
 
-Reutilizam-se OIDC gov.br, CPF validado, Sessao, cookie HttpOnly e expiracao.
-O callback valida assinatura RS256, emissor, audience, state, nonce e PKCE.
+Reutilizam-se a autenticacao CyberArk, CPF validado, Sessao, cookie HttpOnly
+e expiracao. O callback valida assinatura RS256, emissor, audience e state.
 Nao existe cookie/provedor paralelo, Usuario automatico, perfil automatico
 ou concessao automatica para visitantes. Login de desenvolvimento continua
 restrito a dev/test; nao comprova as regras de um usuario comum.
@@ -232,7 +232,7 @@ Procedimento institucional:
 1. Inventariar jobs, gerar backup consistente, validar restore e registrar head.
 2. Bloquear no ingress as antigas rotas anonimas de registros durante a janela
    mista de versoes. Atualizar APIs/migrations antes de liberar o novo frontend.
-3. Aplicar Secrets reais, TLS/Route/callback gov.br HTTPS, CORS e cookie seguro.
+3. Aplicar Secrets reais, TLS/Route/callback CyberArk HTTPS, CORS e cookie seguro.
    O bootstrap de ADMIN segue o procedimento existente, nunca dev-login.
 4. Executar Job Alembic ate 015, verificar logs sem secrets e readiness.
 5. Atualizar backend e workers com mesma versao; aguardar todas as replicas novas.
@@ -322,8 +322,8 @@ na metadata oficial antes de extrair nova versao; nao baixar script arbitrario.
 WCAG 2 A/AA e 2.1 AA automatizado, screenshots desktop/mobile, foco/teclado
 e overflow complementam validacao funcional; nao substituem auditoria humana.
 Callback de teste usa JWT RSA real e HTTP do provedor controlado; verifica
-nonce, emissor, assinatura, expiracao e audience. Nao houve login gov.br real
-de producao, nem uso do dev ADMIN como unica prova de visitante.
+emissor, assinatura, expiracao e audience. Nao houve login CyberArk real em
+producao, nem uso do dev ADMIN como unica prova de visitante.
 
 ### Evidencias locais em 2026-10-16
 

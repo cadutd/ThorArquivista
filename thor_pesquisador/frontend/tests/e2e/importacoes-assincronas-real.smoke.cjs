@@ -89,7 +89,7 @@ assert.ok(process.env.THOR_E2E_ISOLATED === "true" && base === "http://localhost
     await page.getByRole("button", { name: "Editar campo Campo temporario", exact: true }).click();
     const fieldDialog = page.getByRole("dialog", { name: "Editar campo Campo temporario", exact: true });
     await fieldDialog.getByLabel("Nome *", { exact: true }).fill("Campo temporario editado");
-    await fieldDialog.getByLabel("Tipo *", { exact: true }).selectOption("TEXTO_LONGO");
+    await fieldDialog.getByRole("combobox", { name: "Tipo *", exact: true }).selectOption("TEXTO_LONGO");
     await fieldDialog.getByRole("button", { name: "Salvar alteracoes", exact: true }).click();
     await expect(page.getByRole("button", { name: "Excluir campo Campo temporario editado", exact: true })).toBeVisible();
     const editedSchema = await json(await context.request.get(prefix + "/schema"));

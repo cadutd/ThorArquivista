@@ -14,8 +14,8 @@ Nao fabrica sessao, reativa contas ou restaura perfis. `--local` e exclusivo de 
 GOVBR_CLIENT_SECRET_FILE le o segredo montado em /run/secrets e tem prioridade
 sobre GOVBR_CLIENT_SECRET. O segredo usa SecretStr, nao aparece na URL de
 autorizacao e mensagens de erro nao retornam respostas brutas do provedor.
-PKCE/S256, state, nonce, assinatura, emissor e audiencia continuam validados.
-O callback aceita o retorno HTTPS local, preservando CPF, RBAC e visitantes.
+State, assinatura, emissor e audiencia continuam validados. O callback aceita
+o retorno HTTPS local, preservando CPF, RBAC e visitantes.
 Nenhuma nova migration e necessaria.
 [Operacao local HTTPS](../docs/govbr_local.md).
 
@@ -262,9 +262,13 @@ testes, nunca na stack que contem cadastros a preservar.
 - `PUBLIC_APP_URL`
 - `SESSION_COOKIE_DOMAIN`
 - `SESSION_COOKIE_SECURE`
+- `GOVBR_AUTHENTICATION_URL`
 - `GOVBR_AUTHORIZE_URL`
+- `GOVBR_APPKEY`
+- `GOVBR_CUSTOMER_ID`
+- `GOVBR_USERNAME`
 - `GOVBR_TOKEN_URL`
-- `GOVBR_JWKS_URL`
+- `GOVBR_USERINFO_URL`
 - `GOVBR_CLIENT_ID`
 - `GOVBR_CLIENT_SECRET`
 - `GOVBR_REDIRECT_URI`
@@ -273,6 +277,14 @@ testes, nunca na stack que contem cadastros a preservar.
 - `MEILISEARCH_URL`
 - `MEILISEARCH_API_KEY`
 - `INDEXACAO_BATCH_SIZE`
+
+O inicio de login usa o endpoint CyberArk `/run`; no retorno inicial, a
+callback encaminha para `GOVBR_AUTHORIZE_URL` para obter `code` usando
+`response_type=code`, `client_id`, `redirect_uri`, `scope=openid` e `state`.
+Somente a callback final, com `code` e `state` validado, troca o codigo por
+um access token e consulta a identidade pelo endpoint `GOVBR_USERINFO_URL`.
+Se os campos obrigatorios estiverem ausentes, a rota retorna erro de
+configuracao.
 
 ## Kubernetes/OKD
 
@@ -482,10 +494,10 @@ O portal usa /auth/estado para consultar sessao opcional sem redirecionamento.
 Respostas 403 indicam falta de permissao e nao encerram uma sessao valida.
 
 O parametro next preserva caminho, filtros e fragmento da pagina solicitada.
-O login de desenvolvimento e o callback gov.br so aceitam destinos internos;
+O login de desenvolvimento e o callback CyberArk so aceitam destinos internos;
 enderecos externos e retornos para login sao recusados. No gov.br, o destino
-fica em cookie HttpOnly temporario e e revalidado no callback, mantendo state,
-nonce e demais verificacoes existentes. Desde a fase 6, as APIs de registros
+fica em cookie HttpOnly temporario e e revalidado no callback, mantendo state
+e as verificacoes do token. Desde a fase 6, as APIs de registros
 publicados tambem exigem sessao; somente a descoberta de instrumentos e anonima.
 
 Validacao: 230 testes backend e 41 contratos frontend no Docker isolado.

@@ -77,6 +77,18 @@ def test_concessao_legada_nao_tem_prioridade_ou_escopo_obrigatorio(ctx):
     assert not admin.get("/api/v1/usuarios/" + user["id"]).json()["tem_acesso"]
 
 
+def test_migrations_preservam_logger_sem_reativar_access_log(monkeypatch):
+    from logging import getLogger
+
+    application_logger = getLogger("app.services.auth_service")
+    access_logger = getLogger("uvicorn.access")
+    monkeypatch.setattr(application_logger, "disabled", False)
+    monkeypatch.setattr(access_logger, "disabled", True)
+    command.upgrade(Config("alembic.ini"), "head")
+    assert not application_logger.disabled
+    assert access_logger.disabled
+
+
 def test_migration_e_revogacoes_concorrentes_preservam_ultimo_admin(monkeypatch):
     url = make_url(settings.database_url)
     assert url.database.endswith("_test")
