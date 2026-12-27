@@ -1,0 +1,53 @@
+from fastapi.testclient import TestClient
+from app.main import create_app
+from app.tests.functional.test_editorial import ctx
+from app.tests.test_portal_images import image_data
+import base64
+import os
+from io import BytesIO
+from PIL import Image
+
+
+def test_exportacao_importacao_imagens_versao_e_permissoes(ctx):
+    admin, _, _ = ctx
+    path = "/api/v1/publico/configuracao"
+    original = admin.get(path + "/administracao").json()
+    try:
+        exported = admin.get(path + "/exportar")
+        assert exported.status_code == 200
+        assert "attachment" in exported.headers["content-disposition"]
+        document = exported.json()
+        assert document["configuracao"] == original
+        document["configuracao"]["imagens"] = {"login": image_data(), "portal": image_data(), "instrumento": image_data()}
+        validated = admin.post(path + "/validar", json=document)
+        assert validated.status_code == 200, validated.text
+        assert admin.get(path).json() == original  # Preview has no side effects.
+        saved = admin.put(path + "/administracao", json=validated.json())
+        assert saved.status_code == 200, saved.text
+        assert all(saved.json()["imagens"].values())
+        assert admin.get(path).json()["imagens"] == saved.json()["imagens"]
+        assert admin.put(path + "/administracao", json=validated.json()).status_code == 409
+        document = admin.get(path + "/exportar").json()
+        assert admin.post(path + "/validar", json=document).json() == saved.json()
+        guest = TestClient(create_app())
+        assert guest.get(path + "/exportar").status_code == 401
+        assert guest.post(path + "/validar", json=document).status_code == 401
+        document["configuracao"]["imagens"]["login"] = "data:image/svg+xml;base64,PHN2Zz4="
+        assert admin.post(path + "/validar", json=document).status_code == 422
+    finally:
+        latest = admin.get(path + "/administracao").json()
+        assert admin.put(path + "/administracao", json={**original, "versao": latest["versao"]}).status_code == 200
+
+
+def test_validacao_com_tres_imagens_maior_que_limite_json_padrao(ctx):
+    admin, _, _ = ctx
+    path = "/api/v1/publico/configuracao"
+    config = admin.get(path + "/administracao").json()
+    output = BytesIO()
+    Image.frombytes("RGB", (512, 512), os.urandom(512 * 512 * 3)).save(output, format="PNG")
+    image = "data:image/png;base64," + base64.b64encode(output.getvalue()).decode()
+    assert len(image) > 1024**2
+    config["imagens"] = dict.fromkeys(("login", "portal", "instrumento"), image)
+    result = admin.post(path + "/validar", json={"formato": "thor-portal", "versao_arquivo": 1, "configuracao": config})
+    assert result.status_code == 200, result.text[:500]
+    assert admin.post(path + "/validar", content=b"x", headers={"Content-Length": str(6 * 1024**2)}).status_code == 413

@@ -15,7 +15,8 @@ from app.services.publicacao_service import publico
 def configuracao(db):
     row = db.get(ConfiguracaoPortal, 1)
     return {"nome_instituicao": row.nome_instituicao if row else "Thor Pesquisador",
-            "cores": row.cores if row else DEFAULT_COLORS, "versao": row.versao if row else 1}
+            "cores": row.cores if row else DEFAULT_COLORS, "versao": row.versao if row else 1,
+            "imagens": row.imagens if row else {}}
 
 
 def salvar(db, payload):
@@ -26,6 +27,10 @@ def salvar(db, payload):
     changed = [key for key in ("nome_instituicao", "cores")
                if getattr(row, key) != (payload.cores.model_dump() if key == "cores" else payload.nome_instituicao)]
     row.nome_instituicao, row.cores = payload.nome_instituicao, payload.cores.model_dump()
+    imagens = payload.imagens.model_dump()
+    if row.imagens != imagens:
+        changed.append("imagens")
+    row.imagens = imagens
     row.versao += 1
     row.atualizado_em = datetime.now(UTC)
     registrar(db, "EDITAR_CONFIGURACAO_PORTAL", "configuracao_portal", 1, detalhe={"campos_alterados": changed, "versao": row.versao})

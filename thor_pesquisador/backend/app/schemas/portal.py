@@ -41,11 +41,58 @@ class CoresPortal(BaseModel):
         return self
 
 
+class ImagensPortal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    login: str | None = Field(default=None, max_length=1400000)
+    portal: str | None = Field(default=None, max_length=1400000)
+    instrumento: str | None = Field(default=None, max_length=1400000)
+
+    @field_validator("*")
+    @classmethod
+    def imagem_valida(cls, value):
+        if value is None:
+            return None
+        import base64
+        import binascii
+        import warnings
+        from io import BytesIO
+        from PIL import Image, UnidentifiedImageError
+        try:
+            header, encoded = value.split(",", 1)
+            formats = {"data:image/png;base64": "PNG", "data:image/jpeg;base64": "JPEG",
+                       "data:image/webp;base64": "WEBP"}
+            if header not in formats:
+                raise ValueError()
+            raw = base64.b64decode(encoded, validate=True)
+            if not raw or len(raw) > 1024 * 1024:
+                raise ValueError()
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", Image.DecompressionBombWarning)
+                with Image.open(BytesIO(raw)) as image:
+                    if image.format != formats[header] or image.width * image.height > 16000000:
+                        raise ValueError()
+                    image.verify()
+                # Re-encode to discard metadata and any appended content.
+                with Image.open(BytesIO(raw)) as image:
+                    output = BytesIO()
+                    clean_image = image.convert("RGBA" if image.mode in ("RGBA", "LA", "P") else "RGB")
+                    clean_image.info.clear()
+                    clean_image.save(output, format="PNG")
+            clean = output.getvalue()
+            if len(clean) > 1024 * 1024:
+                raise ValueError()
+            return "data:image/png;base64," + base64.b64encode(clean).decode("ascii")
+        except (ValueError, binascii.Error, OSError, SyntaxError, EOFError, UnidentifiedImageError,
+                Image.DecompressionBombError, Image.DecompressionBombWarning):
+            raise ValueError("Envie PNG, JPEG ou WebP valido, ate 1 MiB e 16 megapixels; a imagem normalizada tambem deve caber em 1 MiB.") from None
+
+
 class ConfiguracaoPortalIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     nome_instituicao: str = Field(min_length=3, max_length=150)
     cores: CoresPortal
     versao: int = Field(ge=1)
+    imagens: ImagensPortal = Field(default_factory=ImagensPortal)
 
     @field_validator("nome_instituicao")
     @classmethod
@@ -54,3 +101,10 @@ class ConfiguracaoPortalIn(BaseModel):
         if len(value) < 3:
             raise ValueError("Informe o nome da instituicao.")
         return value
+
+
+class ArquivoPortal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    formato: str = Field(pattern="^thor-portal$")
+    versao_arquivo: int = Field(ge=1, le=1)
+    configuracao: ConfiguracaoPortalIn

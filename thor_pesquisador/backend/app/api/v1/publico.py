@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
 from app.api.deps import db_dep, current_identity, current_user
 from app.services import portal_service
-from app.schemas.portal import ConfiguracaoPortalIn
+from app.schemas.portal import ConfiguracaoPortalIn, ArquivoPortal
+from fastapi.responses import JSONResponse
 from app.services.permissao_service import require
 from app.models.editorial import PublicacaoInstrumento
 from app.services import publicacao_service as service
@@ -40,6 +41,20 @@ def configuracao_admin(db: Session = Depends(db_dep)):
 @router.put("/configuracao/administracao", dependencies=[Depends(current_user)])
 def configurar(payload: ConfiguracaoPortalIn, db: Session = Depends(db_dep)):
     return portal_service.salvar(db, payload)
+
+
+@router.get("/configuracao/exportar", dependencies=[Depends(current_user)])
+def exportar_configuracao(db: Session = Depends(db_dep)):
+    require(db, "portal_configuracao_consultar")
+    return JSONResponse({"formato": "thor-portal", "versao_arquivo": 1,
+                         "configuracao": portal_service.configuracao(db)},
+                        headers={"Content-Disposition": 'attachment; filename="portal-configuracao.json"'})
+
+
+@router.post("/configuracao/validar", dependencies=[Depends(current_user)])
+def validar_configuracao(payload: ArquivoPortal, db: Session = Depends(db_dep)):
+    require(db, "portal_configuracao_editar")
+    return payload.configuracao.model_dump()
 
 
 @router.post("/instrumentos/{instrumento_id}/buscar", dependencies=[Depends(current_identity)])

@@ -15,12 +15,12 @@ function Home(){
   const [loading,setLoading]=useState(true),[error,setError]=useState("");
   useEffect(()=>{
     let live=true;
-    request<{items:CatalogItem[];com_acessos:boolean}>("/publico/destaques").then(r=>{if(live){setItems(r.items);setPopular(r.com_acessos);}})
+    request<{items:CatalogItem[];com_acessos:boolean}>("/publico/destaques?limit=3").then(r=>{if(live){setItems(r.items);setPopular(r.com_acessos);}})
       .catch(e=>{if(live)setError(e.message);}).finally(()=>{if(live)setLoading(false);});
     return()=>{live=false;};
   },[]);
   return <>
-    <section className="portal-hero"><div className="portal-width">
+    <section className="portal-hero" style={config.imagens?.portal?{backgroundImage:`url("${config.imagens.portal}")`}:undefined}><div className="portal-width">
       <p className="portal-kicker">Instrumentos de pesquisa</p>
       <h1>{config.nome_instituicao}</h1>
       <form className="portal-search" onSubmit={e=>{e.preventDefault();router.push("/consulta?"+new URLSearchParams({q:q.trim()}));}}>

@@ -27,6 +27,7 @@ export function InstrumentoCoverField({value,onChange,onBusy,instrumentoId,disab
     <div className="actions"><ImagePlus size={16}/><span className="muted">960 x 540</span>
       {value&&<button className="icon-button danger" type="button" title="Remover imagem do card" aria-label="Remover imagem do card"
         disabled={disabled} onClick={()=>{if(window.confirm("Remover a imagem do card?"))onChange(null);}}><Trash2 size={16}/></button>}</div>
+    <p className="muted">A imagem aparece no card do portal depois de salvar e publicar o instrumento. Ao trocar a imagem de um instrumento ja publicado, publique a nova versao para exibir a nova capa.</p>
     {error&&<p className="error" role="alert">{error}</p>}
   </div>;
 }

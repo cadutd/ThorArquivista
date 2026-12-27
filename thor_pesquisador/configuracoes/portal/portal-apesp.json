@@ -1,0 +1,20 @@
+{
+  "formato": "thor-portal",
+  "versao_arquivo": 1,
+  "configuracao": {
+    "nome_instituicao": "Arquivo Público do Estado de São Paulo",
+    "versao": 1,
+    "cores": {
+      "primaria": "#9c441b",
+      "fundo": "#ffffff",
+      "secundaria": "#393f57",
+      "texto": "#262626",
+      "destaque": "#333333"
+    },
+    "imagens": {
+      "portal": null,
+      "login": null,
+      "instrumento": null
+    }
+  }
+}

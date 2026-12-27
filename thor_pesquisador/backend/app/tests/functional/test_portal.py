@@ -175,7 +175,7 @@ def test_configuracao_validacao_escopo_concorrencia_e_auditoria(ctx):
         assert admin.put(path, json=changed).status_code == 409
         public = TestClient(create_app()).get("/api/v1/publico/configuracao").json()
         assert public["nome_instituicao"] == changed["nome_instituicao"]
-        assert set(public) == {"nome_instituicao", "cores", "versao"}
+        assert set(public) == {"nome_instituicao", "cores", "versao", "imagens"}
         for colors in ({**DEFAULT_COLORS, "primaria": "url(javascript:alert(1))"},
                        {**DEFAULT_COLORS, "texto": "#ffffff"},
                        {**DEFAULT_COLORS, "destaque": "#eeeeee"},
@@ -196,6 +196,9 @@ def test_configuracao_validacao_escopo_concorrencia_e_auditoria(ctx):
         scoped = TestClient(create_app()); scoped.cookies.set(settings.session_cookie_name, token)
         assert scoped.get(path).status_code == 403
         assert scoped.put(path, json=public).status_code == 403
+        assert scoped.get("/api/v1/publico/configuracao/exportar").status_code == 403
+        assert scoped.post("/api/v1/publico/configuracao/validar", json={
+            "formato": "thor-portal", "versao_arquivo": 1, "configuracao": public}).status_code == 403
     finally:
         latest = admin.get(path).json()
         assert admin.put(path, json={**original, "versao": latest["versao"]}).status_code == 200

@@ -4,9 +4,12 @@ import { useEffect,useState } from "react";
 import { Archive, LogIn, ShieldCheck } from "lucide-react";
 import { safeReturnPath } from "@/lib/auth-navigation.mjs";
 import { devLogin, getGovbrStart,request } from "@/lib/api";
+import { PortalConfig,defaults,portalStyle } from "@/lib/portal";
 
 export default function LoginPage() {
   const [error, setError] = useState("");
+  const [config,setConfig]=useState<PortalConfig>(defaults);
+  useEffect(()=>{let live=true;request<PortalConfig>("/publico/configuracao",{cache:"no-store"}).then(value=>{if(live)setConfig(value);}).catch(()=>{});return()=>{live=false;};},[]);
   const [loading, setLoading] = useState(false);
   const [devEnabled,setDevEnabled]=useState(false);
   useEffect(()=>{let live=true;request<{login_desenvolvimento:boolean}>("/auth/opcoes")
@@ -41,13 +44,13 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="login-page">
-      <section className="login-hero">
+    <main className="login-page" style={portalStyle(config.cores)}>
+      <section className="login-hero" style={config.imagens?.login?{backgroundImage:`linear-gradient(rgba(0,0,0,.76),rgba(0,0,0,.42)),url("${config.imagens.login}")`}:undefined}>
         <div>
           <div className="brand-mark" style={{ background: "rgba(255,255,255,0.16)", marginBottom: 20 }}>
             <Archive size={24} />
           </div>
-          <h1>Thor Pesquisador</h1>
+          <h1>{config.nome_instituicao}</h1>
           <p>
             Instrumentos de pesquisa dinâmicos, consulta estruturada e gestão de registros
             em uma interface integrada ao GOV.BR via CyberArk Identity.

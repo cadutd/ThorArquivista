@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 
 export type Colors={primaria:string;secundaria:string;destaque:string;fundo:string;texto:string};
-export type PortalConfig={nome_instituicao:string;cores:Colors;versao:number};
+export type PortalImages={login?:string|null;portal?:string|null;instrumento?:string|null};
+export type PortalConfig={nome_instituicao:string;cores:Colors;versao:number;imagens?:PortalImages};
 export type PortalState={autenticado:boolean;nome?:string;visitante?:boolean;area_interna?:boolean;destino_interno?:string};
 export type CatalogItem={id:string;nome:string;tipo:string;descricao?:string|null;imagem_card_url?:string|null};
 export const defaults:PortalConfig={nome_instituicao:"Thor Pesquisador",versao:1,cores:{
@@ -9,6 +10,7 @@ export const defaults:PortalConfig={nome_instituicao:"Thor Pesquisador",versao:1
 export const types:Record<string,string>={GUIA:"Guia",INVENTARIO:"Inventario",CATALOGO:"Catalogo",INDICE:"Indice",BASE_TEMATICA:"Base tematica",OUTRO:"Outro"};
 export const presets:Record<string,Colors>={
   Institucional:defaults.cores,
+  APESP:{primaria:"#9c441b",secundaria:"#393f57",destaque:"#333333",fundo:"#ffffff",texto:"#262626"},
   Floresta:{primaria:"#246044",secundaria:"#344b63",destaque:"#883550",fundo:"#ffffff",texto:"#17232d"},
   Vinho:{primaria:"#842c4b",secundaria:"#345b63",destaque:"#755100",fundo:"#ffffff",texto:"#241c26"}
 };

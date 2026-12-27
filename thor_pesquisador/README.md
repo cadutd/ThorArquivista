@@ -9,6 +9,11 @@ portal publico para consulta do conteudo publicado. A aplicacao combina
 PostgreSQL e MongoDB, usa um indice de busca derivado e pode ser executada com
 Docker Compose ou implantada em Kubernetes/OKD.
 
+Em **Configuracao do Portal**, e possivel importar/exportar a identidade visual
+em JSON e enviar imagens para login, portal e capa padrao dos instrumentos.
+Os arquivos com a configuracao atual e a paleta APESP, limites de imagens e
+instrucoes estao em [configuracoes/portal](configuracoes/portal/README.md).
+
 Para instalar fora do computador local, siga o
 [passo a passo de homologacao e gov.br](#deploy-em-homologacao-e-configuracao-do-govbr).
 O guia abaixo usa os manifests OKD existentes; nao publica automaticamente
@@ -24,10 +29,31 @@ Consulte o [guia completo e exemplos por ambiente](docs/configuracao_inicial.md)
 Validacao em Docker: 732 testes backend (49 do novo fluxo), 76 contratos
 frontend e build backend aprovados. Sem rollout ou bootstrap operacional.
 
-Inicio rapido para uma instalacao nova em desenvolvimento:
+No Windows, com Docker Desktop iniciado, configure e suba o desenvolvimento
+com um unico comando na pasta `thor_pesquisador`:
+
+```powershell
+.\dev.cmd
+```
+
+Funciona no CMD e no PowerShell, sem Python instalado no host. Na primeira
+execucao, gera `.local/dev-inicial/.env`; nas seguintes, preserva os arquivos
+e segredos existentes. Constroi as imagens, valida o ambiente dev, inicia
+MinIO/backend/frontend/workers, aguarda as migrations e prepara o bucket
+privado e o administrador local de forma idempotente. Configuracoes de
+homologacao/producao ou com os atalhos locais desativados sao recusadas antes
+da subida. Depois, abra http://localhost:3000/login e use Entrar em desenvolvimento.
+
+`docker compose build` somente constroi imagens; `dev.cmd` tambem configura
+e inicializa a aplicacao. Para parar este ambiente, use
+`docker compose --env-file .local/dev-inicial/.env --profile storage stop`.
+
+Alternativa manual para uma instalacao nova em desenvolvimento:
 
 ```bash
-python backend/app/scripts/configurar_sistema.py gerar-config --ambiente dev --destino .local/dev-inicial
+cd backend
+python -m app.scripts.configurar_sistema gerar-config --ambiente dev --destino ../.local/dev-inicial
+cd ..
 docker compose --env-file .local/dev-inicial/.env --profile storage up -d --build minio backend frontend index_worker export_worker import_worker
 docker compose --env-file .local/dev-inicial/.env exec backend python -m app.scripts.init_storage
 docker compose --env-file .local/dev-inicial/.env exec backend python -m app.scripts.configurar_sistema administrador --ambiente dev --local --operador "Operador local / DEV-001" --confirmar

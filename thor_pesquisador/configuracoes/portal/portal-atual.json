@@ -1,0 +1,20 @@
+{
+  "formato": "thor-portal",
+  "versao_arquivo": 1,
+  "configuracao": {
+    "nome_instituicao": "Thor Pesquisador",
+    "cores": {
+      "fundo": "#ffffff",
+      "texto": "#17232d",
+      "destaque": "#8f2453",
+      "primaria": "#0e6496",
+      "secundaria": "#235347"
+    },
+    "versao": 1,
+    "imagens": {
+      "portal": null,
+      "login": null,
+      "instrumento": null
+    }
+  }
+}
