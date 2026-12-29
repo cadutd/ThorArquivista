@@ -29,23 +29,29 @@ Consulte o [guia completo e exemplos por ambiente](docs/configuracao_inicial.md)
 Validacao em Docker: 732 testes backend (49 do novo fluxo), 76 contratos
 frontend e build backend aprovados. Sem rollout ou bootstrap operacional.
 
-No Windows, com Docker Desktop iniciado, configure e suba o desenvolvimento
-com um unico comando na pasta `thor_pesquisador`:
+No WSL/Linux, com Docker Desktop/Docker iniciado, configure e suba o
+desenvolvimento na pasta `thor_pesquisador`:
+
+```bash
+bash ./dev.sh
+```
+
+No Windows, com Docker Desktop iniciado, use o equivalente:
 
 ```powershell
 .\dev.cmd
 ```
 
-Funciona no CMD e no PowerShell, sem Python instalado no host. Na primeira
-execucao, gera `.local/dev-inicial/.env`; nas seguintes, preserva os arquivos
-e segredos existentes. Constroi as imagens, valida o ambiente dev, inicia
-MinIO/backend/frontend/workers, aguarda as migrations e prepara o bucket
+Os dois scripts dispensam Python instalado no host. Na primeira execucao,
+geram `.local/dev-inicial/.env`; nas seguintes, preservam os arquivos e
+segredos existentes. Constroem as imagens, validam o ambiente dev, iniciam
+MinIO/backend/frontend/workers, aguardam as migrations e preparam o bucket
 privado e o administrador local de forma idempotente. Configuracoes de
 homologacao/producao ou com os atalhos locais desativados sao recusadas antes
 da subida. Depois, abra http://localhost:3000/login e use Entrar em desenvolvimento.
 
-`docker compose build` somente constroi imagens; `dev.cmd` tambem configura
-e inicializa a aplicacao. Para parar este ambiente, use
+`docker compose build` somente constroi imagens; `dev.sh` e `dev.cmd` tambem
+configuram e inicializam a aplicacao. Para parar este ambiente, use
 `docker compose --env-file .local/dev-inicial/.env --profile storage stop`.
 
 Alternativa manual para uma instalacao nova em desenvolvimento:

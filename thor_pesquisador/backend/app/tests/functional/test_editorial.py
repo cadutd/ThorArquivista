@@ -7,10 +7,11 @@ from app.core.config import settings
 from app.db.mongo import registros_collection, snapshots_collection
 from app.db.session import SessionLocal
 from app.models.editorial import AcessoInstrumento, EditorialRegistro
+from app.models.exclusao_lote import ExclusaoLote
 from app.models.instrumento import Instrumento, IndexacaoJob
 from app.models.user import Usuario
 from app.services.auth_service import create_session
-from app.services import editorial_service, publicacao_service
+from app.services import editorial_service, publicacao_service, exclusao_lote_service
 
 
 @pytest.fixture
@@ -46,6 +47,109 @@ def publish(client, path):
     for action in ["enviar-revisao", "aprovar", "publicar"]:
         response, _ = command(client, path, action)
         assert response.status_code == 200, response.text
+
+
+def test_publicacao_lote_sem_fluxo_editorial(ctx):
+    client, i, r1 = ctx
+    base = "/api/v1/instrumentos/" + i
+    publish(client, base)
+    r2 = client.post(base + "/registros",
+                     json={"dados": {"titulo": "Segundo", "segredo": "CONFIDENCIAL"}})
+    assert r2.status_code == 201, r2.text
+    registro_id = r2.json()["id"]
+
+    payload = {
+        "operacao_id": str(uuid.uuid4()),
+        "registro_ids": [r1, registro_id],
+        "todos": False,
+        "justificativa": "Publicacao direta em lote",
+    }
+    response = client.post(base + "/registros/publicacao-lote", json=payload)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["processados"] == 2
+
+    for registro_id in (r1, registro_id):
+        current = client.get(base + "/registros/" + registro_id).json()
+        assert current["status_editorial"] == "PUBLICADO"
+
+    retry = client.post(base + "/registros/publicacao-lote", json=payload)
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["processados"] == 0
+
+
+def concluir_exclusao_lote(lote_id, status):
+    for _ in range(20):
+        with SessionLocal() as db:
+            exclusao_lote_service.processar_pendente(db, uuid.UUID(lote_id))
+            job = db.get(ExclusaoLote, uuid.UUID(lote_id))
+            atual = job.status
+        if atual == status:
+            return
+        assert atual != "FALHOU", "Operacao de exclusao falhou."
+    pytest.fail("Operacao de exclusao nao concluiu.")
+
+
+def test_exclusao_lote_todos_com_confirmacao_e_restauracao(ctx):
+    client, i, r1 = ctx
+    base = "/api/v1/instrumentos/" + i
+    response = client.post(base + "/registros",
+        json={"dados": {"titulo": "Segundo", "segredo": "CONFIDENCIAL"}})
+    assert response.status_code == 201, response.text
+    r2 = response.json()["id"]
+    operation = str(uuid.uuid4())
+    path = base + "/registros/exclusoes-lote"
+    payload = {"operacao_id": operation, "todos": True, "confirmacao": "nome errado"}
+    assert client.post(path, json=payload).status_code == 422
+
+    instrument_name = client.get(base).json()["nome"]
+    payload["confirmacao"] = instrument_name
+    response = client.post(path, json=payload)
+    assert response.status_code == 202, response.text
+    job_id = response.json()["id"]
+    response = client.post(base + "/registros",
+        json={"dados": {"titulo": "Criado depois do lote", "segredo": "CONFIDENCIAL"}})
+    assert response.status_code == 201, response.text
+    r3 = response.json()["id"]
+    concluir_exclusao_lote(job_id, "CONCLUIDA")
+
+    for registro_id in (r1, r2):
+        current = client.get(base + "/registros/" + registro_id).json()
+        assert current["status"] == "EXCLUIDO"
+        with SessionLocal() as db:
+            row = db.scalar(select(EditorialRegistro).where(
+                EditorialRegistro.instrumento_id == uuid.UUID(i),
+                EditorialRegistro.registro_id == registro_id))
+            assert row.retencao_bloqueada is False
+            assert row.reter_ate is not None
+
+    assert client.delete(base + "/registros/" + r1).status_code == 409
+    assert client.get(base + "/registros/" + r3).json()["status"] == "ATIVO"
+    assert client.get(path).status_code == 200
+    response = client.post(path + "/" + job_id + "/restaurar")
+    assert response.status_code == 202, response.text
+    concluir_exclusao_lote(job_id, "RESTAURADA")
+    for registro_id in (r1, r2):
+        current = client.get(base + "/registros/" + registro_id).json()
+        assert current["status"] == "ATIVO"
+        assert current["status_editorial"] == "RASCUNHO"
+
+
+def test_exclusao_lote_selecionados_e_restauracao(ctx):
+    client, i, r1 = ctx
+    base = "/api/v1/instrumentos/" + i
+    response = client.post(base + "/registros",
+        json={"dados": {"titulo": "Segundo", "segredo": "CONFIDENCIAL"}})
+    assert response.status_code == 201, response.text
+    r2 = response.json()["id"]
+    path = base + "/registros/exclusoes-lote"
+    payload = {"operacao_id": str(uuid.uuid4()), "registro_ids": [r1], "confirmacao": "EXCLUIR"}
+    response = client.post(path, json=payload)
+    assert response.status_code == 202, response.text
+    job_id = response.json()["id"]
+    concluir_exclusao_lote(job_id, "CONCLUIDA")
+    assert client.get(base + "/registros/" + r1).json()["status"] == "EXCLUIDO"
+    assert client.get(base + "/registros/" + r2).json()["status"] == "ATIVO"
 
 
 def test_publicacao_imutavel_idempotencia_e_revisao(ctx):

@@ -177,6 +177,16 @@ def impedimento(db, iid, rid, payload):
                                                     EditorialRegistro.registro_id == rid).with_for_update())
     if not row:
         raise HTTPException(404, "Registro nao encontrado.")
+    from app.models.exclusao_lote import ExclusaoLote, ExclusaoLoteItem
+    protegida = db.scalar(select(ExclusaoLoteItem.lote_id).join(
+        ExclusaoLote, ExclusaoLote.id == ExclusaoLoteItem.lote_id).where(
+        ExclusaoLote.instrumento_id == iid,
+        ExclusaoLoteItem.registro_id == rid,
+        ExclusaoLote.status.in_({"PENDENTE", "EXCLUINDO", "CONCLUIDA", "FALHOU", "RESTAURANDO"}),
+        or_(ExclusaoLote.expira_em.is_(None), ExclusaoLote.expira_em > datetime.now(UTC))
+    ).limit(1))
+    if protegida:
+        raise HTTPException(409, "A retencao do registro esta protegida por uma exclusao em lote recuperavel.")
     if row.expurgo_iniciado_em:
         raise HTTPException(409, "Expurgo ja iniciado; nao e possivel alterar a retencao.")
     row.retencao_bloqueada, row.reter_ate = payload.bloqueado, payload.reter_ate

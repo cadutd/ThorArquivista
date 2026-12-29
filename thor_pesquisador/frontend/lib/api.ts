@@ -139,6 +139,47 @@ export function consultarRegistros(id: string, payload: {
   });
 }
 
+export function publicarRegistrosLote(id: string, payload: {
+  operacao_id: string; registro_ids?: string[]; todos?: boolean; justificativa?: string;
+}) {
+  return request<{ processados: number; ignorados: number; operacao_id: string }>(
+    `/instrumentos/${id}/registros/publicacao-lote`,
+    { method: "POST", body: JSON.stringify(payload) });
+}
+
+export type ExclusaoLote = {
+  id: string;
+  instrumento_id: string;
+  modo: "INSTRUMENTO" | "SELECIONADOS";
+  status: string;
+  total: number;
+  processados: number;
+  ignorados: number;
+  restaurados: number;
+  expira_em?: string | null;
+  criado_em: string;
+  erro?: string | null;
+  pode_restaurar: boolean;
+};
+
+export function listarExclusoesLote(id: string) {
+  return request<{ instrumento_nome: string; total_elegiveis: number; items: ExclusaoLote[] }>(
+    `/instrumentos/${id}/registros/exclusoes-lote`);
+}
+
+export function excluirRegistrosLote(id: string, payload: {
+  operacao_id: string; registro_ids?: string[]; todos?: boolean; confirmacao: string;
+}) {
+  return request<ExclusaoLote>(`/instrumentos/${id}/registros/exclusoes-lote`, {
+    method: "POST", body: JSON.stringify(payload) });
+}
+
+export function restaurarExclusaoLote(id: string, loteId: string) {
+  return request<ExclusaoLote>(
+    `/instrumentos/${id}/registros/exclusoes-lote/${encodeURIComponent(loteId)}/restaurar`,
+    { method: "POST" });
+}
+
 export function deleteRegistro(id: string, registroId: string) {
   return request<void>(`/instrumentos/${id}/registros/${encodeURIComponent(registroId)}`, { method: "DELETE" });
 }

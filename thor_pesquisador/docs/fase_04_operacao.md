@@ -23,6 +23,24 @@ enviar-revisao/aprovar/publicar, com nova versao, sem sobrescrever snapshots.
 PUT generico nao publica instrumentos. Alteracoes de schema/imagens apos
 aprovacao invalidam a elegibilidade da versao aprovada.
 
+## Exclusao em Lote e Recuperacao
+
+Na listagem de registros, exclusao em lote e recuperacao ficam em uma secao
+recolhida de acoes raras, separada dos comandos de publicacao. Excluir os
+selecionados exige digitar `EXCLUIR`; excluir todos significa todos os registros
+e exige digitar o nome exato do instrumento. A tarefa mostra o progresso e
+retira registros da consulta e da publicacao sem apagar imediatamente o
+documento. "Todos" considera os registros existentes no inicio da solicitacao;
+registros criados durante o processamento ficam fora do lote.
+
+Cada lote preserva o estado editorial/operacional anterior e os vinculos de
+imagens, com auditoria por registro. A retencao fica protegida enquanto a tarefa
+executa; apos a conclusao, a restauracao fica disponivel por 30 dias. Restaurar
+recoloca o estado anterior e reindexa o registro. Encerrado o prazo, os dados
+voltam a obedecer a politica de retencao; a restauracao do lote deixa de estar
+disponivel. A migration correspondente e aplicada automaticamente na subida
+normal do backend.
+
 | Papel | Acoes |
 | --- | --- |
 | ADMIN | Todas; gerencia acessos e usuarios |

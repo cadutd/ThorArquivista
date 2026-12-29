@@ -14,8 +14,9 @@ from app.schemas.busca import BuscaAvancadaIn, BuscaAvancadaOut, FacetasOut, Rei
 from app.schemas.instrumento import InstrumentoCreate, InstrumentoOut, InstrumentoPage, InstrumentoSchema, InstrumentoUpdate
 from app.schemas.instrumento_campo import InstrumentoCampoCreate, InstrumentoCampoOut, InstrumentoCampoUpdate
 from app.schemas.registro import RegistroCreate, RegistroOut, RegistroPage, RegistroSearch, RegistroUpdate, RegistroConsulta, RegistroConsultaPage
+from app.schemas.editorial import ExclusaoLoteIn
 from app.services import indexacao_service
-from app.services import instrumento_service, registro_service
+from app.services import instrumento_service, registro_service, exclusao_lote_service
 
 router = APIRouter()
 
@@ -133,6 +134,24 @@ def listar_registros(
 def consultar_registros(instrumento_id: uuid.UUID, payload: RegistroConsulta,
                        db: Session = Depends(db_dep), _usuario: Usuario = Depends(current_user)):
     return registro_service.consultar_registros(db, instrumento_id, payload)
+
+
+@router.get("/{instrumento_id}/registros/exclusoes-lote")
+def listar_exclusoes_lote(instrumento_id: uuid.UUID, db: Session = Depends(db_dep),
+                         _usuario: Usuario = Depends(current_user)):
+    return exclusao_lote_service.listar(db, instrumento_id)
+
+
+@router.post("/{instrumento_id}/registros/exclusoes-lote", status_code=202)
+def solicitar_exclusao_lote(instrumento_id: uuid.UUID, payload: ExclusaoLoteIn,
+                           db: Session = Depends(db_dep), _usuario: Usuario = Depends(current_user)):
+    return exclusao_lote_service.solicitar(db, instrumento_id, payload)
+
+
+@router.post("/{instrumento_id}/registros/exclusoes-lote/{lote_id}/restaurar", status_code=202)
+def restaurar_exclusao_lote(instrumento_id: uuid.UUID, lote_id: uuid.UUID,
+                           db: Session = Depends(db_dep), _usuario: Usuario = Depends(current_user)):
+    return exclusao_lote_service.restaurar(db, instrumento_id, lote_id)
 
 
 @router.post("/{instrumento_id}/buscar", response_model=RegistroPage)

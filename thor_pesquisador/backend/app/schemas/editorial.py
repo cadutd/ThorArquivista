@@ -12,6 +12,34 @@ class TransicaoIn(BaseModel):
     justificativa: str | None = Field(default=None, max_length=4000)
 
 
+class PublicacaoLoteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operacao_id: uuid.UUID
+    registro_ids: list[str] = Field(default_factory=list, max_length=10000)
+    todos: bool = False
+    justificativa: str | None = Field(default=None, max_length=4000)
+
+
+class ExclusaoLoteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operacao_id: uuid.UUID
+    registro_ids: list[str] = Field(default_factory=list, max_length=10000)
+    todos: bool = False
+    confirmacao: str = Field(min_length=1, max_length=255)
+
+    @model_validator(mode="after")
+    def validar_alcance(self):
+        if self.todos and self.registro_ids:
+            raise ValueError("Use 'todos' ou 'registro_ids', nao os dois.")
+        if not self.todos and not self.registro_ids:
+            raise ValueError("Selecione ao menos um registro.")
+        if any(not rid or len(rid) > 255 for rid in self.registro_ids):
+            raise ValueError("Identificador de registro invalido.")
+        if len(set(self.registro_ids)) != len(self.registro_ids):
+            raise ValueError("Registro selecionado mais de uma vez.")
+        return self
+
+
 class AcessoIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     usuario_id: uuid.UUID

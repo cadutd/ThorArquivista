@@ -210,6 +210,8 @@ def excluir_registro(db: Session, instrumento_id: uuid.UUID, registro_id: str, c
     if not doc:
         raise HTTPException(404, "Registro nao encontrado.")
     row = controle(db, instrumento_id, registro_id, doc)
+    if row.status_operacional == "EXCLUIDO":
+        raise HTTPException(409, "Registro ja excluido.")
     anterior = row.status_editorial
     row.status_operacional = "EXCLUIDO"
     row.status_editorial = "ARQUIVADO"

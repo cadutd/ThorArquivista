@@ -8,7 +8,7 @@ from app.api.deps import current_user, db_dep
 from app.models.editorial import AcessoInstrumento, Papel, EditorialRegistro, PublicacaoInstrumento
 from app.models.user import Usuario
 from app.models.instrumento import Instrumento
-from app.schemas.editorial import AcessoIn, TransicaoIn, ConcessaoLoteIn
+from app.schemas.editorial import AcessoIn, TransicaoIn, ConcessaoLoteIn, PublicacaoLoteIn
 from app.services import acesso_service
 from app.services import editorial_service
 from app.services import administracao_service
@@ -213,6 +213,11 @@ def instrumento_acao(instrumento_id: uuid.UUID, acao: str, payload: TransicaoIn,
 @router.post("/instrumentos/{instrumento_id}/registros/{registro_id}/editorial/{acao}")
 def registro_acao(instrumento_id: uuid.UUID, registro_id: str, acao: str, payload: TransicaoIn, db: Session = Depends(db_dep)):
     return editorial_service.transicionar(db, instrumento_id, acao, payload, registro_id)
+
+
+@router.post("/instrumentos/{instrumento_id}/registros/publicacao-lote")
+def publicacao_lote(instrumento_id: uuid.UUID, payload: PublicacaoLoteIn, db: Session = Depends(db_dep)):
+    return editorial_service.publicar_lote(db, instrumento_id, payload)
 
 
 @router.get("/instrumentos/{instrumento_id}/historico")
