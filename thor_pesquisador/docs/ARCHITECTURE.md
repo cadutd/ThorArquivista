@@ -33,7 +33,7 @@ flowchart TD
     J --> S
 ```
 
-Evidências: `docker-compose.yml`, `backend/app/worker.py`, `backend/app/services/indexacao_service.py`, `publicacao_service.py` e os serviços de importação, exportação e retenção. Redis atende mensagens de indexação; os jobs duráveis de publicação são consultados no SQL pelo worker, não dependem exclusivamente da fila Redis.
+Evidências: `docker-compose.yml`, `backend/app/worker.py`, `backend/app/services/indexacao_service.py`, `publicacao_service.py` e os serviços de importação, exportação e retenção. O diagrama descreve componentes observados, sem acrescentar os módulos arquivísticos pretendidos em GOALS.md. Redis atende mensagens de indexação; os jobs duráveis de publicação são consultados no SQL pelo worker, não dependem exclusivamente da fila Redis.
 
 ## Tecnologias e versões
 
@@ -133,7 +133,7 @@ Compose fornece ambiente local; manifests de implantação não comprovam rollou
 
 ## Restrições e decisões
 
-Preservar separação entre registro canônico, versão editorial e índice derivado. A arquitetura descrita foi observada no código; suas justificativas históricas não foram reconstruídas. [DECISIONS.md](DECISIONS.md) ainda contém apenas template, sem ADR aceito verificável.
+Preservar separação entre registro canônico, versão editorial e índice derivado. A arquitetura descrita foi observada no código; suas justificativas históricas não foram reconstruídas. [DECISIONS.md](DECISIONS.md) consolida as diretrizes confirmadas documentalmente e as escolhas observadas, cuja ratificação permanece pendente. O modelo futuro e as validações estão propostos em [TASKS.md](TASKS.md), sem compromisso aprovado.
 
 ## Lacunas
 

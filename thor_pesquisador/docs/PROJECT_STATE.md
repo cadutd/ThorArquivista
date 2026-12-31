@@ -8,7 +8,7 @@
 
 Existe uma implementação de catalogação configurável, administração, publicação editorial e portal, com serviços assíncronos e testes no repositório. Isso representa uma base parcial para o produto mais amplo definido em [GOALS.md](GOALS.md), sem comprovar substituição funcional dos sistemas institucionais. Arquitetura em [ARCHITECTURE.md](ARCHITECTURE.md); preparação e comandos em [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Nesta fotografia, “implementada” significa presença de código e interfaces correspondentes na análise estática; não significa aprovação dos testes ou homologação. “Parcial” indica cobertura de apenas parte do objetivo. “Não identificada” significa que não foi encontrada implementação na estrutura e componentes examinados, sujeita à validação dos responsáveis.
+Nesta fotografia, “implementada” significa presença de código e interfaces correspondentes na análise estática; não significa aprovação dos testes ou homologação. “Parcial” indica cobertura de apenas parte do objetivo. “Não identificada” significa que não foi encontrada implementação na estrutura e componentes examinados, sujeita à validação dos responsáveis. Essa classificação não comprova inexistência no repositório nem equivale a reprovação em teste. Quando uma capacidade não foi demonstrada de ponta a ponta, usa-se “cobertura não comprovada”; quando existe mas falta aceite, usa-se “pendente de homologação”.
 
 ## Funcionalidades implementadas
 
@@ -27,17 +27,17 @@ Os caminhos abreviados `services/`, `models/` e `scripts/` na tabela pertencem a
 
 ## Em desenvolvimento
 
-Não há tarefa ativa verificável com ID aprovado: [TASKS.md](TASKS.md) permanece um template. Não foi inferida atividade de desenvolvimento a partir de nomes de arquivos ou históricos. A cobertura parcial dos objetivos, independentemente de haver trabalho ativo, é:
+Não há tarefa ativa verificável com ID aprovado: [TASKS.md](TASKS.md) registra propostas com IDs estáveis, prioridades sugeridas e aprovação pendente. Não foi inferida atividade de desenvolvimento a partir de nomes de arquivos ou históricos. A cobertura parcial dos objetivos, independentemente de haver trabalho ativo, é:
 
 | Objetivos de GOALS.md | Situação e limite observado |
 |---|---|
-| OE-02 e OE-04 — configuração e catalogação/importação | Parcial: campos, validação, CRUD e importação existem; conciliação institucional, migração da Base Temática Migrantes, deduplicação abrangente e todos os tipos/relacionamentos previstos não estão homologados |
+| OE-02 e OE-04 — configuração e catalogação/importação | Parcial: campos, validação, CRUD e importação existem; conciliação institucional, migração da Base Temática Migrantes, deduplicação abrangente e todos os tipos/relacionamentos previstos têm cobertura não comprovada e homologação pendente |
 | OE-05 e OE-06 — instrumentos e fluxo editorial | Parcial: publicação navegável e snapshots existem. O instrumento configurável atual não comprova geração de guia/inventário/catálogo/índice como produto intelectual completo, com abrangência, autoria, vínculos e documento consolidado |
-| OE-07 — descoberta | Parcial: busca, filtros, facetas e paginação presentes; navegação arquivística multinível e demais visualizações/contextos do objetivo não comprovados |
-| OE-08 — objetos digitais | Parcial: imagens e capas presentes; cobertura de documentos textuais, áudio, vídeo, derivados e integração preservacional não identificada como fluxo completo |
+| OE-07 — descoberta | Parcial: busca, filtros, facetas e paginação presentes; navegação arquivística multinível e demais visualizações/contextos do objetivo com cobertura não comprovada |
+| OE-08 — objetos digitais | Parcial: imagens e capas presentes; documentos textuais, áudio, vídeo, derivados e integração preservacional com cobertura não comprovada como fluxo completo |
 | OE-09 e OE-10 — acesso e rastreabilidade | Parcial no escopo-alvo: permissões, sessões, auditoria e retenção implementadas; políticas institucionais e testes de não exposição em todos os canais ainda precisam de homologação |
 | OE-11 — identidade e difusão | Parcial: identidade e portal configuráveis; editor de exposições/narrativas temáticas não identificado |
-| OE-12 — interoperabilidade | Parcial: API e importação/exportação existem; contratos de coleta e migração preservando hierarquias, autoridades e relações ainda não demonstrados |
+| OE-12 — interoperabilidade | Parcial: API e importação/exportação existem; contratos de coleta e migração preservando hierarquias, autoridades e relações com cobertura não comprovada |
 | OE-13 — sustentabilidade | Parcial: documentação, containers, manifests e testes disponíveis; reprodução atual, acessibilidade, capacidade e operação institucional pendentes |
 
 ## Limitações e impedimentos
@@ -46,29 +46,28 @@ Não há tarefa ativa verificável com ID aprovado: [TASKS.md](TASKS.md) permane
 - **Sem aceite institucional:** critérios CS-01 a CS-16 de GOALS.md não foram homologados nesta revisão. Publicação, autenticação, direitos e migrações precisam de fluxos representativos e aprovação institucional.
 - **Operação não verificada:** manifests não demonstram implantação OKD; integração CyberArk, gestão de segredos, backup/restauração, metas de disponibilidade, RPO/RTO e desempenho atual estão pendentes.
 - **Estado persistido desconhecido:** nenhuma consulta a bancos, objetos ou filas foi realizada. A presença de migrações até `20261230_000021_identidade_sistema.py` não prova aplicação no ambiente.
-- **Governança documental inicial:** DECISIONS.md e TASKS.md ainda são templates; não há ADR aceito ou IDs de prioridade confirmados para citar. Isso limita a rastreabilidade de decisões e próximos compromissos.
+- **Governança documental:** [DECISIONS.md](DECISIONS.md) distingue diretrizes confirmadas de escolhas observadas; estas aguardam ratificação. [TASKS.md](TASKS.md) registra TASK-001 a TASK-019 como propostas, sem aprovação de execução ou prioridades institucionais confirmadas.
 
 ## Última entrega validada
 
 Não foi possível estabelecer a última entrega funcional validada para a árvore atual. README.md e backend/README.md contêm relatos históricos de testes, builds e ensaios de volume, mas esses relatos não foram reexecutados nem seus artefatos auditados nesta tarefa. Há inclusive referências históricas a heads anteriores à migração mais recente encontrada.
 
-A entrega desta tarefa é exclusivamente documental: preenchimento de ARCHITECTURE.md, DEVELOPMENT.md e PROJECT_STATE.md conforme os templates existentes, com referências à implementação e revisão cruzada de stack, acessos, cobertura funcional e limites de validação. A revisão complementar incluiu diagramas da arquitetura e do fluxo editorial observado, revisão dos comandos por ambiente e padronização da classificação de lacunas, sem mudança funcional.
+A entrega desta tarefa é exclusivamente documental: preenchimento de ARCHITECTURE.md, DEVELOPMENT.md e PROJECT_STATE.md conforme os templates existentes, com referências à implementação e revisão cruzada de stack, acessos, cobertura funcional e limites de validação. A etapa 3 consolidou DECISIONS.md e TASKS.md e atualizou suas referências. A revisão complementar incluiu diagramas da arquitetura e do fluxo editorial observado, revisão dos comandos por ambiente e padronização da classificação de lacunas, sem mudança funcional.
 
 ## Situação dos testes
 
 - Testes funcionais backend, contratos frontend e smoke E2E estão presentes nos caminhos citados; a existência dos testes não comprova aprovação.
 - Nesta tarefa não foram executados pytest, contratos Node, E2E, typecheck, builds, migrações ou testes de integração/carga. Não houve chamada a serviços pagos.
-- Verificação documental: conferência dos títulos dos templates, referências locais, ausência de marcadores de preenchimento e alterações restritas aos três documentos solicitados. Nenhum resultado funcional novo é declarado. Na revisão complementar, as referências dos diagramas foram conferidas nos serviços editorial, publicação e indexação, e os comandos foram comparados aos arquivos Compose, README, guia de configuração e scripts de inicialização/testes. Não foram executados os comandos nem os testes.
+- Verificação documental: conferência dos títulos dos templates, referências locais, ausência de marcadores de preenchimento e alterações da etapa 3 restritas a ARCHITECTURE.md, DEVELOPMENT.md, PROJECT_STATE.md, DECISIONS.md e TASKS.md. Nenhum resultado funcional novo é declarado. Na revisão complementar, as referências dos diagramas foram conferidas nos serviços editorial, publicação e indexação, e os comandos foram comparados aos arquivos Compose, README, guia de configuração e scripts de inicialização/testes. Não foram executados os comandos nem os testes.
 - Execução futura: usar os procedimentos de DEVELOPMENT.md e bancos isolados; a fixture exige nomes `_test` e a suíte modifica dados.
 
 ## Próximos passos
 
-Não há IDs prioritários válidos em TASKS.md; os itens abaixo são pendências propostas para validação, sem atribuição ou compromisso aprovado:
+As prioridades abaixo são propostas; os detalhes, dependências e critérios preliminares ficam em TASKS.md, sem duplicação do backlog:
 
-- Validar a matriz de cobertura junto aos responsáveis e detalhar os requisitos ausentes de hierarquia, autoridades e instrumentos, conforme as questões pendentes de GOALS.md.
-- Definir e aprovar critérios de aceite, políticas de acesso/publicação e prioridades; então cadastrar IDs estáveis em TASKS.md e decisões confirmadas em DECISIONS.md.
-- Executar suíte isolada, builds e fluxos representativos e registrar data, revisão, ambiente e evidências, sem reutilizar contagens históricas como resultado atual.
-- Homologar CyberArk/OKD, migração piloto, recuperação, capacidade e acessibilidade antes de considerar substituição institucional.
+- Validar cobertura e especificar o núcleo arquivístico; priorizar multinível, autoridades, vocabulários e instrumentos intelectuais (TASK-001 a TASK-007).
+- Homologar políticas e integração institucional, migração piloto, recuperação, capacidade e acessibilidade antes da substituição dos legados (TASK-010, TASK-012, TASK-015 a TASK-018).
+- Ratificar escolhas observadas em DECISIONS.md e aprovar escopo, critérios e responsáveis antes de transformar propostas em compromissos.
 
 Mantenha este arquivo como fotografia do estado atual; use Git e CHANGELOG para o histórico.
 

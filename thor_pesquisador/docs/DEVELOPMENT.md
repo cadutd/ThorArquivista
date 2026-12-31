@@ -22,9 +22,9 @@ Use os mesmos arquivos Compose, perfis e arquivos de configuração empregados n
 | Ambiente | Arquivos e procedimentos |
 |---|---|
 | Desenvolvimento local HTTP | `docker-compose.yml`, `--env-file .local/dev-inicial/.env`, `--profile storage`; gerados/usados por `dev.cmd` e `dev.sh` |
-| Desenvolvimento local HTTPS | Manter os arquivos Compose e configuração próprios do cenário descrito em [govbr_local.md](govbr_local.md) e README; não substituir por arquivos do início rápido |
+| Desenvolvimento local HTTPS | `-f docker-compose.yml -f docker-compose.govbr-local.yml`, nessa ordem; `--env-file .local/dev-inicial/.env` quando essa for a configuração usada, e `--profile storage` para MinIO. Segredo em `.secrets/govbr_client_secret.txt`, conforme [govbr_local.md](govbr_local.md); não substituir pelo cenário HTTP |
 | Testes | `docker-compose.test.yml`, configuração de serviços e bancos de teste isolados; não carregar o env de desenvolvimento ou homologação |
-| Homologação e produção | Gerar configurações próprias conforme [configuração inicial](configuracao_inicial.md) e README; em Compose, carregar `config.env`, `secrets.env`, `frontend.env` nessa ordem, no diretório do ambiente real; para OKD, usar overlay, ConfigMap e Secret próprios |
+| Homologação e produção | Gerar configurações próprias conforme [configuração inicial](configuracao_inicial.md) e README; em Compose, usar `-f docker-compose.yml` e carregar `config.env`, `secrets.env`, `frontend.env` nessa ordem, no diretório do ambiente real; para OKD, usar overlay, ConfigMap e Secret próprios |
 
 Exemplo somente para um novo ambiente de desenvolvimento local. O procedimento assistido é preferencial; a alternativa manual requer runtime e utilitário de configuração disponíveis no host, arquivo de ambiente gerado e validação de que `APP_ENV=dev` e os destinos são exclusivamente locais.
 
@@ -40,6 +40,14 @@ docker compose -f docker-compose.yml --env-file .local/dev-inicial/.env --profil
 ```
 
 O perfil `storage` inclui MinIO; `init_storage` inicializa o armazenamento configurado. O backend aplica Alembic antes de iniciar o Uvicorn. O bootstrap do administrador local é uma operação explícita para desenvolvimento, não um procedimento de homologação/produção. Não execute seeds indiscriminadamente. Para ambiente institucional, consulte README e o guia; use configurações, credenciais e identidade reais, sem atalhos dev. O comando assistido dispensa Python no host e valida a configuração antes de subir os serviços.
+
+Exemplo de validação do cenário HTTPS local já configurado (não inicia serviços):
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.govbr-local.yml --env-file .local/dev-inicial/.env --profile storage config --quiet
+```
+
+Preservar esses dois arquivos também em `build`, `up`, `exec` e `logs`; o overlay define proxy Caddy, origem HTTPS e montagem do segredo. A preparação do certificado e o cadastro do callback estão em [govbr_local.md](govbr_local.md).
 
 Exemplo de **validação** da configuração de homologação já gerada (não inicia serviços):
 
