@@ -62,7 +62,7 @@ Não há tarefa ativa verificável com ID aprovado: [TASKS.md](TASKS.md) registr
 - **Sem aceite institucional:** critérios CS-01 a CS-16 de GOALS.md não foram homologados nesta revisão. Publicação, autenticação, direitos e migrações precisam de fluxos representativos e aprovação institucional.
 - **Operação não verificada:** manifests não demonstram implantação OKD; integração CyberArk, gestão de segredos, backup/restauração, metas de disponibilidade, RPO/RTO e desempenho atual estão pendentes.
 - **Estado persistido desconhecido:** nenhuma consulta a bancos, objetos ou filas foi realizada. A presença de migrações até `20261230_000021_identidade_sistema.py` não prova aplicação no ambiente.
-- **Governança documental:** [DECISIONS.md](DECISIONS.md) distingue diretrizes confirmadas de escolhas observadas; estas aguardam ratificação. [TASKS.md](TASKS.md) registra TASK-001 a TASK-033 como propostas, sem aprovação de execução ou prioridades institucionais confirmadas.
+- **Governança documental:** [DECISIONS.md](DECISIONS.md) distingue diretrizes confirmadas de escolhas observadas; estas aguardam ratificação. [TASKS.md](TASKS.md) registra TASK-001 a TASK-033 como propostas, sem aprovação individual de execução ou dos critérios de aceite. A prioridade estratégica P0 foi confirmada pelo responsável (GOALS.md e DEC-010); isso não representa homologação técnica ou autorização de implantação.
 
 ## Última entrega validada
 
@@ -79,10 +79,11 @@ A entrega desta tarefa é exclusivamente documental: preenchimento de ARCHITECTU
 
 ## Próximos passos
 
-As prioridades abaixo são propostas; os detalhes, dependências e critérios preliminares ficam em TASKS.md, sem duplicação do backlog:
+A prioridade estratégica P0 está confirmada; a execução, os parâmetros e os critérios de aceite detalhados permanecem pendentes de aprovação. O backlog e as subtarefas ficam em TASKS.md:
 
-- Executar a linha de base técnica P0 (TASK-020 a TASK-022), depois homologar os seis domínios críticos (TASK-023 a TASK-028), com segurança, correções, regressão, desempenho, recuperação e operação (TASK-029 a TASK-033).
-- Liberar a versão somente após aceite verificável dos critérios de produção e autorização expressa. Não há evidência atual de prontidão.
+- Fixar escopo, candidato, ambiente, responsáveis e parâmetros de aceite; estabelecer a linha de base (TASK-020 a TASK-022) e preparar antecipadamente o ambiente (TASK-032.01). Validar configuração e acesso, instrumentos, registros e importação, concluindo o portal integrado; avaliar segurança e auditoria, corrigir achados e revalidar o candidato (TASK-023 a TASK-030).
+- Validar capacidade, recuperação, disponibilidade das dependências e topologia adotada; concluir o aceite operacional do ambiente (TASK-031 e TASK-032.02).
+- Liberar a versão somente após aceite verificável dos critérios de produção e autorização expressa. Não há evidência atual de prontidão. Os ajustes da etapa 4 são documentais: nenhum cenário ou subtarefa foi executado; métricas, gatilhos de reversão e período de estabilização ainda precisam de aprovação.
 - Após a estabilização inicial da versão em produção, avançar com a expansão funcional; TASK-001 e TASK-005 podem ser especificadas em paralelo quando autorizado, sem desviar recursos do ciclo imediato. Ratificar decisões de modelo antes de alterar persistência.
 - Homologar as capacidades futuras e a migração institucional antes da substituição integral dos legados, conforme TASK-018.
 
