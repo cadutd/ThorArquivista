@@ -2,7 +2,7 @@
 
 - Atualização: 2026-12-31
 - Versão/commit de referência: `897d40174dad9381d58cea2f7559c861c4ae2d6c`, base do repositório compartilhado; documentação refere-se à árvore de trabalho inspecionada, não a uma release homologada.
-- Responsável pela atualização: Codex, na tarefa de documentação técnica inicial solicitada pelo projeto.
+- Responsável pela atualização: Codex, na documentação técnica inicial; revisão complementar documental em 2026-12-31, sobre o commit `28e6c01abe097fbfc59fd3423c374d3f8569693a`, conforme solicitação do responsável pelo projeto.
 
 ## Resumo
 
@@ -42,7 +42,7 @@ Não há tarefa ativa verificável com ID aprovado: [TASKS.md](TASKS.md) permane
 
 ## Limitações e impedimentos
 
-- **Não implementado na base examinada:** não foram identificados módulos próprios para descrição arquivística multinível de fundos/coleções (OE-01), gestão integrada de autoridades/funções/vocabulários (OE-03), geração de instrumentos consolidados para impressão/download ou incorporação editorial de instrumentos preexistentes (partes de OE-05). Confirmar a cobertura com os responsáveis antes de especificar desenvolvimento; campos configuráveis e exportação de dados não comprovam essas funções.
+- **Não identificada na análise realizada:** não foram identificados módulos próprios para descrição arquivística multinível de fundos/coleções (OE-01), gestão integrada de autoridades/funções/vocabulários (OE-03), geração de instrumentos consolidados para impressão/download ou incorporação editorial de instrumentos preexistentes (partes de OE-05). Confirmar a cobertura com os responsáveis antes de especificar desenvolvimento; campos configuráveis e exportação de dados não comprovam essas funções.
 - **Sem aceite institucional:** critérios CS-01 a CS-16 de GOALS.md não foram homologados nesta revisão. Publicação, autenticação, direitos e migrações precisam de fluxos representativos e aprovação institucional.
 - **Operação não verificada:** manifests não demonstram implantação OKD; integração CyberArk, gestão de segredos, backup/restauração, metas de disponibilidade, RPO/RTO e desempenho atual estão pendentes.
 - **Estado persistido desconhecido:** nenhuma consulta a bancos, objetos ou filas foi realizada. A presença de migrações até `20261230_000021_identidade_sistema.py` não prova aplicação no ambiente.
@@ -52,13 +52,13 @@ Não há tarefa ativa verificável com ID aprovado: [TASKS.md](TASKS.md) permane
 
 Não foi possível estabelecer a última entrega funcional validada para a árvore atual. README.md e backend/README.md contêm relatos históricos de testes, builds e ensaios de volume, mas esses relatos não foram reexecutados nem seus artefatos auditados nesta tarefa. Há inclusive referências históricas a heads anteriores à migração mais recente encontrada.
 
-A entrega desta tarefa é exclusivamente documental: preenchimento de ARCHITECTURE.md, DEVELOPMENT.md e PROJECT_STATE.md conforme os templates existentes, com referências à implementação e revisão cruzada de stack, acessos, cobertura funcional e limites de validação.
+A entrega desta tarefa é exclusivamente documental: preenchimento de ARCHITECTURE.md, DEVELOPMENT.md e PROJECT_STATE.md conforme os templates existentes, com referências à implementação e revisão cruzada de stack, acessos, cobertura funcional e limites de validação. A revisão complementar incluiu diagramas da arquitetura e do fluxo editorial observado, revisão dos comandos por ambiente e padronização da classificação de lacunas, sem mudança funcional.
 
 ## Situação dos testes
 
 - Testes funcionais backend, contratos frontend e smoke E2E estão presentes nos caminhos citados; a existência dos testes não comprova aprovação.
 - Nesta tarefa não foram executados pytest, contratos Node, E2E, typecheck, builds, migrações ou testes de integração/carga. Não houve chamada a serviços pagos.
-- Verificação documental: conferência dos títulos dos templates, referências locais, ausência de marcadores de preenchimento e alterações restritas aos três documentos solicitados. Nenhum resultado funcional novo é declarado.
+- Verificação documental: conferência dos títulos dos templates, referências locais, ausência de marcadores de preenchimento e alterações restritas aos três documentos solicitados. Nenhum resultado funcional novo é declarado. Na revisão complementar, as referências dos diagramas foram conferidas nos serviços editorial, publicação e indexação, e os comandos foram comparados aos arquivos Compose, README, guia de configuração e scripts de inicialização/testes. Não foram executados os comandos nem os testes.
 - Execução futura: usar os procedimentos de DEVELOPMENT.md e bancos isolados; a fixture exige nomes `_test` e a suíte modifica dados.
 
 ## Próximos passos
