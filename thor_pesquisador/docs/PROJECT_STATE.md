@@ -46,13 +46,13 @@ Não há tarefa ativa verificável com ID aprovado: [TASKS.md](TASKS.md) registr
 - **Sem aceite institucional:** critérios CS-01 a CS-16 de GOALS.md não foram homologados nesta revisão. Publicação, autenticação, direitos e migrações precisam de fluxos representativos e aprovação institucional.
 - **Operação não verificada:** manifests não demonstram implantação OKD; integração CyberArk, gestão de segredos, backup/restauração, metas de disponibilidade, RPO/RTO e desempenho atual estão pendentes.
 - **Estado persistido desconhecido:** nenhuma consulta a bancos, objetos ou filas foi realizada. A presença de migrações até `20261230_000021_identidade_sistema.py` não prova aplicação no ambiente.
-- **Governança documental:** [DECISIONS.md](DECISIONS.md) distingue diretrizes confirmadas de escolhas observadas; estas aguardam ratificação. [TASKS.md](TASKS.md) registra TASK-001 a TASK-019 como propostas, sem aprovação de execução ou prioridades institucionais confirmadas.
+- **Governança documental:** [DECISIONS.md](DECISIONS.md) distingue diretrizes confirmadas de escolhas observadas; estas aguardam ratificação. [TASKS.md](TASKS.md) registra TASK-001 a TASK-022 como propostas, sem aprovação de execução ou prioridades institucionais confirmadas.
 
 ## Última entrega validada
 
 Não foi possível estabelecer a última entrega funcional validada para a árvore atual. README.md e backend/README.md contêm relatos históricos de testes, builds e ensaios de volume, mas esses relatos não foram reexecutados nem seus artefatos auditados nesta tarefa. Há inclusive referências históricas a heads anteriores à migração mais recente encontrada.
 
-A entrega desta tarefa é exclusivamente documental: preenchimento de ARCHITECTURE.md, DEVELOPMENT.md e PROJECT_STATE.md conforme os templates existentes, com referências à implementação e revisão cruzada de stack, acessos, cobertura funcional e limites de validação. A etapa 3 consolidou DECISIONS.md e TASKS.md e atualizou suas referências. A revisão complementar incluiu diagramas da arquitetura e do fluxo editorial observado, revisão dos comandos por ambiente e padronização da classificação de lacunas, sem mudança funcional.
+A entrega desta tarefa é exclusivamente documental: preenchimento de ARCHITECTURE.md, DEVELOPMENT.md e PROJECT_STATE.md conforme os templates existentes, com referências à implementação e revisão cruzada de stack, acessos, cobertura funcional e limites de validação. A etapa 3 consolidou DECISIONS.md e TASKS.md e atualizou suas referências. A revisão anterior à etapa 4 introduziu atividades P0 de linha de base técnica e explicitou a precedência da especificação conceitual e a execução incremental; nenhuma atividade P0 foi executada nesta revisão. A revisão complementar incluiu diagramas da arquitetura e do fluxo editorial observado, revisão dos comandos por ambiente e padronização da classificação de lacunas, sem mudança funcional.
 
 ## Situação dos testes
 
@@ -65,7 +65,8 @@ A entrega desta tarefa é exclusivamente documental: preenchimento de ARCHITECTU
 
 As prioridades abaixo são propostas; os detalhes, dependências e critérios preliminares ficam em TASKS.md, sem duplicação do backlog:
 
-- Validar cobertura e especificar o núcleo arquivístico; priorizar multinível, autoridades, vocabulários e instrumentos intelectuais (TASK-001 a TASK-007).
+- Preparar e validar a linha de base técnica P0 (TASK-020 a TASK-022) antes de implementar novos módulos; a especificação conceitual pode avançar em paralelo.
+- Validar cobertura e especificar o núcleo arquivístico; priorizar multinível, autoridades, vocabulários e instrumentos intelectuais (TASK-001 a TASK-007), com aprovação do modelo conceitual antes de alterar a persistência.
 - Homologar políticas e integração institucional, migração piloto, recuperação, capacidade e acessibilidade antes da substituição dos legados (TASK-010, TASK-012, TASK-015 a TASK-018).
 - Ratificar escolhas observadas em DECISIONS.md e aprovar escopo, critérios e responsáveis antes de transformar propostas em compromissos.
 
