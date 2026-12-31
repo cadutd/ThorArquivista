@@ -134,6 +134,7 @@ Todos os critérios são pendentes até apresentação e aceite de evidências s
 - [ ] Auditoria crítica e proteção dos seus registros foram comprovadas; disponibilidade dos componentes e topologia efetiva foram verificadas.
 - [ ] Backup, restauração, recuperação de jobs e reversão foram ensaiados e aceitos.
 - [ ] A configuração do ambiente alvo, migrações, monitoramento e alertas foram validados; responsáveis operacionais identificados.
+- [ ] Licença, avisos de autoria e documentação de distribuição do candidato foram conferidos conforme RE-01 e DEC-009; pendências impeditivas encaminhadas aos responsáveis antes da autorização.
 - [ ] Pendências residuais não bloqueadoras têm impacto, mitigação, responsável e prazo aprovados; nenhum critério crítico foi dispensado.
 - [ ] Candidato (commit, imagens e configuração sanitizada) identificado, evidências e plano de implantação aceitos; responsáveis, janela, gatilhos de reversão e período de estabilização acordados; autorização explícita registrada antes da implantação.
 
