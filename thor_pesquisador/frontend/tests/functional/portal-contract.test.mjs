@@ -52,11 +52,11 @@ test("cards usam capa opcional e imagem padrao sem alterar formato",()=>{
 
 test("configuracao usa identidade interna e paleta de preview escopada",()=>{
   const settings=source("components/portal-settings.tsx");
-  for(const value of ["portal_configuracao_consultar","portal_configuracao_editar","page-heading","panel stack","colorErrors","type=\"color\"","Restaurar padrao","portalStyle(form.cores)"])
+  for(const value of ["portal_configuracao_consultar","portal_configuracao_editar","Configuracao da area interna","panel stack","colorErrors","type=\"color\"","Restaurar cores desta area","portalStyle(visual.cores)","imageSpecs"])
     assert.ok(settings.includes(value),value);
   const library=source("lib/portal.ts");
   assert.ok(library.includes('"--primary"')&&library.includes("CSSProperties"));
-  assert.ok(source("components/app-shell.tsx").includes('href:"/portal/configuracao"'));
+  assert.ok(source("components/app-shell.tsx").includes('href:"/configuracao"'));
 });
 
 test("registros mantem filtros sob demanda e nao prebuscam conteudo protegido",()=>{

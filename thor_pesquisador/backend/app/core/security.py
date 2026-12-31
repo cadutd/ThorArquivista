@@ -23,8 +23,9 @@ class SecurityMiddleware:
         method, path = scope["method"], scope["path"]
         limit = settings.upload_max_bytes + 1048576 if path in {
             "/api/v1/imagens/upload", "/api/v1/instrumentos/imagens-card"} else 1048576
-        if path in {"/api/v1/publico/configuracao/administracao", "/api/v1/publico/configuracao/validar"}:
-            limit = 5 * 1024 * 1024
+        if path in {"/api/v1/publico/configuracao/administracao", "/api/v1/publico/configuracao/validar",
+                    "/api/v1/configuracao", "/api/v1/configuracao/validar"}:
+            limit = 16 * 1024 * 1024
         if re.fullmatch(r"/api/v1/instrumentos/[0-9a-fA-F-]{36}/registros/importacoes(?:/(?:analisar|validar))?", path):
             limit = 6 * 1024 * 1024
         if re.fullmatch(r"/api/v1/instrumentos/[0-9a-fA-F-]{36}/registros/importacoes/assincronas/[0-9a-fA-F-]{36}/partes", path):

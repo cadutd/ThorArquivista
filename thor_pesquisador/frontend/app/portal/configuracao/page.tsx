@@ -1,2 +1,2 @@
-import { PortalSettings } from "@/components/portal-settings";
-export default function Page(){return <PortalSettings/>;}
+import {redirect} from "next/navigation";
+export default function Page(){redirect("/configuracao");}

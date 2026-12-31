@@ -13,6 +13,8 @@ class ConfiguracaoPortal(Base):
     nome_instituicao: Mapped[str] = mapped_column(String(150), nullable=False)
     cores: Mapped[dict] = mapped_column(JSONB, nullable=False)
     imagens: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    cabecalho: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    area_interna: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     versao: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 

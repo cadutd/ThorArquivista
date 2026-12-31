@@ -175,7 +175,7 @@ def test_configuracao_validacao_escopo_concorrencia_e_auditoria(ctx):
         assert admin.put(path, json=changed).status_code == 409
         public = TestClient(create_app()).get("/api/v1/publico/configuracao").json()
         assert public["nome_instituicao"] == changed["nome_instituicao"]
-        assert set(public) == {"nome_instituicao", "cores", "versao", "imagens"}
+        assert set(public) == {"nome_instituicao", "cores", "versao", "imagens", "cabecalho", "area_interna"}
         for colors in ({**DEFAULT_COLORS, "primaria": "url(javascript:alert(1))"},
                        {**DEFAULT_COLORS, "texto": "#ffffff"},
                        {**DEFAULT_COLORS, "destaque": "#eeeeee"},
@@ -195,6 +195,9 @@ def test_configuracao_validacao_escopo_concorrencia_e_auditoria(ctx):
             token = create_session(db, user)
         scoped = TestClient(create_app()); scoped.cookies.set(settings.session_cookie_name, token)
         assert scoped.get(path).status_code == 403
+        assert scoped.get("/api/v1/configuracao").status_code == 403
+        assert scoped.get("/api/v1/configuracao/exportar").status_code == 403
+        assert scoped.put("/api/v1/configuracao", json=public).status_code == 403
         assert scoped.put(path, json=public).status_code == 403
         assert scoped.get("/api/v1/publico/configuracao/exportar").status_code == 403
         assert scoped.post("/api/v1/publico/configuracao/validar", json={

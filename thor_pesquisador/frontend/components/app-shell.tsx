@@ -7,6 +7,8 @@ import { useState } from "react";
 import { ModalFrame } from "./modal-frame";
 import { logout } from "@/lib/api";
 import { AccessBoundary, AnyPermission, Permission, PermissionProvider } from "./permission";
+import { useSystemConfig } from "./system-branding";
+import { headerStyle,portalStyle } from "@/lib/portal";
 
 const navigation = [
   { href: "/dashboard", label: "Dashboard", icon: Gauge, acao:"dashboard_consultar" },
@@ -26,11 +28,12 @@ const administration = [
   {acao:"exportacoes_consultar",href:"/exportacoes",prefix:"/exportacoes",label:"Exportações",icon:Database,anyScope:true},
   {acao:"relatorios_consultar",href:"/relatorios",prefix:"/relatorios",label:"Relatórios",icon:Gauge,anyScope:true},
   {acao:"retencao_consultar",href:"/retencao/politicas",prefix:"/retencao",label:"Retenção",icon:FileSearch,anyScope:true},
-  {acao:"portal_configuracao_consultar",href:"/portal/configuracao",prefix:"/portal/configuracao",label:"Configuracao do Portal",icon:Settings,anyScope:false}
+  {acao:"portal_configuracao_consultar",href:"/configuracao",prefix:"/configuracao",label:"Configuracao geral do sistema",icon:Settings,anyScope:false}
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const config=useSystemConfig(),visual=config.area_interna;
   const [menuOpen, setMenuOpen] = useState(false);
 
   async function sair() {
@@ -39,14 +42,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <PermissionProvider><div className="app-frame">
+    <PermissionProvider><div className="app-frame" style={portalStyle(visual.cores)}>
       <aside className="sidebar">
-        <Link href="/dashboard" className="sidebar-brand">
+        <Link href="/dashboard" className="sidebar-brand" aria-label={config.nome_instituicao} style={headerStyle(visual.cabecalho,visual.imagens)}>
           <div className="brand-mark">
-            <Database size={20} />
+            {visual.imagens.logo?<img className="internal-logo" src={visual.imagens.logo} alt="Logo da instituicao"/>:<Database size={20} />}
           </div>
           <div>
-            <div className="brand-title">Thor Pesquisador</div>
+            {!visual.cabecalho.ocultar_nome&&<div className="brand-title">{config.nome_instituicao}</div>}
             <div className="brand-subtitle">Instrumentos dinâmicos</div>
           </div>
         </Link>
@@ -56,13 +59,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="app-content">
-        <header className="app-header">
-          <Link href="/dashboard" className="mobile-brand">
-            <Database size={20} color="hsl(var(--primary))" />
-            Thor Pesquisador
+        <header className="app-header" style={headerStyle(visual.cabecalho,visual.imagens)}>
+          <Link href="/dashboard" className="mobile-brand" aria-label={config.nome_instituicao}>
+            {visual.imagens.logo?<img className="internal-logo" src={visual.imagens.logo} alt="Logo da instituicao"/>:<Database size={20}/>}
+            {!visual.cabecalho.ocultar_nome&&config.nome_instituicao}
           </Link>
           <div className="header-pill">
-            <ShieldCheck size={16} color="hsl(var(--primary))" />
+            <ShieldCheck size={16}/>
             Sessão gov.br ativa
           </div>
           <div className="header-actions">
@@ -74,6 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </header>
+        {visual.imagens.portal&&<div className="internal-hero" aria-hidden="true" style={{backgroundImage:`url("${visual.imagens.portal}")`}}/>}
         <main className="container"><AccessBoundary publico={pathname === "/consulta" || pathname.startsWith("/consulta/")}>{children}</AccessBoundary></main>
       </div>
       {menuOpen && <ModalFrame title="Menu" onClose={() => setMenuOpen(false)}>

@@ -2,6 +2,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 DEFAULT_COLORS = {"primaria": "#0e6496", "secundaria": "#235347", "destaque": "#8f2453",
                   "fundo": "#ffffff", "texto": "#17232d"}
+IMAGE_SIZES = {"login": (1920, 1080), "portal": (1920, 600), "instrumento": (960, 540),
+               "cabecalho": (1920, 160), "logo": (320, 160)}
+LOGO_BOUNDS = (64, 32, 2048, 512)
 
 
 def luminancia(hex_color):
@@ -46,6 +49,8 @@ class ImagensPortal(BaseModel):
     login: str | None = Field(default=None, max_length=1400000)
     portal: str | None = Field(default=None, max_length=1400000)
     instrumento: str | None = Field(default=None, max_length=1400000)
+    cabecalho: str | None = Field(default=None, max_length=1400000)
+    logo: str | None = Field(default=None, max_length=1400000)
 
     @field_validator("*")
     @classmethod
@@ -87,12 +92,39 @@ class ImagensPortal(BaseModel):
             raise ValueError("Envie PNG, JPEG ou WebP valido, ate 1 MiB e 16 megapixels; a imagem normalizada tambem deve caber em 1 MiB.") from None
 
 
+class CabecalhoVisual(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fundo: str = "#ffffff"
+    texto: str = "#17232d"
+    ocultar_nome: bool = False
+
+    @field_validator("fundo", "texto")
+    @classmethod
+    def hexadecimal(cls, value):
+        return CoresPortal.cor_hex(value)
+
+    @model_validator(mode="after")
+    def acessivel(self):
+        if contraste(self.texto, self.fundo) < 4.5:
+            raise ValueError("Texto e fundo do cabecalho precisam de contraste minimo 4,5:1.")
+        return self
+
+
+class IdentidadeVisual(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cores: CoresPortal = Field(default_factory=CoresPortal)
+    imagens: ImagensPortal = Field(default_factory=ImagensPortal)
+    cabecalho: CabecalhoVisual = Field(default_factory=CabecalhoVisual)
+
+
 class ConfiguracaoPortalIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     nome_instituicao: str = Field(min_length=3, max_length=150)
     cores: CoresPortal
     versao: int = Field(ge=1)
     imagens: ImagensPortal = Field(default_factory=ImagensPortal)
+    cabecalho: CabecalhoVisual | None = None
+    area_interna: IdentidadeVisual | None = None
 
     @field_validator("nome_instituicao")
     @classmethod
@@ -107,4 +139,11 @@ class ArquivoPortal(BaseModel):
     model_config = ConfigDict(extra="forbid")
     formato: str = Field(pattern="^thor-portal$")
     versao_arquivo: int = Field(ge=1, le=1)
+    configuracao: ConfiguracaoPortalIn
+
+
+class ArquivoSistema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    formato: str = Field(pattern="^thor-sistema$")
+    versao_arquivo: int = Field(ge=2, le=2)
     configuracao: ConfiguracaoPortalIn

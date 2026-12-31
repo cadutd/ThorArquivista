@@ -30,6 +30,14 @@ select {
   min-height: 100vh;
   background: hsl(var(--background));
 }
+.internal-logo { display: block; width: 96px; height: 48px; object-fit: contain; flex-shrink: 0; }
+.brand-mark:has(.internal-logo) { width: 96px; height: 48px; background: transparent; }
+.internal-hero { min-height: 180px; background-position: center; background-size: cover; }
+.app-header .button.secondary { color: inherit; background: transparent; }
+.app-header .header-pill { color: inherit; background: transparent; }
+.brand-title { overflow-wrap: anywhere; }
+.sidebar-brand .brand-subtitle { color: inherit; }
+.sidebar-brand .brand-mark { background: transparent; color: inherit; }
 
 .sidebar {
   position: fixed;
@@ -38,7 +46,7 @@ select {
   display: none;
   width: 288px;
   border-right: 1px solid hsl(var(--border));
-  background: #fff;
+  background: hsl(var(--card));
   overflow-y: auto;
 }
 

@@ -54,7 +54,7 @@ def exportar_configuracao(db: Session = Depends(db_dep)):
 @router.post("/configuracao/validar", dependencies=[Depends(current_user)])
 def validar_configuracao(payload: ArquivoPortal, db: Session = Depends(db_dep)):
     require(db, "portal_configuracao_editar")
-    return payload.configuracao.model_dump()
+    return portal_service.preparar(db, payload.configuracao)
 
 
 @router.post("/instrumentos/{instrumento_id}/buscar", dependencies=[Depends(current_identity)])

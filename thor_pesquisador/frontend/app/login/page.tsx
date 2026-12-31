@@ -4,12 +4,15 @@ import { useEffect,useState } from "react";
 import { Archive, LogIn, ShieldCheck } from "lucide-react";
 import { safeReturnPath } from "@/lib/auth-navigation.mjs";
 import { devLogin, getGovbrStart,request } from "@/lib/api";
-import { PortalConfig,defaults,portalStyle } from "@/lib/portal";
+import {portalStyle} from "@/lib/portal";
+import {useSystemConfig} from "@/components/system-branding";
 
 export default function LoginPage() {
   const [error, setError] = useState("");
-  const [config,setConfig]=useState<PortalConfig>(defaults);
-  useEffect(()=>{let live=true;request<PortalConfig>("/publico/configuracao",{cache:"no-store"}).then(value=>{if(live)setConfig(value);}).catch(()=>{});return()=>{live=false;};},[]);
+  const config=useSystemConfig();
+  const [internal,setInternal]=useState(true);
+  useEffect(()=>{setInternal(!safeReturnPath(new URLSearchParams(window.location.search).get("next")).startsWith("/consulta"));},[]);
+  const visual=internal?config.area_interna:config;
   const [loading, setLoading] = useState(false);
   const [devEnabled,setDevEnabled]=useState(false);
   useEffect(()=>{let live=true;request<{login_desenvolvimento:boolean}>("/auth/opcoes")
@@ -44,11 +47,11 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="login-page" style={portalStyle(config.cores)}>
-      <section className="login-hero" style={config.imagens?.login?{backgroundImage:`linear-gradient(rgba(0,0,0,.76),rgba(0,0,0,.42)),url("${config.imagens.login}")`}:undefined}>
+    <main className="login-page" style={portalStyle(visual.cores)}>
+      <section className="login-hero" style={visual.imagens?.login?{backgroundImage:`linear-gradient(rgba(0,0,0,.76),rgba(0,0,0,.42)),url("${visual.imagens.login}")`}:undefined}>
         <div>
           <div className="brand-mark" style={{ background: "rgba(255,255,255,0.16)", marginBottom: 20 }}>
-            <Archive size={24} />
+            {visual.imagens?.logo?<img className="internal-logo" src={visual.imagens.logo} alt="Logo da instituicao"/>:<Archive size={24} />}
           </div>
           <h1>{config.nome_instituicao}</h1>
           <p>

@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.models.portal import ConfiguracaoPortal, AcessoPortal, ContagemPortal
 from app.models.instrumento import Instrumento
 from app.models.editorial import PublicacaoInstrumento
-from app.schemas.portal import DEFAULT_COLORS
+from app.schemas.portal import DEFAULT_COLORS, CabecalhoVisual, IdentidadeVisual, IMAGE_SIZES, LOGO_BOUNDS
 from app.services.auditoria_service import registrar
 from app.services.auth_service import token_hash
 from app.services.permissao_service import require
@@ -16,7 +16,40 @@ def configuracao(db):
     row = db.get(ConfiguracaoPortal, 1)
     return {"nome_instituicao": row.nome_instituicao if row else "Thor Pesquisador",
             "cores": row.cores if row else DEFAULT_COLORS, "versao": row.versao if row else 1,
-            "imagens": row.imagens if row else {}}
+            "imagens": row.imagens if row else {},
+            "cabecalho": {**CabecalhoVisual().model_dump(), **(row.cabecalho if row else {})},
+            "area_interna": {**IdentidadeVisual().model_dump(), **(row.area_interna if row else {})}}
+
+
+def preparar(db, payload):
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    atual = configuracao(db)
+    values = payload.model_dump()
+    if "imagens" not in payload.model_fields_set:
+        values["imagens"] = atual["imagens"]
+    elif payload.cabecalho is None and payload.area_interna is None:
+        # Version 1 documents know only the original portal image slots.
+        values["imagens"] = {**atual["imagens"], **payload.imagens.model_dump(exclude_unset=True)}
+    else:
+        values["imagens"] = payload.imagens.model_dump()
+    for key in ("cabecalho", "area_interna"):
+        if values[key] is None:
+            values[key] = atual[key]
+    for scope, visual, anterior in (("portal", values, atual),
+                                    ("area_interna", values["area_interna"], atual["area_interna"])):
+        for key, value in visual["imagens"].items():
+            if value and value != anterior["imagens"].get(key):
+                with Image.open(BytesIO(base64.b64decode(value.split(",", 1)[1]))) as image:
+                    if key == "logo":
+                        min_w, min_h, max_w, max_h = LOGO_BOUNDS
+                        if not (min_w <= image.width <= max_w and min_h <= image.height <= max_h and image.width >= image.height):
+                            raise HTTPException(422, f"{scope}.logo: recomendado 320 x 160 pixels; envie logo horizontal com largura {min_w} a {max_w} e altura {min_h} a {max_h} pixels.")
+                    elif image.size != IMAGE_SIZES[key]:
+                        w, h = IMAGE_SIZES[key]
+                        raise HTTPException(422, f"{scope}.{key}: envie uma imagem de {w} x {h} pixels; selecionada {image.width} x {image.height}.")
+    return values
 
 
 def salvar(db, payload):
@@ -24,13 +57,12 @@ def salvar(db, payload):
     row = db.scalar(select(ConfiguracaoPortal).where(ConfiguracaoPortal.id == 1).with_for_update())
     if not row or row.versao != payload.versao:
         raise HTTPException(409, "Configuracao alterada por outro usuario. Recarregue antes de salvar.")
-    changed = [key for key in ("nome_instituicao", "cores")
-               if getattr(row, key) != (payload.cores.model_dump() if key == "cores" else payload.nome_instituicao)]
-    row.nome_instituicao, row.cores = payload.nome_instituicao, payload.cores.model_dump()
-    imagens = payload.imagens.model_dump()
-    if row.imagens != imagens:
-        changed.append("imagens")
-    row.imagens = imagens
+    values = preparar(db, payload)
+    changed = []
+    for key in ("nome_instituicao", "cores", "imagens", "cabecalho", "area_interna"):
+        if getattr(row, key) != values[key]:
+            changed.append(key)
+        setattr(row, key, values[key])
     row.versao += 1
     row.atualizado_em = datetime.now(UTC)
     registrar(db, "EDITAR_CONFIGURACAO_PORTAL", "configuracao_portal", 1, detalhe={"campos_alterados": changed, "versao": row.versao})

@@ -7,8 +7,10 @@ from app.api.v1 import imagens, editorial, publico, administracao
 from app.api.v1 import conformidade
 from app.api.v1 import importacoes
 from app.api.v1 import importacoes_assincronas
+from app.api.v1 import configuracao
 
 api_router = APIRouter(prefix="/api/v1")
+api_router.include_router(configuracao.router, tags=["configuracao"])
 api_router.include_router(importacoes_assincronas.router, tags=["importacoes"])
 api_router.include_router(importacoes.router, tags=["importacoes"])
 api_router.include_router(conformidade.router, tags=["conformidade"])

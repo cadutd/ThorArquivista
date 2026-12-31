@@ -9,8 +9,11 @@ portal publico para consulta do conteudo publicado. A aplicacao combina
 PostgreSQL e MongoDB, usa um indice de busca derivado e pode ser executada com
 Docker Compose ou implantada em Kubernetes/OKD.
 
-Em **Configuracao do Portal**, e possivel importar/exportar a identidade visual
-em JSON e enviar imagens para login, portal e capa padrao dos instrumentos.
+Em **Configuracao geral do sistema** (`/configuracao`), e possivel editar o nome
+da instituicao e configurar identidades visuais independentes para o portal e
+a area interna: cores, login, area principal, capa padrao, cabecalho e logo.
+As imagens exibem e validam suas dimensoes padrao; a configuracao completa pode
+ser importada/exportada em JSON. O endereco anterior redireciona para a nova tela.
 Os arquivos com a configuracao atual e a paleta APESP, limites de imagens e
 instrucoes estao em [configuracoes/portal](configuracoes/portal/README.md).
 
