@@ -1,10 +1,27 @@
 # Objetivos do projeto — Thor Pesquisador
 
-- Revisão: 2026-12-30
-- Versão do documento: 1.1
+- Revisão: 2026-12-31
+- Versão do documento: 1.2
 - Responsável pelo projeto: Carlos Eduardo Carvalho Amand
 - Situação: diretrizes estratégicas validadas; detalhamento funcional e critérios de homologação a consolidar
 - Padrão documental: Thor Development Standard (TDS) 1.0
+
+## Prioridade imediata — primeira entrada em produção
+
+A prioridade definida pelo responsável pelo projeto em 2026-12-31 é estabilizar, corrigir, validar e disponibilizar com segurança a versão já implementada, com escopo funcional delimitado e homologado. A primeira entrada em produção não depende da cobertura integral dos objetivos de longo prazo ou da substituição dos sistemas institucionais legados.
+
+Os seis domínios críticos são:
+
+1. Funcionamento integral do portal de pesquisa no escopo existente.
+2. Gestão de instrumentos de pesquisa existentes, seus campos, configurações e fluxo editorial.
+3. Gestão de registros dos instrumentos, incluindo validação, consulta, edição, objetos digitais e publicação conforme o escopo disponível.
+4. Importação de registros de instrumentos de pesquisa, da seleção e mapeamento dos dados à validação, execução, acompanhamento, conciliação, tratamento de erros e retomada segura, nos formatos e modos existentes.
+5. Configuração geral do sistema e inicialização institucional.
+6. Usuários, permissões e acesso, incluindo autenticação institucional e proteção de conteúdo restrito.
+
+O ciclo de estabilização inclui segurança, integridade, regressão, desempenho, recuperação, implantação e operação. A política de acesso vigente permanece válida. Recursos ausentes não passam automaticamente a integrar esta entrega: falhas e lacunas que impedem fluxos críticos exigem avaliação e correção aprovada; ampliações não essenciais ficam para o ciclo seguinte. Não se declara prontidão sem evidências, tratamento de bloqueadores e autorização explícita do responsável.
+
+Os critérios de liberação da primeira versão estão em [plans/PRODUCTION_READINESS.md](plans/PRODUCTION_READINESS.md), e os marcos em [PLANS.md](PLANS.md). A visão, os objetivos específicos e os critérios CS-01 a CS-16 abaixo continuam como referência de evolução estratégica; não são todos pré-requisitos da primeira liberação operacional.
 
 ## Visão do produto
 
