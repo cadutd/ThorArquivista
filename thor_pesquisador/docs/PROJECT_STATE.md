@@ -10,6 +10,22 @@ Existe uma implementação de catalogação configurável, administração, publ
 
 Nesta fotografia, “implementada” significa presença de código e interfaces correspondentes na análise estática; não significa aprovação dos testes ou homologação. “Parcial” indica cobertura de apenas parte do objetivo. “Não identificada” significa que não foi encontrada implementação na estrutura e componentes examinados, sujeita à validação dos responsáveis. Essa classificação não comprova inexistência no repositório nem equivale a reprovação em teste. Quando uma capacidade não foi demonstrada de ponta a ponta, usa-se “cobertura não comprovada”; quando existe mas falta aceite, usa-se “pendente de homologação”.
 
+## Prontidão para a primeira entrada em produção
+
+A prioridade imediata é a homologação do escopo existente. A matriz abaixo usa as evidências estáticas já documentadas; os resultados de execução ainda são desconhecidos. O commit de referência da documentação não é um candidato homologado de produção.
+
+| Domínio crítico | Evidência existente (não executada nesta revisão) | Tarefa | Situação |
+|---|---|---|---|
+| Portal | API público, portal-home/portal-records, testes de portal | TASK-023 | Pendente de homologação |
+| Instrumentos | Modelos e formulários configuráveis, CRUD e fluxo editorial | TASK-024 | Pendente de homologação |
+| Registros | Serviço de registros, formulários, imagens e publicação | TASK-025 | Pendente de homologação |
+| Importação de registros | Importação CSV/JSON, prévia, mapeamento, workers e testes de importação | TASK-026 | Pendente de homologação |
+| Configuração geral | API de configuração, identidade e bootstrap | TASK-027 | Pendente de homologação |
+| Usuários, permissões e acesso | Serviços de usuários, concessões, sessões e integração CyberArk/gov.br | TASK-028 | Pendente de homologação |
+| Segurança e operação transversal | Controles, manifests, scripts e testes já descritos; sem ensaio de produção | TASK-020 a TASK-022, TASK-029 a TASK-033 | Não comprovada |
+
+O registro dos cenários e critérios está em [plans/PRODUCTION_READINESS.md](plans/PRODUCTION_READINESS.md). Nenhuma das seis homologações foi concluída nesta atualização. A autorização de implantação está pendente.
+
 ## Funcionalidades implementadas
 
 | Capacidade observada | Evidência de implementação | Referência de testes existentes, não executados |
@@ -46,13 +62,13 @@ Não há tarefa ativa verificável com ID aprovado: [TASKS.md](TASKS.md) registr
 - **Sem aceite institucional:** critérios CS-01 a CS-16 de GOALS.md não foram homologados nesta revisão. Publicação, autenticação, direitos e migrações precisam de fluxos representativos e aprovação institucional.
 - **Operação não verificada:** manifests não demonstram implantação OKD; integração CyberArk, gestão de segredos, backup/restauração, metas de disponibilidade, RPO/RTO e desempenho atual estão pendentes.
 - **Estado persistido desconhecido:** nenhuma consulta a bancos, objetos ou filas foi realizada. A presença de migrações até `20261230_000021_identidade_sistema.py` não prova aplicação no ambiente.
-- **Governança documental:** [DECISIONS.md](DECISIONS.md) distingue diretrizes confirmadas de escolhas observadas; estas aguardam ratificação. [TASKS.md](TASKS.md) registra TASK-001 a TASK-022 como propostas, sem aprovação de execução ou prioridades institucionais confirmadas.
+- **Governança documental:** [DECISIONS.md](DECISIONS.md) distingue diretrizes confirmadas de escolhas observadas; estas aguardam ratificação. [TASKS.md](TASKS.md) registra TASK-001 a TASK-033 como propostas, sem aprovação de execução ou prioridades institucionais confirmadas.
 
 ## Última entrega validada
 
 Não foi possível estabelecer a última entrega funcional validada para a árvore atual. README.md e backend/README.md contêm relatos históricos de testes, builds e ensaios de volume, mas esses relatos não foram reexecutados nem seus artefatos auditados nesta tarefa. Há inclusive referências históricas a heads anteriores à migração mais recente encontrada.
 
-A entrega desta tarefa é exclusivamente documental: preenchimento de ARCHITECTURE.md, DEVELOPMENT.md e PROJECT_STATE.md conforme os templates existentes, com referências à implementação e revisão cruzada de stack, acessos, cobertura funcional e limites de validação. A etapa 3 consolidou DECISIONS.md e TASKS.md e atualizou suas referências. A revisão anterior à etapa 4 introduziu atividades P0 de linha de base técnica e explicitou a precedência da especificação conceitual e a execução incremental; nenhuma atividade P0 foi executada nesta revisão. A revisão complementar incluiu diagramas da arquitetura e do fluxo editorial observado, revisão dos comandos por ambiente e padronização da classificação de lacunas, sem mudança funcional.
+A entrega desta tarefa é exclusivamente documental: preenchimento de ARCHITECTURE.md, DEVELOPMENT.md e PROJECT_STATE.md conforme os templates existentes, com referências à implementação e revisão cruzada de stack, acessos, cobertura funcional e limites de validação. A etapa 3 consolidou DECISIONS.md e TASKS.md e atualizou suas referências. A revisão anterior à etapa 4 introduziu atividades P0 de linha de base técnica e explicitou a precedência da especificação conceitual e a execução incremental; nenhuma atividade P0 foi executada nesta revisão. A prioridade foi ampliada para homologar e liberar a versão existente, com importação de registros como domínio crítico independente. A revisão complementar incluiu diagramas da arquitetura e do fluxo editorial observado, revisão dos comandos por ambiente e padronização da classificação de lacunas, sem mudança funcional.
 
 ## Situação dos testes
 
@@ -65,10 +81,10 @@ A entrega desta tarefa é exclusivamente documental: preenchimento de ARCHITECTU
 
 As prioridades abaixo são propostas; os detalhes, dependências e critérios preliminares ficam em TASKS.md, sem duplicação do backlog:
 
-- Preparar e validar a linha de base técnica P0 (TASK-020 a TASK-022) antes de implementar novos módulos; a especificação conceitual pode avançar em paralelo.
-- Validar cobertura e especificar o núcleo arquivístico; priorizar multinível, autoridades, vocabulários e instrumentos intelectuais (TASK-001 a TASK-007), com aprovação do modelo conceitual antes de alterar a persistência.
-- Homologar políticas e integração institucional, migração piloto, recuperação, capacidade e acessibilidade antes da substituição dos legados (TASK-010, TASK-012, TASK-015 a TASK-018).
-- Ratificar escolhas observadas em DECISIONS.md e aprovar escopo, critérios e responsáveis antes de transformar propostas em compromissos.
+- Executar a linha de base técnica P0 (TASK-020 a TASK-022), depois homologar os seis domínios críticos (TASK-023 a TASK-028), com segurança, correções, regressão, desempenho, recuperação e operação (TASK-029 a TASK-033).
+- Liberar a versão somente após aceite verificável dos critérios de produção e autorização expressa. Não há evidência atual de prontidão.
+- Após a estabilização inicial da versão em produção, avançar com a expansão funcional; TASK-001 e TASK-005 podem ser especificadas em paralelo quando autorizado, sem desviar recursos do ciclo imediato. Ratificar decisões de modelo antes de alterar persistência.
+- Homologar as capacidades futuras e a migração institucional antes da substituição integral dos legados, conforme TASK-018.
 
 Mantenha este arquivo como fotografia do estado atual; use Git e CHANGELOG para o histórico.
 
