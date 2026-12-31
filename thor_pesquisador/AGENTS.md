@@ -7,6 +7,8 @@ Manter a evolucao organizada do Thor Pesquisador, preservando sua arquitetura, f
 
 As diretrizes globais do Codex tambem devem ser observadas.
 
+Prioridade imediata: estabilizar e homologar a versao existente para producao antes de ampliar o produto. Os dominios criticos sao portal, instrumentos, registros, importacao de registros, configuracao geral e usuarios/permissoes/acesso. Preserve o escopo aprovado; corrija falhas e riscos comprovados. Nao implemente funcionalidades novas ou refatoracoes abrangentes sem autorizacao.
+
 ## 2. Contextualizacao do projeto
 
 Antes de iniciar uma tarefa:
@@ -32,6 +34,7 @@ Quando existentes, utilize os seguintes documentos:
 - docs/DEVELOPMENT.md: ambiente, comandos e procedimentos de validacao.
 - docs/specifications/: especificacoes funcionais.
 - docs/plans/: planos detalhados de implementacao, quando a complexidade justificar.
+- docs/plans/PRODUCTION_READINESS.md: criterios de homologacao e liberacao da primeira versao, consultar apenas o dominio ou controle relacionado a tarefa.
 
 Esses documentos devem ser consultados sob demanda.
 
@@ -41,7 +44,7 @@ Para cada tarefa, localize o ID pertinente, consulte apenas o trecho necessario 
 ## 4. Arquitetura e implementacao
 
 - Preserve a arquitetura tecnologica existente.
-- Antes de implementar novos modulos, observe a condicao de linha de base P0 de docs/TASKS.md. Isso nao impede planejamento, especificacao nem correcoes de estabilizacao.
+- Adie novos modulos ate a liberacao e estabilizacao inicial da versao em producao (P0 de docs/TASKS.md), salvo autorizacao expressa. Planejamento e especificacoes podem avancar em paralelo, sem desviar recursos da homologacao.
 - Antes de alterar o modelo de persistencia do nucleo arquivistico, obtenha aprovacao do modelo conceitual e das decisoes de compatibilidade/migracao previstas na TASK-001.
 - Respeite a separacao de responsabilidades entre componentes.
 - Reutilize servicos, funcoes e componentes existentes.
@@ -88,6 +91,8 @@ Quando a tarefa envolver recursos de inteligencia artificial:
 - Verifique possiveis regressoes.
 - Registre falhas e limitacoes identificadas.
 - Nao altere testes apenas para obter resultados positivos.
+- Para homologacao, registre commit, ambiente isolado, comandos, resultados e evidencias sem segredos; nao declare teste aprovado sem execucao. Na importacao, valide autorizacao, mapeamento, contagens, erros, retomada e ausencia de duplicacao ou exposicao indevida conforme as regras aprovadas.
+- Nao implante em producao nem autorize a liberacao sem aprovacao explicita do responsavel e evidencias dos criterios de PRODUCTION_READINESS.md.
 
 ## 9. Atualizacao da documentacao
 
