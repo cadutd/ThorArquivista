@@ -10,12 +10,12 @@ Este ciclo é a prioridade imediata. Não exige entregar todos os objetivos de l
 
 | Marco | Resultado esperado | Dependências / tarefas | Situação |
 |---|---|---|---|
-| M-00 | Linha de base reproduzível, inventário e riscos iniciais registrados | TASK-020 a TASK-022 | Proposto |
-| M-01 | Homologação de portal, instrumentos, registros, importação, configuração e usuários/permissões/acesso; achados de segurança registrados | M-00; TASK-023 a TASK-029 | Proposto |
-| M-02 | Candidato corrigido, regressão integrada, desempenho e recuperação comprovados | M-01; TASK-030, TASK-031 | Proposto |
-| M-03 | Ambiente alvo homologado, critérios de liberação satisfeitos, autorização, implantação controlada e estabilização inicial | M-02; TASK-032, TASK-033 | Proposto |
+| M-00 | Escopo, candidato, ambiente, responsáveis e parâmetros definidos; linha de base reproduzível, inventário e riscos iniciais; preparação antecipada do ambiente | TASK-020 a TASK-022; TASK-032.01 | Proposto |
+| M-01 | Homologação dos seis domínios; integração real em ambiente representativo; achados de segurança e evidências de auditoria | M-00; TASK-027, TASK-028, TASK-024 a TASK-026, TASK-023 e TASK-029 | Proposto |
+| M-02 | Candidato corrigido por achado, regressão integrada, desempenho, capacidade e recuperação comprovados | M-01; TASK-030.01 a TASK-030.03, TASK-031.01 e TASK-031.02 | Proposto |
+| M-03 | Aceite operacional do ambiente e topologia efetiva; autorização explícita, implantação controlada, smoke tests, gatilhos de reversão e monitoramento pelo período acordado; aceite operacional final registrado | M-02; TASK-032.02, TASK-033.01 a TASK-033.03 | Proposto |
 
-Os marcos indicam precedência de aceite. Diagnósticos, correções e testes podem ser iterativos e parcialmente paralelos; mudanças no candidato exigem revalidação proporcional ao impacto. A autorização de produção é decisão explícita do responsável.
+Os marcos indicam precedência de aceite. Diagnósticos, correções e testes podem ser iterativos e parcialmente paralelos; mudanças no candidato exigem revalidação proporcional ao impacto. A preparação TASK-032.01 se inicia antes da integração institucional TASK-028 e não implica aceite operacional. Correções TASK-030.01 e TASK-030.02 começam desde o diagnóstico. O aceite de segurança e acesso integra os canais ao final, sem criar bloqueio circular entre domínios. A autorização de produção é decisão explícita do responsável, distinta do aceite operacional após implantação e estabilização.
 
 ## Ciclo 2 — Expansão funcional (P1 a P3)
 
@@ -32,7 +32,7 @@ Não iniciar implementação de novos módulos antes do aceite e estabilização
 
 ## Riscos e decisões pendentes
 
-- Fixar candidato, ambiente de homologação representativo, responsáveis, massa de dados de teste, capacidade esperada e metas de recuperação antes do aceite P0.
+- Fixar candidato, ambiente de homologação representativo, responsáveis, massa de dados de teste, capacidade esperada, topologia inicial, metas de desempenho, recuperação e acessibilidade, período de estabilização e gatilhos de reversão conforme PRODUCTION_READINESS.md; aprovar os parâmetros antes dos respectivos ensaios e confirmar no aceite P0.
 - O estado atual não comprova aprovação dos testes, integração institucional, recuperação nem implantação. Riscos de acesso, importação, consistência e regressão são prioritários.
 - Registrar e tratar bloqueadores; não reduzir critérios para liberar uma versão. Pendências não bloqueadoras exigem aceite explícito, responsável e prazo acordado.
 - Manter política de acesso vigente e arquitetura existente. Mudanças relevantes exigem decisão registrada.
