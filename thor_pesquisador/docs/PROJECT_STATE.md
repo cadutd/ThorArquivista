@@ -24,7 +24,7 @@ A prioridade imediata é a homologação do escopo existente. A matriz abaixo us
 | Usuários, permissões e acesso | Serviços de usuários, concessões, sessões e integração CyberArk/gov.br | TASK-028 | Pendente de homologação |
 | Segurança e operação transversal | Controles, manifests, scripts e testes já descritos; sem ensaio de produção | TASK-020 a TASK-022, TASK-029 a TASK-033 | Não comprovada |
 
-O registro dos cenários e critérios está em [plans/PRODUCTION_READINESS.md](plans/PRODUCTION_READINESS.md). Nenhuma das seis homologações foi concluída nesta atualização. A autorização de implantação está pendente.
+O registro dos cenários e critérios está em [plans/PRODUCTION_READINESS.md](plans/PRODUCTION_READINESS.md). Nenhuma das seis homologações foi concluída nesta atualização. A autorização de implantação está pendente. A validação integrada da documentação (etapa 5 do TDS) está registrada em [TRACEABILITY.md](TRACEABILITY.md); não representa execução ou aceite das tarefas P0.
 
 ## Funcionalidades implementadas
 
