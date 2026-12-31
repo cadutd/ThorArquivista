@@ -1,6 +1,6 @@
 # Registro de decisões arquiteturais
 
-- Atualização: 2026-12-31 — consolidação TDS, etapa 3.
+- Atualização: 2026-12-31 — consolidação TDS, etapas 3 e 4.
 - Fontes: [GOALS.md](GOALS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [PROJECT_STATE.md](PROJECT_STATE.md) e [README](../README.md).
 
 “Confirmada documentalmente” indica diretriz expressa nas fontes; “observada” registra a implementação, com ratificação arquitetural pendente. A data é a do registro, não a data histórica da escolha. Não foram identificadas evidências de alternativas anteriormente avaliadas nem justificativas históricas; não são reconstruídas aqui. Consequências abaixo são implicações atuais, não motivos atribuídos aos autores. Os caminhos técnicos são relativos à raiz do projeto.
@@ -17,7 +17,7 @@
 - Situação: observada; ratificação pendente.
 - Contexto e escolha: PostgreSQL mantém instrumentos, campos, usuários, permissões, sessões, controles editoriais, referências e jobs; MongoDB mantém registros flexíveis canônicos e snapshots de publicação.
 - Evidências: ARCHITECTURE.md, Dados e armazenamento; `backend/app/models/`, `backend/app/db/mongo.py`; README, apresentação.
-- Consequências: migrações SQL e índices Mongo têm ciclos distintos; recuperação requer consistência entre bases. Atomicidade global não comprovada (TASK-016).
+- Consequências: migrações SQL e índices Mongo têm ciclos distintos; recuperação requer consistência entre bases. Atomicidade global não comprovada: validar integridade, falhas de importação e recuperação em P0 (TASK-021, TASK-026, TASK-031.02); revalidar capacidades futuras em TASK-016.
 
 ## DEC-003 — Registros canônicos, versões publicadas e índices derivados
 
@@ -31,7 +31,7 @@
 - Situação: observada; ratificação pendente.
 - Contexto e escolha: Redis transporta eventos de indexação; worker atualiza Meilisearch. Jobs de publicação e reindexação têm controles SQL; importação, exportação e retenção usam processos próprios e estado durável conforme serviço.
 - Evidências: ARCHITECTURE.md, componentes e fluxos; `backend/app/worker.py`, `import_worker.py`, `export_worker.py`, `retention_worker.py`, serviços correspondentes e Compose.
-- Consequências: monitorar workers, erros, checkpoints e defasagem. Redis não substitui estado durável; não se declara entrega exatamente uma vez nem recuperação operacional homologada (TASK-016).
+- Consequências: monitorar workers, erros, checkpoints e defasagem. Redis não substitui estado durável; não se declara entrega exatamente uma vez nem recuperação operacional homologada. Validar checkpoints, retomada, conciliação de importação e disponibilidade dos workers em P0 (TASK-026, TASK-031.02, TASK-032.02); revalidar expansão em TASK-016.
 
 ## DEC-005 — Objetos digitais em armazenamento privado S3
 
@@ -45,7 +45,7 @@
 - Situação: política vigente confirmada em GOALS.md; mecanismos observados, integração real pendente.
 - Contexto e escolha: gov.br via CyberArk, sessões por cookie e RBAC efetivo no backend, por operação e concessão global ou por instrumento. Descoberta de instrumentos elegíveis é anônima; consulta de registros e imagens exige identidade e elegibilidade. Publicação não dispensa autorização.
 - Evidências: GOALS.md, Política de acesso; README, Permissões e Sessão; `backend/app/services/auth_service.py`, `permissao_service.py`, `backend/app/api/v1/publico.py`; ARCHITECTURE.md, Segurança.
-- Consequências: interface não substitui proteção da API; atalhos dev/test não são configuração institucional. Consulta anônima ampliada depende de decisão institucional (TASK-010); homologação CyberArk em TASK-015.
+- Consequências: interface não substitui proteção da API; atalhos dev/test não são configuração institucional. Homologar política vigente, integração real CyberArk/gov.br, revogação e proteção dos canais em P0 (TASK-020, TASK-028, TASK-029 e TASK-032). Consulta anônima ampliada depende de decisão institucional futura (TASK-010); revalidação da integração ampliada em TASK-015.
 
 ## DEC-007 — Fluxo editorial e versionamento
 
@@ -59,7 +59,7 @@
 - Situação: observada nos arquivos; implantação institucional não comprovada.
 - Contexto e escolha: Compose local e testes isolados; manifests Kubernetes/OKD e overlay dev disponíveis. Configuração, segredos e URL incorporada no frontend variam por ambiente.
 - Evidências: [DEVELOPMENT.md](DEVELOPMENT.md), README, arquivos Compose, `deploy/base/`, `deploy/overlays/dev/`, `dev.cmd`, `dev.sh`.
-- Consequências: manifests não equivalem a rollout; TLS, segredos, migrações, restauração e capacidade precisam de homologação (TASK-015 a TASK-017).
+- Consequências: manifests não equivalem a rollout; TLS, segredos, migrações, restauração, disponibilidade das dependências e capacidade precisam de homologação P0 (TASK-027 a TASK-029, TASK-031, TASK-032.01 e TASK-032.02), incluindo múltiplas réplicas se adotadas na topologia inicial; TASK-015 a TASK-017 revalidam a expansão.
 
 ## DEC-009 — Software livre e licenciamento
 
@@ -78,4 +78,4 @@
 
 ## Validações pendentes
 
-Ratificar as escolhas observadas DEC-001 a DEC-008 sem atribuir retrospectivamente aprovação; definir modelo multinível, autoridades, vocabulários e instrumentos intelectuais antes de alterar persistência (TASK-001 a TASK-007). Homologar acesso e integração institucional (TASK-010 e TASK-015), consistência e recuperação (TASK-016). O ciclo P0 (TASK-020 a TASK-033) deve anteceder a implementação de novos módulos, salvo autorização expressa; a homologação inicial do escopo existente não substitui a homologação das capacidades futuras. As tarefas permanecem propostas em [TASKS.md](TASKS.md); a revisão de prioridades não implica ratificação das decisões observadas.
+Ratificar as escolhas observadas DEC-001 a DEC-008 sem atribuir retrospectivamente aprovação; definir modelo multinível, autoridades, vocabulários e instrumentos intelectuais antes de alterar persistência (TASK-001 a TASK-007). Na primeira versão, homologar acesso e integração institucional (TASK-020, TASK-028, TASK-029 e TASK-032), consistência, importação e recuperação (TASK-021, TASK-026 e TASK-031.02), regressão e capacidade (TASK-022, TASK-030 e TASK-031.01), operação e liberação (TASK-032 e TASK-033). TASK-010 e TASK-015 a TASK-017 permanecem para revalidação das capacidades futuras. O ciclo P0 (TASK-020 a TASK-033) deve anteceder a implementação de novos módulos, salvo autorização expressa; a homologação inicial do escopo existente não substitui a homologação das capacidades futuras. As tarefas permanecem propostas em [TASKS.md](TASKS.md); a revisão de prioridades não implica ratificação das decisões observadas.
