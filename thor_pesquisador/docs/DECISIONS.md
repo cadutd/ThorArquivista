@@ -68,6 +68,14 @@
 - Evidências: GOALS.md, RE-01; README, Licença; [NOTICE.md](../NOTICE.md) e [LICENSE](../LICENSE).
 - Consequências: observar condições da licença na distribuição e operação de versões modificadas em rede, preservando avisos e disponibilização do código correspondente nos termos aplicáveis. Não há avaliação histórica de outras licenças registrada aqui.
 
+## DEC-010 — Estabilização e primeira entrada em produção antes da expansão
+
+- Situação: diretriz estratégica confirmada pelo responsável em 2026-12-31; aceite técnico e autorização de implantação pendentes.
+- Contexto e decisão: priorizar a homologação e correção das capacidades existentes, incluindo portal, instrumentos, registros, importação de registros, configuração geral e usuários/permissões/acesso, com segurança e operação verificadas. Separar a primeira versão operacional da substituição integral dos sistemas legados.
+- Alternativa: prosseguir com a expansão funcional antes da liberação inicial; postergada a fim de reduzir riscos de regressão e concentrar esforço em capacidade já implementada.
+- Consequências: P0 inclui diagnóstico, homologação, correções, testes integrados, segurança, desempenho, recuperação, ambiente e autorização explícita de implantação. P1 a P3 ficam para o ciclo de expansão, salvo autorização expressa. Preservar a política de acesso vigente e a arquitetura aprovada, sem converter lacunas futuras em requisitos automáticos da primeira versão.
+- Evidências e critérios: [GOALS.md](GOALS.md), [TASKS.md](TASKS.md), [PLANS.md](PLANS.md) e [plans/PRODUCTION_READINESS.md](plans/PRODUCTION_READINESS.md). A decisão não constitui certificação de segurança nem homologação.
+
 ## Validações pendentes
 
-Ratificar as escolhas observadas DEC-001 a DEC-008 sem atribuir retrospectivamente aprovação; definir modelo multinível, autoridades, vocabulários e instrumentos intelectuais antes de alterar persistência (TASK-001 a TASK-007). Homologar acesso e integração institucional (TASK-010 e TASK-015), consistência e recuperação (TASK-016). A linha de base P0 (TASK-020 a TASK-022) deve anteceder a implementação de novos módulos; não substitui as homologações posteriores. As tarefas permanecem propostas em [TASKS.md](TASKS.md); a revisão de prioridades não implica ratificação das decisões observadas.
+Ratificar as escolhas observadas DEC-001 a DEC-008 sem atribuir retrospectivamente aprovação; definir modelo multinível, autoridades, vocabulários e instrumentos intelectuais antes de alterar persistência (TASK-001 a TASK-007). Homologar acesso e integração institucional (TASK-010 e TASK-015), consistência e recuperação (TASK-016). O ciclo P0 (TASK-020 a TASK-033) deve anteceder a implementação de novos módulos, salvo autorização expressa; a homologação inicial do escopo existente não substitui a homologação das capacidades futuras. As tarefas permanecem propostas em [TASKS.md](TASKS.md); a revisão de prioridades não implica ratificação das decisões observadas.
