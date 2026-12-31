@@ -193,6 +193,18 @@ No frontend, `npm run build` produz o build Next.js, e `npm run start` inicia o 
 
 São orientações derivadas do código/configuração; não constituem falhas reproduzidas nesta revisão.
 
+## Homologação e liberação operacional
+
+O procedimento prioritário é validar o candidato atual em ambiente isolado e representativo de produção. Consultar [plans/PRODUCTION_READINESS.md](plans/PRODUCTION_READINESS.md) apenas para o domínio ou controle em execução.
+
+- Fixar commit, versões das imagens, configuração e conjunto de dados sintéticos de teste; registrar comandos, resultados, falhas e evidências sanitizadas. Não reaproveitar resultados históricos como comprovação do candidato.
+- Executar testes dos seis domínios críticos, incluindo importação de registros CSV/JSON (formatos confirmados na implementação), prévia, mapeamento, validação e processamento assíncrono. Testar erros, autorização, recuperação e conciliação; usar bases isoladas e nomes de teste exigidos pela fixture.
+- Validar a integração real de autenticação em homologação autorizada, sem atalhos dev/test; verificar controles de segurança, dependências, exposição de dados, configuração, desempenho e monitoramento.
+- Ensaiar backup/restauração coerentes e reversão de implantação em ambiente isolado, incluindo migrações e integridade de referências; não presumir downgrade seguro.
+- Preparar candidato reproduzível e checklist de liberação; não executar implantação em produção sem aceite explícito do responsável. Após autorização, realizar implantação controlada, smoke tests não destrutivos, monitoramento e reversão se os critérios aprovados não forem satisfeitos.
+
+Não executar testes destrutivos, varreduras invasivas ou carga em produção; não publicar segredos, dados pessoais ou resultados que os exponham. A primeira liberação não exige implementar o escopo estratégico futuro.
+
 ## Verificação
 
 Em 2026-12-31 foi feita inspeção estática dos manifests, Compose, Dockerfiles, scripts e componentes descritos. Os comandos apresentados foram conferidos quanto à existência dos serviços, módulos e scripts; sua execução permanece pendente. Não foram iniciados serviços, instaladas dependências ou executados testes funcionais, E2E, builds, migrações ou chamadas pagas. A revisão complementar conferiu os parâmetros de `dev.cmd`, README, `docs/configuracao_inicial.md`, os dois arquivos Compose e `scripts/run-tests-with-reports.ps1`, sem executá-los. A validação documental e suas limitações estão em [PROJECT_STATE.md](PROJECT_STATE.md).
