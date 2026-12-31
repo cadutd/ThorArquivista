@@ -70,4 +70,4 @@
 
 ## Validações pendentes
 
-Ratificar as escolhas observadas DEC-001 a DEC-008 sem atribuir retrospectivamente aprovação; definir modelo multinível, autoridades, vocabulários e instrumentos intelectuais antes de alterar persistência (TASK-001 a TASK-007). Homologar acesso e integração institucional (TASK-010 e TASK-015), consistência e recuperação (TASK-016). As tarefas e prioridades em [TASKS.md](TASKS.md) permanecem propostas.
+Ratificar as escolhas observadas DEC-001 a DEC-008 sem atribuir retrospectivamente aprovação; definir modelo multinível, autoridades, vocabulários e instrumentos intelectuais antes de alterar persistência (TASK-001 a TASK-007). Homologar acesso e integração institucional (TASK-010 e TASK-015), consistência e recuperação (TASK-016). A linha de base P0 (TASK-020 a TASK-022) deve anteceder a implementação de novos módulos; não substitui as homologações posteriores. As tarefas permanecem propostas em [TASKS.md](TASKS.md); a revisão de prioridades não implica ratificação das decisões observadas.
