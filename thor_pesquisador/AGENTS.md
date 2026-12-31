@@ -23,19 +23,26 @@ Antes de iniciar uma tarefa:
 Quando existentes, utilize os seguintes documentos:
 
 - README.md: apresentacao e execucao do sistema.
+- docs/GOALS.md: objetivos, escopo e criterios de sucesso; consultar para novas funcionalidades ou mudancas de escopo.
 - docs/ARCHITECTURE.md: arquitetura e componentes.
 - docs/PROJECT_STATE.md: estado atual do desenvolvimento.
 - docs/DECISIONS.md: decisoes arquiteturais.
-- docs/TASKS.md: tarefas pendentes.
+- docs/TASKS.md: backlog, prioridades, dependencias e criterios de aceitacao.
+- docs/PLANS.md: marcos e planejamento evolutivo, quando consolidado.
+- docs/DEVELOPMENT.md: ambiente, comandos e procedimentos de validacao.
 - docs/specifications/: especificacoes funcionais.
+- docs/plans/: planos detalhados de implementacao, quando a complexidade justificar.
 
 Esses documentos devem ser consultados sob demanda.
 
 Nao carregue toda a documentacao do projeto automaticamente.
+Para cada tarefa, localize o ID pertinente, consulte apenas o trecho necessario da especificacao e do plano, e delimite arquivos, criterios de aceitacao e testes. Divida tarefas amplas em incrementos verificaveis; nao implemente o backlog inteiro em uma unica iteracao.
 
 ## 4. Arquitetura e implementacao
 
 - Preserve a arquitetura tecnologica existente.
+- Antes de implementar novos modulos, observe a condicao de linha de base P0 de docs/TASKS.md. Isso nao impede planejamento, especificacao nem correcoes de estabilizacao.
+- Antes de alterar o modelo de persistencia do nucleo arquivistico, obtenha aprovacao do modelo conceitual e das decisoes de compatibilidade/migracao previstas na TASK-001.
 - Respeite a separacao de responsabilidades entre componentes.
 - Reutilize servicos, funcoes e componentes existentes.
 - Preserve os contratos das interfaces e APIs existentes.
@@ -90,6 +97,7 @@ Quando houver mudanca relevante:
 - Registre decisoes arquiteturais relevantes em docs/DECISIONS.md.
 - Atualize especificacoes diretamente afetadas.
 - Registre tarefas pendentes em docs/TASKS.md.
+- Atualize docs/PLANS.md apenas quando houver mudanca relevante nos marcos, dependencias ou prioridades de evolucao.
 
 Nao reescreva integralmente documentos para registrar pequenas alteracoes.
 Nao crie documentacao redundante.
